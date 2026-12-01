@@ -29,7 +29,8 @@ var (
 func filesUnder(t *testing.T, directory string) map[string]int64 {
 	t.Helper()
 	sizes := map[string]int64{}
-	root, err := os.OpenRoot(directory)
+	parentDirectory := filepath.Dir(directory)
+	root, err := os.OpenRoot(parentDirectory)
 	if os.IsNotExist(err) {
 		return sizes
 	}
@@ -37,7 +38,7 @@ func filesUnder(t *testing.T, directory string) map[string]int64 {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
@@ -47,14 +48,18 @@ func filesUnder(t *testing.T, directory string) map[string]int64 {
 		if entry.IsDir() {
 			return nil
 		}
-		info, err := root.Lstat(path)
+		relativePath, err := filepath.Rel(parentDirectory, path)
+		if err != nil {
+			return err
+		}
+		info, err := root.Lstat(relativePath)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
 			}
 			return err
 		}
-		sizes[filepath.ToSlash(filepath.Join(directory, path))] = info.Size()
+		sizes[filepath.ToSlash(path)] = info.Size()
 		return nil
 	})
 	if err != nil {
