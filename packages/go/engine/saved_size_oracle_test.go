@@ -26,10 +26,18 @@ var (
 		"orbit", "quarry"}
 )
 
-func filesUnder(t *testing.T, root string) map[string]int64 {
+func filesUnder(t *testing.T, directory string) map[string]int64 {
 	t.Helper()
 	sizes := map[string]int64{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	root, err := os.OpenRoot(directory)
+	if os.IsNotExist(err) {
+		return sizes
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
@@ -39,18 +47,18 @@ func filesUnder(t *testing.T, root string) map[string]int64 {
 		if entry.IsDir() {
 			return nil
 		}
-		info, err := entry.Info()
+		info, err := root.Lstat(path)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
 			}
 			return err
 		}
-		sizes[filepath.ToSlash(path)] = info.Size()
+		sizes[filepath.ToSlash(filepath.Join(directory, path))] = info.Size()
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walking %s failed: %v", root, err)
+		t.Fatalf("walking %s failed: %v", directory, err)
 	}
 	return sizes
 }
