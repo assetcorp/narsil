@@ -85,14 +85,15 @@ impl WriteRouter {
                         return Err(Unanswered::WindowEnded { sent: false });
                     }
                     let mut shutting_down = self.stopping.subscribe();
-                    tokio::select! {
-                        answered = sending => answered,
-                        _ = shutting_down.wait_for(|stopping| *stopping) => {
-                            return Err(Unanswered::WindowEnded { sent: true });
-                        }
-                        () = sleep_until(window.deadline) => {
-                            return Err(Unanswered::WindowEnded { sent: true });
-                        }
+                    let reply = tokio::select! {
+                        biased;
+                        _ = shutting_down.wait_for(|stopping| *stopping) => None,
+                        () = sleep_until(window.deadline) => None,
+                        reply = sending => Some(reply),
+                    };
+                    match reply {
+                        Some(reply) if !window.closed() => reply,
+                        _ => return Err(Unanswered::WindowEnded { sent: true }),
                     }
                 }
             };
