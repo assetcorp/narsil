@@ -12,12 +12,12 @@
   "dependencies": {
     "@delali/narsil": "workspace:*",
     "benchmarks": "workspace:*",
-    "tsx": "4.21.0"
+    "tsx": "4.23.15"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.4",
     "@types/node": "22.15.18",
     "typescript": "6.0.3",
-    "vitest": "4.1.6"
+    "vitest": "4.1.12"
   }
 }

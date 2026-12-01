@@ -22,7 +22,9 @@
       "narsil-python-engine"
     ],
     "projectsRelationship": "independent",
-    "releaseTagPattern": "{projectName}@v{version}",
+    "releaseTag": {
+      "pattern": "{projectName}@v{version}"
+    },
     "version": {
       "conventionalCommits": false,
       "updateDependents": "never"
