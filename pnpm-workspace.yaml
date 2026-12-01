@@ -12,5 +12,5 @@ minimumReleaseAgeExclude:
 overrides:
   '@tailwindcss/typography@0.5.19>postcss-selector-parser': 6.1.5
   'katex@0.16': 0.18.2
-  'minimatch@10': 11.0.1
+  'minimatch@10': 11.0.8
   'tsup@8.5.1>esbuild': 0.28.2
