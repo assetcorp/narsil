@@ -138,7 +138,7 @@ jobs:
 
       - name: Run the benchmarks under CodSpeed's CPU simulation
         if: ${{ !cancelled() }}
-        uses: CodSpeedHQ/action@af75f77f17a054769abefaa42fe8dc2975469b5f # v5.6.3
+        uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
           mode: simulation
           working-directory: benchmarks/in-process
@@ -173,7 +173,7 @@ jobs:
         run: cargo codspeed build
 
       - name: Run the Rust engine benchmarks under CodSpeed's CPU simulation
-        uses: CodSpeedHQ/action@af75f77f17a054769abefaa42fe8dc2975469b5f # v5.6.3
+        uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
           mode: simulation
           working-directory: packages/rust
