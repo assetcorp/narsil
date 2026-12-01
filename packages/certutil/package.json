@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "commander": "14.0.3",
-    "node-forge": "1.4.3",
+    "node-forge": "1.4.4",
     "yaml": "2.9.1"
   },
   "devDependencies": {
