@@ -150,7 +150,9 @@ func TestSavedSizeMatchesTheFilesAndFallsOnceRemovalsPassTheShare(t *testing.T) 
 			bytesPerDocument := float64(savedAfterInsert) / savedSizeDocuments
 			shutDown(t, narsil, "after the inserts")
 
-			narsil = openSavedSizeEngine(t, savedSizeConfig(directory, savedSizeShortInterval))
+			config := savedSizeConfig(directory, savedSizeShortInterval)
+			config.Durability.Mode = engine.DurabilityAsync
+			narsil = openSavedSizeEngine(t, config)
 			removed := removeAndReplace(t, narsil, expected)
 			allowed := min(savedBytesAllowedFor(len(expected), bytesPerDocument), savedAfterInsert-1)
 			waitForSavedBytesAtMost(t, narsil, allowed)
@@ -189,6 +191,7 @@ func TestSavedSizeFollowsARestoreAndKeepsItsFigureThroughOneThatFails(t *testing
 	ctx := context.Background()
 	directory := t.TempDir()
 	config := savedSizeConfig(directory, 0)
+	config.Durability.Mode = engine.DurabilityAsync
 	narsil := openSavedSizeEngine(t, config)
 	expected := createShelves(t, narsil, engine.TextStorageMemory)
 	var archive bytes.Buffer
