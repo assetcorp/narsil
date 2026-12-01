@@ -26,6 +26,7 @@
       "pattern": "{projectName}@v{version}"
     },
     "version": {
+      "adjustSemverBumpsForZeroMajorVersion": false,
       "conventionalCommits": false,
       "updateDependents": "never"
     },
