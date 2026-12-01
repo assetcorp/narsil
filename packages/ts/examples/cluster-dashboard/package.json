@@ -20,8 +20,8 @@
     "@delali/narsil-certutil": "workspace:*",
     "@delali/narsil-example-shared": "workspace:*",
     "@tailwindcss/vite": "^4.2.2",
-    "@tanstack/react-router": "1.170.27",
-    "@tanstack/react-start": "1.168.44",
+    "@tanstack/react-router": "1.170.41",
+    "@tanstack/react-start": "1.168.60",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "etcd3": "1.1.2",
@@ -40,10 +40,10 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@vitejs/plugin-react": "^5.2.0",
-    "tsx": "4.21.0",
+    "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vite-tsconfig-paths": "^5.1.4",
-    "vitest": "3.2.4"
+    "vitest": "4.1.12"
   }
 }

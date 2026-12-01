@@ -1,66 +1,89 @@
 version: 2
 
-multi-ecosystem-groups:
-  all-dependencies:
-    schedule:
-      interval: "monthly"
-    commit-message:
-      prefix: "deps"
-
 updates:
   - package-ecosystem: "npm"
     directory: "/"
-    exclude-paths:
-      - "benchmarks/**"
-      - "packages/react-native/**"
-      - "packages/spec/**"
-      - "packages/ts/examples/**"
-    multi-ecosystem-group: "all-dependencies"
-    patterns: ["*"]
+    schedule:
+      interval: "monthly"
     cooldown:
       default-days: 4
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@biomejs/biome"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: "pip"
-    directory: "/packages/python"
-    multi-ecosystem-group: "all-dependencies"
-    patterns: ["*"]
+    directories:
+      - "/benchmarks/server"
+      - "/packages/conformance/oracle"
+      - "/packages/python"
+      - "/packages/python-engine"
+      - "/scripts"
+    schedule:
+      interval: "monthly"
     cooldown:
       default-days: 4
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: "pip"
-    directory: "/packages/python-engine"
-    multi-ecosystem-group: "all-dependencies"
-    patterns: ["*"]
-    cooldown:
-      default-days: 4
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 0
+    groups:
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: "gomod"
-    directory: "/packages/go"
-    multi-ecosystem-group: "all-dependencies"
-    patterns: ["*"]
+    directories:
+      - "/benchmarks/engine-languages/go"
+      - "/packages/go"
+      - "/packages/go/changes"
+      - "/packages/go/engine"
+    schedule:
+      interval: "monthly"
     cooldown:
       default-days: 4
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 0
+    groups:
+      gomod-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "cargo"
+    directories:
+      - "/benchmarks/engine-languages/rust"
+      - "/packages/python-engine"
+      - "/packages/rust"
+      - "/packages/rust-cluster"
+      - "/packages/rust-container"
+      - "/packages/rust-server"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 4
+    open-pull-requests-limit: 0
+    groups:
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "gradle"
+    directory: "/packages/react-native/android"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 4
+    open-pull-requests-limit: 0
+    groups:
+      gradle-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
-    multi-ecosystem-group: "all-dependencies"
-    patterns: ["*"]
+    schedule:
+      interval: "monthly"
     cooldown:
       default-days: 4
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 0
+    groups:
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

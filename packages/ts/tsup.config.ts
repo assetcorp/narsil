@@ -92,6 +92,7 @@ const codeBuilds: Options[] = [
       client: browserEntry.client,
     },
     dts: false,
+    minifySyntax: true,
     splitting: true,
     external: NODE_EXTERNAL,
     esbuildOptions(options) {

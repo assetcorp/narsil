@@ -32,12 +32,12 @@
     "@streamdown/mermaid": "1.0.2",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.0",
-    "@tanstack/react-router": "1.170.27",
+    "@tanstack/react-router": "1.170.41",
     "@tanstack/react-router-devtools": "1.167.1",
     "@tanstack/react-router-ssr-query": "1.167.1",
-    "@tanstack/react-start": "1.168.44",
+    "@tanstack/react-start": "1.168.60",
     "@tanstack/react-table": "8.21.3",
-    "@tanstack/router-plugin": "1.168.30",
+    "@tanstack/router-plugin": "1.168.42",
     "ai": "7.0.4",
     "better-sqlite3": "12.11.1",
     "class-variance-authority": "^0.7.1",
@@ -49,7 +49,7 @@
     "radix-ui": "1.4.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "shadcn": "4.12.0",
+    "shadcn": "4.22.0",
     "streamdown": "2.5.0",
     "tailwind-merge": "^3.0.2",
     "tailwindcss": "^4.1.18",
@@ -69,8 +69,8 @@
     "@vitejs/plugin-react": "^5.1.4",
     "jsdom": "^28.1.0",
     "typescript": "^5.7.2",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vite-tsconfig-paths": "^5.1.4",
-    "vitest": "^3.0.5"
+    "vitest": "^4.1.12"
   }
 }
