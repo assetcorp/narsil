@@ -155,6 +155,34 @@ const narsil = await createNarsil({ durability: { directory: 'search' } })
 
 On iOS the engine syncs each file with `F_FULLFSYNC`, which asks the drive to write its cache to storage as well. Under durability, the engine keeps a vector field's full-precision vectors in files and reads them when it ranks a search, as [Vector search](vector-search.md) describes.
 
+## Sync an index for offline search
+
+Start device sync on the app's JS runtime with either phone engine. Use separate directories for the account's engine and its sync store. For an engine on the app's JS runtime, import `createNarsil` from `@delali/narsil-react-native`. For an engine on Worklets, use the import below.
+
+<!-- example setup
+declare function deviceToken(): Promise<string>
+declare function embedQuery(text: string): Promise<number[]>
+-->
+```ts
+import { createDeviceSync } from '@delali/narsil/sync'
+import { createFilesystemDeviceStore } from '@delali/narsil/sync/filesystem'
+import { createNarsil } from '@delali/narsil-react-native/worklets'
+
+const engine = await createNarsil({ durability: { directory: 'account/engine' } })
+const store = await createFilesystemDeviceStore({ directory: 'account/notes-sync' })
+const sync = createDeviceSync({ engine, store, indexName: 'notes', url: 'https://search.example.com', credential: deviceToken })
+await sync.start()
+await sync.settled()
+
+const keywordHits = await engine.query('notes', { term: 'tent' })
+const semanticHits = await engine.query('notes', {
+  mode: 'vector',
+  vector: { field: 'embedding', value: await embedQuery('shelter for a camping trip') },
+})
+```
+
+The first download needs a connection. After it finishes, both queries can use the local copy offline. For semantic search, have `embedQuery` use the server's embedding model, dimensions, and query instruction on the phone. Bare React Native streams the snapshot through the native module. An Expo app can pass `fetch` from `expo/fetch` to `createDeviceSync`. Call `sync.stop()` before closing the store.
+
 ## Snapshots and exports
 
 `snapshot` resolves with the bytes of one `.nrsl` file, and `restore` takes those bytes back. A snapshot from a phone restores on a server, and a server's snapshot restores on a phone, because both write the same format.

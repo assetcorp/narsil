@@ -67,13 +67,11 @@ export function createProgress(context: DeviceContext): Progress {
   }
 
   async function reapplyQueue(): Promise<void> {
-    if (!holdsIndex(engine, indexName)) return
+    if (!(await holdsIndex(engine, indexName))) return
     for (const write of queue.ordered()) {
       try {
         await applyWriteLocally(engine, indexName, write)
       } catch (error) {
-        await store.removeWrites([write.sequence])
-        queue.remove([write.sequence])
         context.report(error)
       }
     }
@@ -86,7 +84,7 @@ export function createProgress(context: DeviceContext): Progress {
     recover: () =>
       work.run(async () => {
         position = await store.readPosition()
-        if (position !== null && !holdsIndex(engine, indexName)) {
+        if (position !== null && !(await holdsIndex(engine, indexName))) {
           position = null
           await store.writePosition(null)
         }

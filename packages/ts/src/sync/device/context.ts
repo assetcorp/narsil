@@ -1,10 +1,9 @@
 import type { NarsilClient } from '../../client/client'
 import type { RequestOptions } from '../../client/options'
-import type { Narsil } from '../../narsil'
 import { BACKOFF_DOUBLINGS_LIMIT } from './constants'
 import type { QueueMirror } from './queue'
 import type { Serial } from './stores/serial'
-import type { DeviceSyncOptions, DeviceSyncStore } from './types'
+import type { DeviceSyncEngine, DeviceSyncOptions, DeviceSyncStore } from './types'
 
 export interface Changes {
   notify(): void
@@ -27,7 +26,7 @@ export function createChanges(): Changes {
 
 export interface DeviceContext {
   options: DeviceSyncOptions
-  engine: Narsil
+  engine: DeviceSyncEngine
   indexName: string
   store: DeviceSyncStore
   client: NarsilClient

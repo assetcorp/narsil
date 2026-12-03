@@ -44,6 +44,8 @@ export const STREAMED_METHODS = [
   'snapshotToFile',
   'exportDocumentsToFile',
   'restoreFromFile',
+  'restoreDeviceFile',
+  'checkDeviceAnalysis',
   'importDocumentExportFromFile',
 ] as const
 

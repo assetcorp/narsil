@@ -12,6 +12,7 @@ import { callStreamed, withPhoneDurability } from '../engine/streamed'
 import { transferable, transferredError } from '../engine/transfer'
 import { type EngineMethod, FORWARDED_METHODS, STREAMED_METHODS, type StreamedMethod } from '../methods'
 import type { CallOutcome } from '../transferred'
+import { engineChunks } from './restore-source'
 import type { EngineSetup, WorkletNarsilConfig } from './types'
 
 type Settle = (callId: number, outcome: CallOutcome) => void
@@ -195,6 +196,16 @@ export function callOnEngine(
   report(settle, callId, () =>
     dispatch(instanceId, method, partedArgs.length === 0 ? args : withStagedParts(callId, args, partedArgs)),
   )
+}
+
+export function restoreOnEngine(
+  id: number,
+  settle: Settle,
+  instanceId: number,
+  indexName: string,
+  pull: (id: number) => void,
+): void {
+  report(settle, id, () => instanceOf(instanceId).narsil.restore(indexName, engineChunks(id, pull)))
 }
 
 function forwardEvent(forward: DeliverEvent, instanceId: number, event: EventName, payload: unknown): void {

@@ -29,6 +29,7 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/assetcorp/narsil.git", :tag => "#{s.name}-v#{s.version}" }
 
   s.source_files = [
+    "ios/HybridNarsilSnapshotNetwork.swift",
     "cpp/*.{hpp,cpp}",
     "cpp/core/src/**/*.{c,h}",
     "cpp/core/include/*.h",

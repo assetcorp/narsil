@@ -7,11 +7,12 @@
 
 #import <Foundation/Foundation.h>
 #import <NitroModules/HybridObjectRegistry.hpp>
-
+#import "NarsilReactNative-Swift-Cxx-Umbrella.hpp"
 #import <type_traits>
 
 #include "HybridNarsilHostImpl.hpp"
 #include "HybridNarsilFilesImpl.hpp"
+#include "HybridNarsilSnapshotNetworkSpecSwift.hpp"
 #include "HybridNarsilCoreImpl.hpp"
 
 @interface NarsilReactNativeAutolinking : NSObject
@@ -39,6 +40,13 @@
                     "The HybridObject \"HybridNarsilFilesImpl\" is not default-constructible! "
                     "Create a public constructor that takes zero arguments to be able to autolink this HybridObject.");
       return std::make_shared<HybridNarsilFilesImpl>();
+    }
+  );
+  HybridObjectRegistry::registerHybridObjectConstructor(
+    "NarsilSnapshotNetwork",
+    []() -> std::shared_ptr<HybridObject> {
+      std::shared_ptr<HybridNarsilSnapshotNetworkSpec> hybridObject = NarsilReactNative::NarsilReactNativeAutolinking::createNarsilSnapshotNetwork();
+      return hybridObject;
     }
   );
   HybridObjectRegistry::registerHybridObjectConstructor(

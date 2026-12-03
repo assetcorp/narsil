@@ -58,7 +58,6 @@ export function createUploader(
         const covered = queue.coveredBy(write)
         queue.markUploaded(covered)
         state.pendingHold.push(...covered)
-        progress.forgetDeferred(write.documentId)
         continue
       }
       try {

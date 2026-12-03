@@ -1,3 +1,4 @@
+import type { FetchFunction } from '../../client/options'
 import type { NarsilError } from '../../errors'
 import type { Narsil } from '../../narsil'
 import type { AnyDocument } from '../../types/schema'
@@ -54,6 +55,8 @@ export interface SavedDownload {
   entityTag: string
   /** The store holds this many bytes from the start of the archive. */
   byteLength: number
+  /** The filesystem store can reopen these chunks on another runtime in the same process. */
+  directory?: string
   /** Reads the saved bytes from the first one. */
   chunks(): AsyncIterable<Uint8Array>
 }
@@ -136,9 +139,11 @@ export interface RefusedWrite {
 export interface SnapshotMemoryCheck {
   /** The archive holds this many bytes. */
   archiveBytes: number
-  /** The device estimates that it needs this many bytes of heap to hold the old and the new copy together. */
+  /** The device estimates that the replacement needs this many additional bytes. */
   requiredBytes: number
-  /** The heap may grow to this many bytes. */
+  /** The device has this many bytes available for the replacement when it checks. */
+  availableBytes?: number
+  /** The heap may grow to this many bytes. On a phone this is the native process memory limit. */
   heapLimitBytes: number
 }
 
@@ -159,17 +164,70 @@ export interface DeviceSyncStatus {
 }
 
 /**
+ * The text analysis registrations in a published index.
+ *
+ * @public
+ */
+export interface DeviceSyncAnalysis {
+  /** The index uses this language module. */
+  language: string
+  /** The index uses this registered tokenizer when present. */
+  tokenizer?: string
+  /** The index uses this registered stop word function when present. */
+  stopWords?: string
+  /** The server built its terms with this revision of the language module. */
+  analysisRevision?: string
+}
+
+/**
+ * The index reads, writes, and snapshot operations that a device replica uses.
+ * A phone can answer the index listing and statistics from another runtime.
+ *
+ * @public
+ */
+export interface DeviceSyncEngine
+  extends Pick<
+    Narsil,
+    | 'has'
+    | 'get'
+    | 'insert'
+    | 'update'
+    | 'remove'
+    | 'checkpoint'
+    | 'dropIndex'
+    | 'rebuildAnalysis'
+    | 'updateBM25'
+    | 'updateSynonyms'
+    | 'changeAnalysis'
+  > {
+  /** Lists the indexes that the device holds. */
+  listIndexes(): ReturnType<Narsil['listIndexes']> | Promise<ReturnType<Narsil['listIndexes']>>
+  /** Reads the schema and statistics for the index. */
+  getStats(indexName: string): ReturnType<Narsil['getStats']> | Promise<ReturnType<Narsil['getStats']>>
+  /** Restores the saved archive on the runtime that holds the engine. */
+  restore(indexName: string, chunks: AsyncIterable<Uint8Array>): Promise<void>
+  /** Restores the saved file on the engine's runtime while the device holds the store open. */
+  restoreDeviceFile?(indexName: string, directory: string, entityTag: string, byteLength: number): Promise<void>
+  /** Checks the engine runtime's registrations and reports whether its language revision requires a rebuild. */
+  checkDeviceAnalysis?(indexName: string, analysis: DeviceSyncAnalysis): Promise<boolean>
+  /** Downloads a snapshot as a stream on platforms whose default fetch buffers the response. */
+  fetchSnapshot?: FetchFunction
+}
+
+/**
  * The settings of {@link createDeviceSync}.
  *
  * @public
  */
 export interface DeviceSyncOptions {
   /** The engine on the device that holds the synced copy. */
-  engine: Narsil
+  engine: DeviceSyncEngine
   /** The device syncs the index with this name, which is the same on the device and on the server. */
   indexName: string
   /** The server's base URL, such as `https://search.example.com`. */
   url: string
+  /** Sends HTTP requests. An Expo app can supply the streaming fetch from `expo/fetch`. */
+  fetch?: FetchFunction
   /** The device keeps its queue, its kept entries, and its position here. */
   store: DeviceSyncStore
   /**

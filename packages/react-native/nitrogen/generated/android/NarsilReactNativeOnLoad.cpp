@@ -15,8 +15,10 @@
 #include <fbjni/fbjni.h>
 #include <NitroModules/HybridObjectRegistry.hpp>
 
+#include "JHybridNarsilSnapshotNetworkSpec.hpp"
 #include "HybridNarsilHostImpl.hpp"
 #include "HybridNarsilFilesImpl.hpp"
+#include <NitroModules/DefaultConstructableObject.hpp>
 #include "HybridNarsilCoreImpl.hpp"
 
 namespace margelo::nitro::narsil {
@@ -27,14 +29,21 @@ int initialize(JavaVM* vm) {
   });
 }
 
-
+struct JHybridNarsilSnapshotNetworkSpecImpl: public jni::JavaClass<JHybridNarsilSnapshotNetworkSpecImpl, JHybridNarsilSnapshotNetworkSpec::JavaPart> {
+  static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/narsil/HybridNarsilSnapshotNetwork;";
+  static std::shared_ptr<JHybridNarsilSnapshotNetworkSpec> create() {
+    static const auto constructorFn = javaClassStatic()->getConstructor<JHybridNarsilSnapshotNetworkSpecImpl::javaobject()>();
+    jni::local_ref<JHybridNarsilSnapshotNetworkSpec::JavaPart> javaPart = javaClassStatic()->newObject(constructorFn);
+    return javaPart->getJHybridNarsilSnapshotNetworkSpec();
+  }
+};
 
 void registerAllNatives() {
   using namespace margelo::nitro;
   using namespace margelo::nitro::narsil;
 
   // Register native JNI methods
-  
+  margelo::nitro::narsil::JHybridNarsilSnapshotNetworkSpec::CxxPart::registerNatives();
 
   // Register Nitro Hybrid Objects
   HybridObjectRegistry::registerHybridObjectConstructor(
@@ -53,6 +62,12 @@ void registerAllNatives() {
                     "The HybridObject \"HybridNarsilFilesImpl\" is not default-constructible! "
                     "Create a public constructor that takes zero arguments to be able to autolink this HybridObject.");
       return std::make_shared<HybridNarsilFilesImpl>();
+    }
+  );
+  HybridObjectRegistry::registerHybridObjectConstructor(
+    "NarsilSnapshotNetwork",
+    []() -> std::shared_ptr<HybridObject> {
+      return JHybridNarsilSnapshotNetworkSpecImpl::create();
     }
   );
   HybridObjectRegistry::registerHybridObjectConstructor(

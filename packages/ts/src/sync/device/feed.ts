@@ -30,11 +30,13 @@ export function feedUrlOf(base: string, indexName: string): string {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'The device needs an http or https server address', { url: base })
   }
-  parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
-  parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/indexes/${encodeURIComponent(indexName)}/sync/feed`
-  parsed.search = ''
-  parsed.hash = ''
-  return parsed.toString()
+  const protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+  const address = parsed
+    .toString()
+    .slice(parsed.protocol.length)
+    .replace(/[?#].*$/, '')
+    .replace(/\/+$/, '')
+  return `${protocol}${address}/indexes/${encodeURIComponent(indexName)}/sync/feed`
 }
 
 function feedFailed(message: string): NarsilError {

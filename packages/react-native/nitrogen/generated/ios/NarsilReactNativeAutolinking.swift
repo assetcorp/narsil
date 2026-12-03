@@ -12,5 +12,15 @@ import NitroModules
 public final class NarsilReactNativeAutolinking {
   public typealias bridge = margelo.nitro.narsil.bridge.swift
 
+  public static func createNarsilSnapshotNetwork() -> bridge.std__shared_ptr_HybridNarsilSnapshotNetworkSpec_ {
+    let hybridObject = HybridNarsilSnapshotNetwork()
+    return { () -> bridge.std__shared_ptr_HybridNarsilSnapshotNetworkSpec_ in
+      let __cxxWrapped = hybridObject.getCxxWrapper()
+      return __cxxWrapped.getCxxPart()
+    }()
+  }
   
+  public static func isNarsilSnapshotNetworkRecyclable() -> Bool {
+    return HybridNarsilSnapshotNetwork.self is any RecyclableView.Type
+  }
 }

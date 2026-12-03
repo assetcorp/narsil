@@ -1,6 +1,6 @@
 import type { NarsilClient } from '../../client/client'
 import type { RequestOptions } from '../../client/options'
-import { ClientErrorCodes, ErrorCodes, NarsilError } from '../../errors'
+import { ClientErrorCodes, ErrorCodes, isNarsilError, NarsilError } from '../../errors'
 import type { QueuedWrite, UploadOutcome } from './types'
 
 const REFUSED_STATUSES: ReadonlySet<number> = new Set([400, 413, 422])
@@ -11,7 +11,7 @@ export interface UploadBatch {
 }
 
 function refusedBy(error: unknown): error is NarsilError {
-  if (!(error instanceof NarsilError)) return false
+  if (!isNarsilError(error)) return false
   const status = error.details.status
   return typeof status === 'number' && REFUSED_STATUSES.has(status)
 }
@@ -38,7 +38,7 @@ async function sendOne(
   try {
     await client.remove(indexName, write.documentId, undefined, options)
   } catch (error) {
-    if (!(error instanceof NarsilError) || error.code !== ErrorCodes.DOC_NOT_FOUND) throw error
+    if (!isNarsilError(error) || error.code !== ErrorCodes.DOC_NOT_FOUND) throw error
   }
 }
 
@@ -85,8 +85,7 @@ export async function sendThroughBackend(
       outcome !== null &&
       typeof outcome === 'object' &&
       ((outcome as UploadOutcome).accepted === true ||
-        ((outcome as UploadOutcome).accepted === false &&
-          (outcome as { error?: unknown }).error instanceof NarsilError))
+        ((outcome as UploadOutcome).accepted === false && isNarsilError((outcome as { error?: unknown }).error)))
     if (!valid) {
       return {
         outcomes: [],
