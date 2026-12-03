@@ -1,5 +1,6 @@
 import { restoreShortfall } from '#platform/device-sync-memory'
 import { createNarsilClient } from '../../client/client'
+import { createTransport } from '../../client/http'
 import type { RequestOptions } from '../../client/options'
 import { ErrorCodes, NarsilError } from '../../errors'
 
@@ -7,7 +8,7 @@ import { loadedMessagePack, loadMessagePack } from '../../serialization/msgpack-
 import type { AnyDocument } from '../../types/schema'
 import { SYNC_CLOSE_CREDENTIAL_EXPIRED, SYNC_CLOSE_RESYNC } from '../protocol'
 import { RECONNECT_MIN_DELAY_MS, RETRY_MAX_DELAY_MS, SNAPSHOT_RETRY_DELAY_MS } from './constants'
-import { backoffDelayMs, createChanges, type DeviceContext } from './context'
+import { backoffDelayMs, createChanges, type DeviceContext, readCredential } from './context'
 import { feedUrlOf } from './feed'
 import { holdsIndex, portableCopyOf, putLocally, removeLocally } from './local-writes'
 import { createProgress } from './progress'
@@ -78,22 +79,16 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
   const { engine, indexName, store } = options
   const feedUrl = feedUrlOf(options.url, indexName)
   const client = createNarsilClient({ url: options.url, fetch: options.fetch })
-  const snapshotClient =
-    options.fetch === undefined && engine.fetchSnapshot !== undefined
-      ? createNarsilClient({ url: options.url, fetch: engine.fetchSnapshot })
-      : client
+  const snapshotTransport = createTransport({ url: options.url, fetch: options.fetch ?? engine.fetchSnapshot })
   const changes = createChanges()
   let stopped = true
   let recovered: Promise<void> | null = null
   let loop: Promise<void> | null = null
+  let stopping: Promise<void> | null = null
   let appChoseLoad = false
   let finishMemoryChoice: ((decision: 'load' | 'keep') => void) | undefined
   let snapshotDeferred = false
   let aborts = new AbortController()
-
-  async function credential(): Promise<string | null> {
-    return options.credential === undefined ? null : await options.credential()
-  }
 
   const context: DeviceContext = {
     options,
@@ -109,34 +104,28 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
         options.onError?.(error)
       } catch {}
     },
-    credential,
+    credential: () => readCredential(aborts.signal, options.credential),
     async requestOptions(): Promise<RequestOptions> {
-      const value = await credential()
       const signal = aborts.signal
+      const value = await readCredential(signal, options.credential)
       return value === null ? { signal } : { signal, headers: { authorization: `Bearer ${value}` } }
     },
     makeDurable: options.makeDurable ?? (() => engine.checkpoint(indexName)),
     stopped: () => stopped,
     pause(delayMs) {
       return new Promise(resolve => {
-        if (stopped) {
+        const signal = aborts.signal
+        if (signal.aborted) {
           resolve()
           return
         }
-        let done = false
         const finish = (): void => {
-          if (done) return
-          done = true
+          signal.removeEventListener('abort', finish)
           clearTimeout(timer)
           resolve()
         }
         const timer = setTimeout(finish, delayMs)
-        const watch = (): void => {
-          if (done) return
-          if (stopped) finish()
-          else changes.next().then(watch)
-        }
-        changes.next().then(watch)
+        signal.addEventListener('abort', finish)
       })
     },
   }
@@ -169,7 +158,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     const snapshotContext: SnapshotContext = {
       engine,
       indexName,
-      client: snapshotClient,
+      transport: snapshotTransport,
       store,
       requestOptions: context.requestOptions,
       chooseSnapshotLoad,
@@ -202,11 +191,12 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     }
     try {
       const outcome = await loadSnapshot()
+      if (stopped) return attempt
       if (outcome === 'loaded') {
         state.needsSnapshot = null
         appChoseLoad = false
         snapshotDeferred = false
-      } else if (state.needsSnapshot === 'behind' && progress.position() !== null) {
+      } else if (state.needsSnapshot === 'behind' || state.needsSnapshot === 'interrupted') {
         state.needsSnapshot = null
         state.replayAnyway = true
       } else {
@@ -288,12 +278,13 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     remove: documentId => write(documentId, null),
 
     async start() {
-      if (!stopped) return
+      if (stopping !== null) await stopping
+      if (!stopped) return recovered ?? undefined
       stopped = false
       aborts = new AbortController()
       recovered ??= loadMessagePack().then(async () => {
         await progress.recover()
-        if (progress.position() !== null && (await store.readDownload()) !== null) state.needsSnapshot ??= 'required'
+        if (progress.position() !== null && (await store.readDownload()) !== null) state.needsSnapshot ??= 'interrupted'
       })
       try {
         await recovered
@@ -302,21 +293,30 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
         stopped = true
         throw error
       }
+      if (stopped) return
       loop = run().catch(context.report)
       uploader.kick()
     },
 
     async stop() {
+      if (stopping !== null) return stopping
       if (stopped) return
       stopped = true
+      stopping = Promise.resolve()
+        .then(async () => {
+          await Promise.allSettled([recovered, loop, uploader.idle(), session.idle()])
+          loop = null
+          if (progress.unsavedBytes() > 0) await progress.save().catch(context.report)
+        })
+        .finally(() => {
+          stopping = null
+        })
       aborts.abort()
       finishMemoryChoice?.('keep')
       session.close('stopped')
       progress.cancelFlush()
       changes.notify()
-      await Promise.allSettled([loop, uploader.idle()])
-      loop = null
-      if (progress.unsavedBytes() > 0) await progress.save().catch(context.report)
+      return stopping
     },
 
     async loadSnapshot() {
@@ -331,10 +331,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     async settled() {
       for (;;) {
         await waitUntil(quiet)
-        const heads = await session.requestHeads()
-        if (heads === null) continue
-        await waitUntil(() => progress.reached(heads) || !state.subscribed)
-        if (!progress.reached(heads)) continue
+        if (!(await session.catchUp())) continue
         await progress.save()
         if (quiet()) return
       }

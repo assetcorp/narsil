@@ -11,22 +11,27 @@ export interface ArchiveFacts {
   analysis: DeviceSyncAnalysis
 }
 
+export interface ArchivePrefix {
+  analysis: DeviceSyncAnalysis | null
+  neededBytes: number
+  facts: ArchiveFacts | null
+}
+
 class FactsComplete {}
-class IncompletePrefix {}
+class IncompletePrefix {
+  constructor(readonly neededBytes: number) {}
+}
 
 function unusable(detail: string): NarsilError {
   return new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, `The sync snapshot is unusable: ${detail}`)
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts | null> {
+export async function readArchivePrefix(source: ByteSource): Promise<ArchivePrefix> {
   const {
     createByteReader,
     decodeIndexConfiguration,
     manifestFileRefs,
+    readSharedConfigFields,
     readSnapshotArchive,
     tarEnd,
     tarEntryHeaders,
@@ -38,17 +43,36 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
     ...input,
     async readExactly(length: number) {
       const bytes = await input.readExactly(length)
-      if ((bytes?.byteLength ?? 0) < length) throw new IncompletePrefix()
+      if ((bytes?.byteLength ?? 0) < length) throw new IncompletePrefix(archiveBytes + length)
       archiveBytes += length
       return bytes
     },
   }
-  const read: { config: Record<string, unknown> | null; seqNos: number[] | null } = { config: null, seqNos: null }
+  const read: { config: Pick<ArchiveFacts, 'epoch' | 'analysis'> | null; seqNos: number[] | null } = {
+    config: null,
+    seqNos: null,
+  }
   try {
     await readSnapshotArchive(reader, {
       async config(bytes) {
         try {
-          read.config = { ...(await decodeIndexConfiguration(bytes)) }
+          const config = await decodeIndexConfiguration(bytes)
+          if (!('syncEpoch' in config) || !isSyncEpoch(config.syncEpoch)) {
+            throw unusable('its configuration holds no sync epoch')
+          }
+          if (config.language === undefined) throw unusable('its configuration holds no language')
+          const { tokenizer, stopWords } = readSharedConfigFields(config, detail => {
+            throw unusable(detail)
+          })
+          read.config = {
+            epoch: config.syncEpoch,
+            analysis: {
+              language: config.language,
+              ...(typeof tokenizer === 'string' ? { tokenizer } : {}),
+              ...(typeof stopWords === 'string' ? { stopWords } : {}),
+              ...(typeof config.analysisRevision === 'string' ? { analysisRevision: config.analysisRevision } : {}),
+            },
+          }
         } catch (error) {
           if (isNarsilError(error) && error.code === ErrorCodes.CONFIG_INVALID) throw unusable(error.message)
           throw error
@@ -76,28 +100,14 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
       },
     })
   } catch (error) {
-    if (error instanceof IncompletePrefix) return null
+    if (error instanceof IncompletePrefix) {
+      return { analysis: read.config?.analysis ?? null, neededBytes: error.neededBytes, facts: null }
+    }
     if (!(error instanceof FactsComplete)) throw error
   } finally {
     await reader.close()
   }
   const { config, seqNos } = read
   if (config === null || seqNos === null) throw unusable('it holds no configuration or no manifest')
-  if (!isSyncEpoch(config.syncEpoch)) throw unusable('its configuration holds no sync epoch')
-  const language = optionalString(config.language)
-  if (language === undefined) throw unusable('its configuration holds no language')
-  const tokenizer = optionalString(config.tokenizer)
-  const stopWords = optionalString(config.stopWords)
-  const analysisRevision = optionalString(config.analysisRevision)
-  return {
-    archiveBytes,
-    epoch: config.syncEpoch,
-    seqNos,
-    analysis: {
-      language,
-      ...(tokenizer !== undefined ? { tokenizer } : {}),
-      ...(stopWords !== undefined ? { stopWords } : {}),
-      ...(analysisRevision !== undefined ? { analysisRevision } : {}),
-    },
-  }
+  return { analysis: config.analysis, neededBytes: archiveBytes, facts: { ...config, archiveBytes, seqNos } }
 }

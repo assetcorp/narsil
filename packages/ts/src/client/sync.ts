@@ -47,6 +47,58 @@ function invalidDownload(message: string, path: string): NarsilError {
   return new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, message, { url: path })
 }
 
+interface SnapshotRange {
+  offset: number
+  endExclusive?: number
+  entityTag?: string
+}
+
+export async function downloadSyncSnapshot(
+  transport: Transport,
+  indexName: string,
+  range: SnapshotRange | undefined,
+  options: RequestOptions | undefined,
+): Promise<SyncSnapshotDownload> {
+  const path = `${indexPath(indexName)}/sync/snapshot`
+  const headers: Record<string, string> = {}
+  if (range !== undefined) {
+    headers.range = `bytes=${range.offset}-${range.endExclusive === undefined ? '' : range.endExclusive - 1}`
+    if (range.entityTag !== undefined) headers['if-range'] = `"${range.entityTag}"`
+  }
+  const answer = await transport.download({ method: 'GET', path, headers, defaultTimeoutMs: NO_TIMEOUT, options })
+  try {
+    const entityTag = ENTITY_TAG.exec(answer.headers.get('etag') ?? '')?.[1]
+    if (entityTag === undefined) throw invalidDownload('The server sent the snapshot without an entity tag', path)
+    if (answer.status === 206) {
+      const bounds = CONTENT_RANGE.exec(answer.headers.get('content-range') ?? '')
+      const total = Number(bounds?.[3])
+      if (
+        range === undefined ||
+        bounds === null ||
+        !Number.isSafeInteger(total) ||
+        Number(bounds[1]) !== range.offset ||
+        total <= range.offset ||
+        Number(bounds[2]) !== Math.min(range.endExclusive ?? total, total) - 1 ||
+        (range.entityTag !== undefined && range.entityTag !== entityTag)
+      ) {
+        throw invalidDownload('The server sent a byte range other than the one that the client asked for', path)
+      }
+      return { entityTag, offset: range.offset, totalBytes: total, stream: answer.stream }
+    }
+    const length = Number(answer.headers.get('content-length') ?? Number.NaN)
+    if (!Number.isSafeInteger(length) || length < 0) {
+      throw invalidDownload('The server sent the snapshot without its length', path)
+    }
+    if (range?.endExclusive !== undefined && (range.entityTag === undefined || range.entityTag === entityTag)) {
+      throw invalidDownload('The server did not honour the requested snapshot byte range', path)
+    }
+    return { entityTag, offset: 0, totalBytes: length, stream: answer.stream }
+  } catch (error) {
+    await answer.stream.cancel().catch(() => undefined)
+    throw error
+  }
+}
+
 /**
  * These methods read and replace the device sync setting of an index, as
  * {@link SyncOperations} does on the engine.
@@ -108,32 +160,12 @@ export function createSyncSettingOperations(transport: Transport): SyncSettingOp
       const path = `${indexPath(indexName)}/sync`
       await transport.json({ method: 'PUT', path, body: encodeJson(setting), contentType: 'application/json', options })
     },
-    async syncSnapshot(indexName, resume, options) {
-      const path = `${indexPath(indexName)}/sync/snapshot`
-      const headers: Record<string, string> =
-        resume === undefined || resume.offset <= 0
-          ? {}
-          : { range: `bytes=${resume.offset}-`, 'if-range': `"${resume.entityTag}"` }
-      const answer = await transport.download({ method: 'GET', path, headers, defaultTimeoutMs: NO_TIMEOUT, options })
-      const entityTag = ENTITY_TAG.exec(answer.headers.get('etag') ?? '')?.[1]
-      if (entityTag === undefined) {
-        await answer.stream.cancel()
-        throw invalidDownload('The server sent the snapshot without an entity tag', path)
-      }
-      if (answer.status === 206) {
-        const range = CONTENT_RANGE.exec(answer.headers.get('content-range') ?? '')
-        if (range === null || Number(range[1]) !== resume?.offset) {
-          await answer.stream.cancel()
-          throw invalidDownload('The server sent a byte range other than the one that the client asked for', path)
-        }
-        return { entityTag, offset: Number(range[1]), totalBytes: Number(range[3]), stream: answer.stream }
-      }
-      const length = Number(answer.headers.get('content-length') ?? Number.NaN)
-      if (!Number.isSafeInteger(length)) {
-        await answer.stream.cancel()
-        throw invalidDownload('The server sent the snapshot without its length', path)
-      }
-      return { entityTag, offset: 0, totalBytes: length, stream: answer.stream }
-    },
+    syncSnapshot: (indexName, resume, options) =>
+      downloadSyncSnapshot(
+        transport,
+        indexName,
+        resume !== undefined && resume.offset > 0 ? resume : undefined,
+        options,
+      ),
   }
 }

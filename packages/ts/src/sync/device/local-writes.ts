@@ -19,7 +19,11 @@ function decodedDocument(bytes: Uint8Array, vectorFieldPaths: ReadonlySet<string
   return document
 }
 
-async function documentOfEntry(engine: DeviceSyncEngine, indexName: string, bytes: Uint8Array): Promise<AnyDocument> {
+export async function documentOfEntry(
+  engine: DeviceSyncEngine,
+  indexName: string,
+  bytes: Uint8Array,
+): Promise<AnyDocument> {
   return decodedDocument(bytes, await vectorFieldPathsOf(engine, indexName)) as AnyDocument
 }
 
@@ -108,6 +112,8 @@ export async function applyWriteLocally(
 export function newestByDocument(entries: Iterable<KeptEntry>): Map<string, KeptEntry> {
   const newest = new Map<string, KeptEntry>()
   for (const entry of entries) {
+    const previous = newest.get(entry.documentId)
+    if (previous !== undefined && previous.seqNo >= entry.seqNo) continue
     newest.delete(entry.documentId)
     newest.set(entry.documentId, entry)
   }
