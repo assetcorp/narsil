@@ -10,6 +10,7 @@ import {
   openDeviceDatabase,
   QUEUE_STORE,
   requestResult,
+  visitRecords,
 } from './indexeddb-requests'
 import { decodeKeptEntries, decodePosition, downloadOutOfOrder, encodeKeptEntries, encodePosition } from './records'
 import { createSerial } from './serial'
@@ -85,6 +86,15 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
     return chunk
   }
 
+  function visitKept(visit: (entry: KeptEntry) => void): Promise<void> {
+    return inTransaction(database, [KEPT_STORE], 'readonly', transaction =>
+      visitRecords(transaction.objectStore(KEPT_STORE), batch => {
+        if (!(batch instanceof Uint8Array)) return
+        for (const entry of decodeKeptEntries(batch)) visit(entry)
+      }),
+    )
+  }
+
   return {
     readPosition: () =>
       guarded(async () => {
@@ -144,21 +154,31 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
       }),
 
     keptEntries: () =>
-      guarded(() =>
-        inTransaction(database, [KEPT_STORE], 'readonly', async transaction => {
-          const batches = await requestResult(transaction.objectStore(KEPT_STORE).getAll())
-          const kept: KeptEntry[] = []
-          for (const batch of batches) {
-            if (batch instanceof Uint8Array) kept.push(...decodeKeptEntries(batch))
-          }
-          return kept
-        }),
-      ),
+      guarded(async () => {
+        const kept: KeptEntry[] = []
+        await visitKept(entry => kept.push(entry))
+        return kept
+      }),
+
+    visitKeptEntries: visit => guarded(() => visitKept(visit)),
 
     clearKeptEntries: () =>
       guarded(() =>
         inTransaction(database, [KEPT_STORE], 'readwrite', async transaction => {
           await requestResult(transaction.objectStore(KEPT_STORE).clear())
+        }),
+      ),
+
+    replaceKeptEntries: entries =>
+      guarded(() =>
+        inTransaction(database, [META_STORE, KEPT_STORE], 'readwrite', async transaction => {
+          const kept = transaction.objectStore(KEPT_STORE)
+          await requestResult(kept.clear())
+          let batch = 1
+          for (const entry of entries) {
+            await requestResult(kept.put(encodeKeptEntries([entry]), batch++))
+          }
+          await requestResult(transaction.objectStore(META_STORE).put(batch, NEXT_KEPT_KEY))
         }),
       ),
 

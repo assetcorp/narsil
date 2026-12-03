@@ -104,12 +104,3 @@ export async function applyWriteLocally(
   if (await holdsSameDocument(engine, indexName, write.documentId, encoded)) return
   await putLocally(engine, indexName, write.documentId, write.document)
 }
-
-export function newestByDocument(entries: Iterable<KeptEntry>): Map<string, KeptEntry> {
-  const newest = new Map<string, KeptEntry>()
-  for (const entry of entries) {
-    newest.delete(entry.documentId)
-    newest.set(entry.documentId, entry)
-  }
-  return newest
-}

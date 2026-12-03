@@ -1,4 +1,4 @@
-import { ClientErrorCodes, NarsilError } from '../../errors'
+import { ClientErrorCodes, ErrorCodes, isNarsilError, NarsilError } from '../../errors'
 import { loadStorageCode } from '../../persistence/storage-code'
 import type { ByteSource } from '../../types/byte-source'
 import { isSyncEpoch } from '../epoch'
@@ -28,7 +28,12 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
   try {
     await readSnapshotArchive(reader, {
       async config(bytes) {
-        read.config = { ...(await decodeIndexConfiguration(bytes)) }
+        try {
+          read.config = { ...(await decodeIndexConfiguration(bytes)) }
+        } catch (error) {
+          if (isNarsilError(error) && error.code === ErrorCodes.CONFIG_INVALID) throw unusable(error.message)
+          throw error
+        }
       },
       async manifest(manifest) {
         const found = new Array<number>(manifest.checkpoint.length).fill(-1)

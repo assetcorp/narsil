@@ -9,7 +9,7 @@ import { loadMessagePack } from '../../../serialization/msgpack-code'
 import { QUEUE_COMPACTION_BYTES } from '../constants'
 import type { DeviceSyncStore, KeptEntry, SavedDownload } from '../types'
 import { openFilesystemDownload, reopenDownload } from './filesystem-download'
-import { frameOf, readFrames } from './frames'
+import { frameOf, readFrames, visitFileFrames } from './frames'
 import {
   decodeKeptEntries,
   decodePosition,
@@ -108,8 +108,8 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
   const queue = replayQueue(queueLog.payloads)
   let queueHandle = queueLog.handle
   let queueFileBytes = await queueHandle.size()
-  const keptLog = await openFramedLog(directory, KEPT_KEY)
-  let keptHandle = keptLog.handle
+  let keptHandle: AppendHandle | null = null
+  let checkedKeptTail = false
   const download = await openFilesystemDownload(directory)
   let closed = false
 
@@ -128,6 +128,29 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
     await directory.atomicWrite(QUEUE_KEY, frames)
     queueHandle = await directory.appendHandle(QUEUE_KEY)
     queueFileBytes = await queueHandle.size()
+  }
+
+  async function closeKept(): Promise<void> {
+    const handle = keptHandle
+    keptHandle = null
+    await handle?.close()
+  }
+
+  async function visitKept(visit?: (entry: KeptEntry) => void): Promise<void> {
+    const read = directory.readRange?.bind(directory)
+    if (read === undefined) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'The device store needs ranged file reads')
+    keptHandle ??= await directory.appendHandle(KEPT_KEY)
+    const size = await keptHandle.size()
+    const clean = await visitFileFrames(
+      size,
+      (at, length) => read(KEPT_KEY, at, length),
+      payload => {
+        if (visit === undefined) return
+        for (const entry of decodeKeptEntries(payload)) visit(entry)
+      },
+    )
+    if (clean < size) await keptHandle.truncate(clean)
+    checkedKeptTail = true
   }
 
   function guarded<T>(task: () => Promise<T>): Promise<T> {
@@ -184,22 +207,33 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
     keepEntries: entries =>
       guarded(async () => {
         if (entries.length === 0) return
+        if (!checkedKeptTail) await visitKept()
+        keptHandle ??= await directory.appendHandle(KEPT_KEY)
         await appendDurably(keptHandle, [frameOf(encodeKeptEntries(entries))])
       }),
 
     keptEntries: () =>
       guarded(async () => {
-        const bytes = (await directory.read(KEPT_KEY)) ?? new Uint8Array(0)
         const kept: KeptEntry[] = []
-        for (const payload of readFrames(bytes).payloads) kept.push(...decodeKeptEntries(payload))
+        await visitKept(entry => kept.push(entry))
         return kept
       }),
 
+    visitKeptEntries: visit => guarded(() => visitKept(visit)),
+
     clearKeptEntries: () =>
       guarded(async () => {
-        await keptHandle.close()
+        await closeKept()
         await directory.remove(KEPT_KEY)
-        keptHandle = await directory.appendHandle(KEPT_KEY)
+        checkedKeptTail = true
+      }),
+
+    replaceKeptEntries: entries =>
+      guarded(async () => {
+        const frames = entries.map(entry => frameOf(encodeKeptEntries([entry])))
+        await closeKept()
+        await directory.atomicWrite(KEPT_KEY, frames)
+        checkedKeptTail = true
       }),
 
     appendDownload: (entityTag, offset, chunk, totalBytes) =>
@@ -213,7 +247,7 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
       serial.run(async () => {
         if (closed) return
         closed = true
-        await Promise.allSettled([queueHandle.close(), keptHandle.close(), download.close()])
+        await Promise.allSettled([queueHandle.close(), closeKept(), download.close()])
         await lock?.release()
       }),
   }

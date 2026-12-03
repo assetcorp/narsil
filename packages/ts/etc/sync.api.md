@@ -84,6 +84,8 @@ export interface DeviceSyncStore {
     readDownload(): Promise<SavedDownload | null>;
     readPosition(): Promise<DevicePosition | null>;
     removeWrites(sequences: readonly number[]): Promise<void>;
+    replaceKeptEntries?(entries: readonly KeptEntry[]): Promise<void>;
+    visitKeptEntries?(visit: (entry: KeptEntry) => void): Promise<void>;
     writePosition(position: DevicePosition | null): Promise<void>;
 }
 

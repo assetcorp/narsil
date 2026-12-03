@@ -1,6 +1,7 @@
 import { KEPT_ENTRY_FLUSH_BYTES, KEPT_ENTRY_FLUSH_IDLE_MS, KEPT_ENTRY_OVERHEAD_BYTES } from './constants'
 import type { DeviceContext } from './context'
-import { applyEntryLocally, applyWriteLocally, holdsIndex, newestByDocument } from './local-writes'
+import { applyEntryLocally, applyWriteLocally, holdsIndex } from './local-writes'
+import { saveKeptCheckpoint } from './stores/kept-checkpoint'
 import type { DevicePosition, KeptEntry } from './types'
 
 export interface Progress {
@@ -31,10 +32,12 @@ export function createProgress(context: DeviceContext): Progress {
   let position: DevicePosition | null = null
   let received: number[] = []
   let unsaved = 0
+  let keptCount = 0
   let flushThreshold = KEPT_ENTRY_FLUSH_BYTES
   let flushTimer: ReturnType<typeof setTimeout> | null = null
   let acknowledge: ((seqNos: readonly number[]) => void) | null = null
   const deferred = new Map<string, KeptEntry>()
+  const unappliedThrough = new Map<number, number>()
 
   function cancelFlush(): void {
     if (flushTimer !== null) clearTimeout(flushTimer)
@@ -44,12 +47,18 @@ export function createProgress(context: DeviceContext): Progress {
   async function saveWithinWork(): Promise<void> {
     cancelFlush()
     if (position === null) return
-    if (unsaved === 0 && received.every((seqNo, partitionId) => seqNo === position?.seqNos[partitionId])) return
-    await context.makeDurable()
+    const advanced = unsaved > 0 || received.some((seqNo, partitionId) => seqNo !== position?.seqNos[partitionId])
+    const compact = keptCount !== deferred.size && unappliedThrough.size === 0
+    if (!advanced && !compact) return
+    if (advanced) await context.makeDurable()
     const next = { epoch: position.epoch, seqNos: [...received] }
-    await store.writePosition(next)
+    if (compact) {
+      await saveKeptCheckpoint(store, next, [...deferred.values()])
+      keptCount = deferred.size
+    } else {
+      await store.writePosition(next)
+    }
     position = next
-    if (deferred.size === 0) await store.clearKeptEntries()
     unsaved = 0
     acknowledge?.(next.seqNos)
   }
@@ -79,6 +88,37 @@ export function createProgress(context: DeviceContext): Progress {
     }
   }
 
+  async function recoverKept(saved: DevicePosition): Promise<void> {
+    const newest = new Map<string, KeptEntry>()
+    function collect(entry: KeptEntry): void {
+      keptCount++
+      const last = saved.seqNos[entry.partitionId]
+      if (last === undefined) return
+      const fresh = entry.seqNo > last
+      if (fresh) {
+        unsaved += entryBytes(entry)
+        received[entry.partitionId] = Math.max(received[entry.partitionId] ?? last, entry.seqNo)
+      }
+      const held = queue.holdsDocument(entry.documentId)
+      if (!held && !fresh) return
+      const retained = held ? deferred : newest
+      const previous = retained.get(entry.documentId)
+      if (previous !== undefined && previous.seqNo >= entry.seqNo) return
+      retained.delete(entry.documentId)
+      retained.set(entry.documentId, {
+        ...entry,
+        document: entry.document === null ? null : Uint8Array.from(entry.document),
+      })
+    }
+    if (store.visitKeptEntries !== undefined) {
+      await store.visitKeptEntries(collect)
+    } else {
+      for (const entry of await store.keptEntries()) collect(entry)
+    }
+    for (const entry of newest.values()) await applyEntryLocally(engine, indexName, entry)
+    await saveWithinWork()
+  }
+
   return {
     position: () => position,
     received: () => received,
@@ -91,25 +131,13 @@ export function createProgress(context: DeviceContext): Progress {
           await store.writePosition(null)
         }
         queue.reset(await store.queuedWrites())
-        const kept = await store.keptEntries()
+        keptCount = 0
+        unsaved = 0
         received = position === null ? [] : [...position.seqNos]
-        const saved = position?.seqNos ?? []
-        const fresh = kept.filter(entry => entry.seqNo > (saved[entry.partitionId] ?? Number.POSITIVE_INFINITY))
         deferred.clear()
-        if (position !== null) {
-          for (const entry of newestByDocument(kept).values()) {
-            if (queue.holdsDocument(entry.documentId)) deferred.set(entry.documentId, entry)
-            else if (entry.seqNo > (saved[entry.partitionId] ?? Number.POSITIVE_INFINITY)) {
-              await applyEntryLocally(engine, indexName, entry)
-            }
-          }
-        }
-        for (const entry of fresh) {
-          received[entry.partitionId] = Math.max(received[entry.partitionId] ?? 0, entry.seqNo)
-        }
-        unsaved = fresh.length
-        if (fresh.length > 0) await saveWithinWork()
-        else if (kept.length > 0 && deferred.size === 0) await store.clearKeptEntries()
+        unappliedThrough.clear()
+        if (position !== null) await recoverKept(position)
+        else await store.clearKeptEntries()
         await reapplyQueue()
       }),
 
@@ -121,12 +149,16 @@ export function createProgress(context: DeviceContext): Progress {
         const newest = fresh[fresh.length - 1]
         if (newest === undefined) return
         await store.keepEntries(fresh)
+        keptCount += fresh.length
+        const keptThrough = Math.max(newest.seqNo, unappliedThrough.get(partitionId) ?? 0)
+        unappliedThrough.set(partitionId, keptThrough)
         for (const entry of fresh) {
           unsaved += entryBytes(entry)
           if (queue.holdsDocument(entry.documentId)) deferred.set(entry.documentId, entry)
           else await applyEntryLocally(engine, indexName, entry)
         }
         received[partitionId] = newest.seqNo
+        if (newest.seqNo === keptThrough) unappliedThrough.delete(partitionId)
       })
       scheduleFlush()
     },
@@ -142,10 +174,7 @@ export function createProgress(context: DeviceContext): Progress {
         await store.removeWrites(sequences)
         queue.remove(sequences)
         for (const documentId of settled) deferred.delete(documentId)
-        if (deferred.size === 0) {
-          if (unsaved > 0) await saveWithinWork()
-          else await store.clearKeptEntries()
-        }
+        await saveWithinWork()
       })
       scheduleFlush()
     },
@@ -170,9 +199,11 @@ export function createProgress(context: DeviceContext): Progress {
     async adopt(next) {
       cancelFlush()
       deferred.clear()
+      unappliedThrough.clear()
       await reapplyQueue()
       await context.makeDurable()
       await store.clearKeptEntries()
+      keptCount = 0
       await store.writePosition(next)
       position = { epoch: next.epoch, seqNos: [...next.seqNos] }
       received = [...next.seqNos]
