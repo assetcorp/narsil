@@ -32,6 +32,7 @@ export interface IndexedDBDeviceStoreConfig {
 interface SavedDownloadMeta {
   entityTag: string
   byteLength: number
+  totalBytes?: number
 }
 
 function isDownloadMeta(value: unknown): value is SavedDownloadMeta {
@@ -161,7 +162,7 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
         }),
       ),
 
-    appendDownload: (entityTag, offset, chunk) =>
+    appendDownload: (entityTag, offset, chunk, totalBytes) =>
       guarded(() =>
         inTransaction(database, [META_STORE, DOWNLOAD_STORE], 'readwrite', async transaction => {
           const meta = transaction.objectStore(META_STORE)
@@ -181,6 +182,8 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
           }
           if (chunk.byteLength > 0) await requestResult(chunks.put(chunk.slice(), offset))
           const next: SavedDownloadMeta = { entityTag, byteLength: byteLength + chunk.byteLength }
+          const length = totalBytes ?? (offset > 0 && isDownloadMeta(saved) ? saved.totalBytes : undefined)
+          if (length !== undefined) next.totalBytes = length
           await requestResult(meta.put(next, DOWNLOAD_KEY))
         }),
       ),
@@ -196,6 +199,7 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
         const download: SavedDownload = {
           entityTag: saved.entityTag,
           byteLength: saved.byteLength,
+          ...(saved.totalBytes === undefined ? {} : { totalBytes: saved.totalBytes }),
           async *chunks() {
             for (const offset of ordered) yield await readChunk(offset)
           },

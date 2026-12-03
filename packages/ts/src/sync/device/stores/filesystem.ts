@@ -7,8 +7,8 @@ import {
 } from '../../../persistence/durability/durable-filesystem'
 import { loadMessagePack } from '../../../serialization/msgpack-code'
 import { QUEUE_COMPACTION_BYTES } from '../constants'
-import type { DeviceSyncStore, KeptEntry } from '../types'
-import { openFilesystemDownload } from './filesystem-download'
+import type { DeviceSyncStore, KeptEntry, SavedDownload } from '../types'
+import { openFilesystemDownload, reopenDownload } from './filesystem-download'
 import { frameOf, readFrames } from './frames'
 import {
   decodeKeptEntries,
@@ -39,6 +39,24 @@ interface FramedLog {
   payloads: Uint8Array[]
 }
 
+/**
+ * Opens a saved snapshot for reading on the engine's runtime while its filesystem store holds the directory lock.
+ *
+ * @param directory - The directory of the open store.
+ * @param entityTag - The entity tag from the saved download.
+ * @param byteLength - The length of the completed download.
+ * @returns The saved download, which reads its files in chunks.
+ * @internal
+ */
+export async function readFilesystemSnapshot(
+  directory: string,
+  entityTag: string,
+  byteLength: number,
+): Promise<SavedDownload> {
+  await loadMessagePack()
+  return reopenDownload(createDurableDirectory(directory), entityTag, byteLength)
+}
+
 async function openFramedLog(directory: DurableDirectory, key: string): Promise<FramedLog> {
   const bytes = (await directory.read(key)) ?? new Uint8Array(0)
   const { payloads, cleanLength } = readFrames(bytes)
@@ -60,7 +78,7 @@ async function appendDurably(handle: AppendHandle, frames: readonly Uint8Array[]
 
 /**
  * Opens a store that keeps a synced device's queue, kept feed entries, position, and snapshot download in files, for
- * an app on Node.js, Electron, or another runtime with `node:fs`.
+ * an app on React Native or a runtime with `node:fs`, such as Node.js or Electron.
  *
  * Each write reaches the disk through `fsync` before its promise resolves, and the store drops a record that a crash
  * cut short when it next opens. Only one store may hold the directory open at a time.
@@ -184,7 +202,8 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
         keptHandle = await directory.appendHandle(KEPT_KEY)
       }),
 
-    appendDownload: (entityTag, offset, chunk) => guarded(() => download.append(entityTag, offset, chunk)),
+    appendDownload: (entityTag, offset, chunk, totalBytes) =>
+      guarded(() => download.append(entityTag, offset, chunk, totalBytes)),
 
     readDownload: () => guarded(async () => download.read()),
 

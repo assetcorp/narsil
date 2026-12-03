@@ -60,6 +60,7 @@ const reactNativeEntry: Record<string, string> = {
   'react-native/partial-words': 'src/partial-words/index.ts',
   'react-native/synonyms': 'src/synonyms/index.ts',
   'react-native/sync': 'src/sync/device/index.ts',
+  'react-native/sync/filesystem': 'src/sync/device/stores/filesystem.ts',
   'react-native/query-suggestions': 'src/query-suggestions/index.ts',
 }
 

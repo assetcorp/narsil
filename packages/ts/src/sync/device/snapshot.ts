@@ -1,23 +1,23 @@
-import { readHeapStatistics } from '#platform/heap-statistics'
+import { readSnapshotMemory } from '#platform/device-sync-memory'
 import type { NarsilClient } from '../../client/client'
 import type { RequestOptions } from '../../client/options'
 import type { SyncSnapshotDownload } from '../../client/sync'
-import { ClientErrorCodes, NarsilError } from '../../errors'
-import type { Narsil } from '../../narsil'
+import { ClientErrorCodes, ErrorCodes, isNarsilError, NarsilError } from '../../errors'
 import type { SyncSettings } from '../protocol'
-import { analysisIsStale, requireAnalysisOnDevice } from './analysis'
+import { checkDeviceAnalysis } from './analysis'
 import { type ArchiveFacts, readArchiveFacts } from './archive-facts'
 import { DOWNLOAD_SAVE_BYTES, SNAPSHOT_MEMORY_PER_ARCHIVE_BYTE } from './constants'
 import { holdsIndex } from './local-writes'
-import type { DevicePosition, DeviceSyncStore, SavedDownload, SnapshotMemoryCheck } from './types'
+import type { DevicePosition, DeviceSyncEngine, DeviceSyncStore, SavedDownload, SnapshotMemoryCheck } from './types'
 
 const RANGE_NOT_SATISFIABLE = 416
 
 export interface SnapshotContext {
-  engine: Narsil
+  engine: DeviceSyncEngine
   indexName: string
   client: NarsilClient
   store: DeviceSyncStore
+  signal: AbortSignal
   requestOptions(): Promise<RequestOptions>
   chooseSnapshotLoad(check: SnapshotMemoryCheck): Promise<'load' | 'keep'>
   settings: SyncSettings | null
@@ -29,17 +29,23 @@ export interface DownloadedSnapshot {
   saved: SavedDownload
   facts: ArchiveFacts
   dropOldCopy: boolean
+  rebuildAnalysis: boolean
 }
 
 export type SnapshotDownloadResult = DownloadedSnapshot | { kind: 'kept' }
 
-async function startDownload(context: SnapshotContext): Promise<SyncSnapshotDownload> {
-  const saved = await context.store.readDownload()
-  const resume = saved === null ? undefined : { offset: saved.byteLength, entityTag: saved.entityTag }
+async function startDownload(context: SnapshotContext, saved: SavedDownload | null): Promise<SyncSnapshotDownload> {
+  const resume =
+    saved === null
+      ? undefined
+      : {
+          offset: saved.totalBytes === undefined ? Math.max(0, saved.byteLength - 1) : saved.byteLength,
+          entityTag: saved.entityTag,
+        }
   try {
     return await context.client.syncSnapshot(context.indexName, resume, await context.requestOptions())
   } catch (error) {
-    if (resume === undefined || !(error instanceof NarsilError) || error.details.status !== RANGE_NOT_SATISFIABLE) {
+    if (resume === undefined || !isNarsilError(error) || error.details.status !== RANGE_NOT_SATISFIABLE) {
       throw error
     }
     await context.store.clearDownload()
@@ -48,47 +54,63 @@ async function startDownload(context: SnapshotContext): Promise<SyncSnapshotDown
 }
 
 async function mustDropOldCopy(context: SnapshotContext, archiveBytes: number): Promise<boolean | 'keep'> {
-  if (!holdsIndex(context.engine, context.indexName)) return false
-  const heap = readHeapStatistics()
+  if (!(await holdsIndex(context.engine, context.indexName))) return false
+  const heap = readSnapshotMemory()
   const requiredBytes = archiveBytes * SNAPSHOT_MEMORY_PER_ARCHIVE_BYTE
   if (heap === null || heap.usedBytes + requiredBytes <= heap.limitBytes) return false
   if (context.appChoseLoad) return true
-  const choice = await context.chooseSnapshotLoad({ archiveBytes, requiredBytes, heapLimitBytes: heap.limitBytes })
+  const { signal } = context
+  const choice = await new Promise<'load' | 'keep'>((resolve, reject) => {
+    const aborted = () =>
+      reject(new NarsilError(ClientErrorCodes.CLIENT_REQUEST_ABORTED, 'The snapshot load was cancelled'))
+    if (signal.aborted) return aborted()
+    signal.addEventListener('abort', aborted, { once: true })
+    Promise.resolve()
+      .then(() => context.chooseSnapshotLoad({ archiveBytes, requiredBytes, heapLimitBytes: heap.limitBytes }))
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', aborted))
+  })
   return choice === 'keep' ? 'keep' : true
 }
 
-async function saveDownload(context: SnapshotContext, download: SyncSnapshotDownload): Promise<void> {
+async function saveDownload(context: SnapshotContext, download: SyncSnapshotDownload, skip: number): Promise<void> {
   const reader = download.stream.getReader()
-  let offset = download.offset
-  let pending: Uint8Array[] = []
+  let offset = download.offset + skip
+  const pending = new Uint8Array(Math.min(DOWNLOAD_SAVE_BYTES, download.totalBytes - offset))
   let pendingBytes = 0
   async function flush(): Promise<void> {
     if (pendingBytes === 0) return
-    const batch = new Uint8Array(pendingBytes)
-    let at = 0
-    for (const part of pending) {
-      batch.set(part, at)
-      at += part.byteLength
-    }
-    await context.store.appendDownload(download.entityTag, offset, batch)
+    await context.store.appendDownload(
+      download.entityTag,
+      offset,
+      pending.subarray(0, pendingBytes),
+      download.totalBytes,
+    )
     offset += pendingBytes
-    pending = []
     pendingBytes = 0
   }
   try {
-    if (download.offset === 0) await context.store.appendDownload(download.entityTag, 0, new Uint8Array(0))
+    if (offset === 0 || skip > 0) {
+      await context.store.appendDownload(download.entityTag, offset, new Uint8Array(0), download.totalBytes)
+    }
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      if (offset + pendingBytes + value.byteLength > download.totalBytes) {
+      const skipped = Math.min(skip, value.byteLength)
+      skip -= skipped
+      if (offset + pendingBytes + value.byteLength - skipped > download.totalBytes) {
         throw new NarsilError(
           ClientErrorCodes.CLIENT_INVALID_RESPONSE,
           'The server sent more bytes than the snapshot holds',
         )
       }
-      pending.push(value)
-      pendingBytes += value.byteLength
-      if (pendingBytes >= DOWNLOAD_SAVE_BYTES) await flush()
+      for (let at = skipped; at < value.byteLength; ) {
+        const end = Math.min(value.byteLength, at + pending.length - pendingBytes)
+        pending.set(value.subarray(at, end), pendingBytes)
+        pendingBytes += end - at
+        at = end
+        if (pendingBytes === pending.length) await flush()
+      }
     }
     await flush()
   } catch (error) {
@@ -110,19 +132,49 @@ function completeDownload(saved: SavedDownload | null, entityTag: string, totalB
   return saved
 }
 
-export async function downloadPublishedSnapshot(context: SnapshotContext): Promise<SnapshotDownloadResult> {
-  if (context.settings !== null) requireAnalysisOnDevice(context.indexName, context.settings)
-  const download = await startDownload(context)
-  const dropOldCopy = await mustDropOldCopy(context, download.totalBytes)
-  if (dropOldCopy === 'keep') {
-    await download.stream.cancel().catch(() => undefined)
-    return { kind: 'kept' }
+async function readingArchive<T>(store: DeviceSyncStore, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    if (
+      isNarsilError(error) &&
+      (error.code === ErrorCodes.PERSISTENCE_LOAD_FAILED ||
+        error.code === ErrorCodes.PERSISTENCE_CRC_MISMATCH ||
+        error.code === ClientErrorCodes.CLIENT_INVALID_RESPONSE)
+    ) {
+      await store.clearDownload()
+    }
+    throw error
   }
-  await saveDownload(context, download)
-  const saved = completeDownload(await context.store.readDownload(), download.entityTag, download.totalBytes)
-  const facts = await readArchiveFacts(saved.chunks())
-  requireAnalysisOnDevice(context.indexName, facts.analysis)
-  return { kind: 'downloaded', saved, facts, dropOldCopy }
+}
+
+export async function downloadPublishedSnapshot(context: SnapshotContext): Promise<SnapshotDownloadResult> {
+  const checkAnalysis = context.engine.checkDeviceAnalysis?.bind(context.engine) ?? checkDeviceAnalysis
+  if (context.settings !== null) await checkAnalysis(context.indexName, context.settings)
+  let saved = await context.store.readDownload()
+  let dropOldCopy: boolean | 'keep'
+  if (saved !== null && saved.totalBytes === saved.byteLength) {
+    dropOldCopy = await mustDropOldCopy(context, saved.byteLength)
+  } else {
+    const download = await startDownload(context, saved)
+    try {
+      dropOldCopy = await mustDropOldCopy(context, download.totalBytes)
+      if (dropOldCopy !== 'keep') {
+        const skip =
+          saved?.totalBytes === undefined && saved?.entityTag === download.entityTag && download.offset > 0
+            ? saved.byteLength - download.offset
+            : 0
+        await saveDownload(context, download, skip)
+        saved = completeDownload(await context.store.readDownload(), download.entityTag, download.totalBytes)
+      }
+    } finally {
+      await download.stream.cancel().catch(() => undefined)
+    }
+  }
+  if (dropOldCopy === 'keep' || saved === null) return { kind: 'kept' }
+  const facts = await readingArchive(context.store, () => readArchiveFacts(saved.chunks()))
+  const rebuildAnalysis = await checkAnalysis(context.indexName, facts.analysis)
+  return { kind: 'downloaded', saved, facts, dropOldCopy, rebuildAnalysis }
 }
 
 export async function restoreDownloadedSnapshot(
@@ -130,10 +182,15 @@ export async function restoreDownloadedSnapshot(
   downloaded: DownloadedSnapshot,
 ): Promise<DevicePosition> {
   await context.store.clearKeptEntries()
-  if (downloaded.dropOldCopy && holdsIndex(context.engine, context.indexName)) {
+  if (downloaded.dropOldCopy && (await holdsIndex(context.engine, context.indexName))) {
     await context.engine.dropIndex(context.indexName)
   }
-  await context.engine.restore(context.indexName, downloaded.saved.chunks())
-  if (analysisIsStale(downloaded.facts.analysis)) await context.engine.rebuildAnalysis(context.indexName)
+  const { saved } = downloaded
+  await readingArchive(context.store, () =>
+    saved.directory !== undefined && context.engine.restoreDeviceFile !== undefined
+      ? context.engine.restoreDeviceFile(context.indexName, saved.directory, saved.entityTag, saved.byteLength)
+      : context.engine.restore(context.indexName, saved.chunks()),
+  )
+  if (downloaded.rebuildAnalysis) await context.engine.rebuildAnalysis(context.indexName)
   return { epoch: downloaded.facts.epoch, seqNos: downloaded.facts.seqNos }
 }

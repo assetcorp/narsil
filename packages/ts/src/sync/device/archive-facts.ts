@@ -3,17 +3,12 @@ import { loadStorageCode } from '../../persistence/storage-code'
 import type { ByteSource } from '../../types/byte-source'
 import { isSyncEpoch } from '../epoch'
 
-export interface ArchiveAnalysis {
-  language: string
-  tokenizer?: string
-  stopWords?: string
-  analysisRevision?: string
-}
+import type { DeviceSyncAnalysis } from './types'
 
 export interface ArchiveFacts {
   epoch: string
   seqNos: number[]
-  analysis: ArchiveAnalysis
+  analysis: DeviceSyncAnalysis
 }
 
 class FactsComplete {}

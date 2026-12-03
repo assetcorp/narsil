@@ -85,14 +85,16 @@ export function decodePosition(bytes: Uint8Array): DevicePosition {
   return { epoch: raw.epoch, seqNos: raw.seqNos as number[] }
 }
 
-export function encodeDownloadTag(entityTag: string): Uint8Array {
-  return encode({ entityTag })
+export function encodeDownloadTag(entityTag: string, totalBytes?: number): Uint8Array {
+  return encode(totalBytes === undefined ? { entityTag } : { entityTag, totalBytes })
 }
 
-export function decodeDownloadTag(bytes: Uint8Array): string {
+export function decodeDownloadTag(bytes: Uint8Array): { entityTag: string; totalBytes?: number } {
   const raw = decode(bytes)
   if (!isRecord(raw) || typeof raw.entityTag !== 'string') throw damaged('the saved download is invalid')
-  return raw.entityTag
+  if (raw.totalBytes === undefined) return { entityTag: raw.entityTag }
+  if (!isCount(raw.totalBytes)) throw damaged('the saved download length is invalid')
+  return { entityTag: raw.entityTag, totalBytes: raw.totalBytes }
 }
 
 export function downloadOutOfOrder(entityTag: string, offset: number, saved: number): NarsilError {

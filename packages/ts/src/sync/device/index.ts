@@ -17,9 +17,12 @@ import { createSerial } from './stores/serial'
 import type { DeviceSync, DeviceSyncOptions, DeviceSyncStatus } from './types'
 import { createUploader } from './uploader'
 
+export { checkDeviceAnalysis } from './analysis'
 export type {
   DevicePosition,
   DeviceSync,
+  DeviceSyncAnalysis,
+  DeviceSyncEngine,
   DeviceSyncOptions,
   DeviceSyncStatus,
   DeviceSyncStore,
@@ -73,7 +76,11 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
   validated(options)
   const { engine, indexName, store } = options
   const feedUrl = feedUrlOf(options.url, indexName)
-  const client = createNarsilClient({ url: options.url })
+  const client = createNarsilClient({ url: options.url, fetch: options.fetch })
+  const snapshotClient =
+    options.fetch === undefined && engine.fetchSnapshot !== undefined
+      ? createNarsilClient({ url: options.url, fetch: engine.fetchSnapshot })
+      : client
   const changes = createChanges()
   let stopped = true
   let recovered: Promise<void> | null = null
@@ -146,8 +153,9 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     const snapshotContext: SnapshotContext = {
       engine,
       indexName,
-      client,
+      client: snapshotClient,
       store,
+      signal: aborts.signal,
       requestOptions: context.requestOptions,
       chooseSnapshotLoad: options.chooseSnapshotLoad ?? (async () => 'load'),
       settings: state.settings,
@@ -183,6 +191,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
       changes.notify()
       return 0
     } catch (error) {
+      if (stopped) return attempt
       context.report(error)
       await context.pause(backoffDelayMs(attempt, SNAPSHOT_RETRY_DELAY_MS, RETRY_MAX_DELAY_MS))
       return attempt + 1
@@ -223,8 +232,8 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     if (document !== null) requireDocumentObject(document)
     if (loadedMessagePack() === null) await loadMessagePack()
     await requireRecovered()
-    const copy = document === null ? null : portableCopyOf(engine, indexName, document)
     await context.work.run(async () => {
+      const copy = document === null ? null : await portableCopyOf(engine, indexName, document)
       const queued = await store.appendWrite({ documentId, document: copy })
       context.queue.add(queued)
       try {

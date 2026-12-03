@@ -1,4 +1,5 @@
 import type { DurabilityConfig, Narsil, NarsilConfig, ReactNativeHost } from '@delali/narsil'
+import type { DeviceSyncAnalysis } from '@delali/narsil/sync'
 import { DEFAULT_DURABILITY_DIRECTORY } from '../constants'
 import type { StreamedMethod } from '../methods'
 import { collectStream, fileChunks, resolveAppPath, writeStreamToFile } from './byte-files'
@@ -34,6 +35,15 @@ export function callStreamed(
         .then(stream => writeStreamToFile(host.files, stream, resolveAppPath(host, args[1] as string)))
     case 'restoreFromFile':
       return narsil.restore(indexName, fileChunks(host.files, resolveAppPath(host, args[1] as string)))
+    case 'restoreDeviceFile':
+      return import('@delali/narsil/sync/filesystem').then(async ({ readFilesystemSnapshot }) => {
+        const saved = await readFilesystemSnapshot(args[1] as string, args[2] as string, args[3] as number)
+        await narsil.restore(indexName, saved.chunks())
+      })
+    case 'checkDeviceAnalysis':
+      return import('@delali/narsil/sync').then(({ checkDeviceAnalysis }) =>
+        checkDeviceAnalysis(indexName, args[1] as DeviceSyncAnalysis),
+      )
     case 'importDocumentExportFromFile':
       return narsil.importDocumentExport(indexName, fileChunks(host.files, resolveAppPath(host, args[1] as string)))
   }

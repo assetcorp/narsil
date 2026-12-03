@@ -23,6 +23,7 @@ const BROWSER_ENTRIES = [
   'dist/sync.browser.mjs',
   'dist/sync/indexeddb.browser.mjs',
   'dist/react-native/sync.mjs',
+  'dist/react-native/sync/filesystem.mjs',
   'dist/query-suggestions.browser.mjs',
   'dist/react-native/query-suggestions.mjs',
 ]
