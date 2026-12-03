@@ -27,6 +27,7 @@ interface Hold {
 export interface Session {
   connect(feedUrl: string): Promise<{ code: number; subscribed: boolean }>
   close(reason: string): void
+  idle(): Promise<void>
   startHold(): void
   requestHeads(): Promise<number[] | null>
   holding(): boolean
@@ -74,8 +75,14 @@ export function createSession(context: DeviceContext, progress: Progress, state:
   async function completeHold(): Promise<void> {
     const done = hold
     if (done === null || done.heads === null || !progress.reached(done.heads)) return
+    try {
+      await progress.settleUploaded(done.sequences)
+    } catch (error) {
+      if (hold === done) feed?.close('checkpoint failed')
+      throw error
+    }
+    if (hold !== done) return
     hold = null
-    await progress.settleUploaded(done.sequences)
     context.changes.notify()
     startHold()
   }
@@ -88,7 +95,6 @@ export function createSession(context: DeviceContext, progress: Progress, state:
     sendCheckpoint(heads => {
       if (hold !== started || heads === null) return
       started.heads = heads
-      completeHold().catch(context.report)
     })
   }
 
@@ -102,19 +108,23 @@ export function createSession(context: DeviceContext, progress: Progress, state:
     switch (message.type) {
       case 'subscribed': {
         if (message.epoch !== position.epoch || message.partitionCount !== position.seqNos.length) {
+          state.settings = null
           state.needsSnapshot = 'required'
           feed?.close('epoch')
           return
         }
         const behind = message.snapshotBytes > 0 && message.bytesBehind > replayLimit() * message.snapshotBytes
         if (behind && !state.replayAnyway) {
+          state.settings = message.settings
           state.needsSnapshot = 'behind'
           feed?.close('behind')
           return
         }
         state.replayAnyway = false
         progress.setFlushThreshold(message.windowBytes)
+        const subscribing = generation
         await applySettings(message.settings)
+        if (generation !== subscribing) return
         state.subscribed = true
         subscribedOnce = true
         context.changes.notify()
@@ -136,9 +146,11 @@ export function createSession(context: DeviceContext, progress: Progress, state:
         const waiter = waiters.get(message.id)
         waiters.delete(message.id)
         waiter?.(message.heads)
+        await completeHold()
         return
       }
       case 'resync':
+        state.settings = null
         state.needsSnapshot = 'required'
         return
     }
@@ -171,7 +183,7 @@ export function createSession(context: DeviceContext, progress: Progress, state:
       try {
         credential = await context.credential()
       } catch (error) {
-        context.report(error)
+        if (!context.stopped()) context.report(error)
         return { code: 0, subscribed: false }
       }
       if (context.stopped()) return { code: 0, subscribed: false }
@@ -209,6 +221,8 @@ export function createSession(context: DeviceContext, progress: Progress, state:
     close(reason) {
       feed?.close(reason)
     },
+
+    idle: () => incoming,
 
     startHold,
 

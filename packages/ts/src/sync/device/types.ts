@@ -87,6 +87,13 @@ export interface DeviceSyncStore {
   /** Removes every kept entry. */
   clearKeptEntries(): Promise<void>
   /**
+   * Atomically replaces the kept entries with the latest server edit for each document awaiting upload.
+   *
+   * @param entries - The entries to keep across a restart.
+   * @returns A promise that resolves once the replacement is durable.
+   */
+  replaceKeptEntries?(entries: readonly KeptEntry[]): Promise<void>
+  /**
    * Saves the next bytes of a snapshot download. An `offset` of 0 starts a new download and drops the saved one, and
    * any other `offset` must equal the saved length under the same entity tag.
    */

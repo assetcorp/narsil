@@ -109,7 +109,7 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
   let queueHandle = queueLog.handle
   let queueFileBytes = await queueHandle.size()
   const keptLog = await openFramedLog(directory, KEPT_KEY)
-  let keptHandle = keptLog.handle
+  let keptHandle: AppendHandle | null = keptLog.handle
   const download = await openFilesystemDownload(directory)
   let closed = false
 
@@ -135,6 +135,11 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
       if (closed) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'The device sync store is closed')
       return task()
     })
+  }
+
+  async function closeKept(): Promise<void> {
+    await keptHandle?.close()
+    keptHandle = null
   }
 
   return {
@@ -184,6 +189,7 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
     keepEntries: entries =>
       guarded(async () => {
         if (entries.length === 0) return
+        keptHandle ??= await directory.appendHandle(KEPT_KEY)
         await appendDurably(keptHandle, [frameOf(encodeKeptEntries(entries))])
       }),
 
@@ -197,9 +203,15 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
 
     clearKeptEntries: () =>
       guarded(async () => {
-        await keptHandle.close()
+        await closeKept()
         await directory.remove(KEPT_KEY)
-        keptHandle = await directory.appendHandle(KEPT_KEY)
+      }),
+
+    replaceKeptEntries: entries =>
+      guarded(async () => {
+        const frames = entries.map(entry => frameOf(encodeKeptEntries([entry])))
+        await closeKept()
+        await directory.atomicWrite(KEPT_KEY, frames)
       }),
 
     appendDownload: (entityTag, offset, chunk) => guarded(() => download.append(entityTag, offset, chunk)),
@@ -212,7 +224,7 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
       serial.run(async () => {
         if (closed) return
         closed = true
-        await Promise.allSettled([queueHandle.close(), keptHandle.close(), download.close()])
+        await Promise.allSettled([queueHandle.close(), closeKept(), download.close()])
         await lock?.release()
       }),
   }

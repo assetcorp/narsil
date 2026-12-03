@@ -161,6 +161,17 @@ export async function createIndexedDBDeviceStore(config?: IndexedDBDeviceStoreCo
         }),
       ),
 
+    replaceKeptEntries: entries =>
+      guarded(() =>
+        inTransaction(database, [META_STORE, KEPT_STORE], 'readwrite', async transaction => {
+          const kept = transaction.objectStore(KEPT_STORE)
+          await requestResult(kept.clear())
+          let batch = 1
+          for (const entry of entries) await requestResult(kept.put(encodeKeptEntries([entry]), batch++))
+          await requestResult(transaction.objectStore(META_STORE).put(batch, NEXT_KEPT_KEY))
+        }),
+      ),
+
     appendDownload: (entityTag, offset, chunk) =>
       guarded(() =>
         inTransaction(database, [META_STORE, DOWNLOAD_STORE], 'readwrite', async transaction => {

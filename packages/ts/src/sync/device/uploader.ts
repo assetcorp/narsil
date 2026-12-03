@@ -19,7 +19,7 @@ export function createUploader(
   session: Session,
   state: SessionState,
 ): Uploader {
-  const { engine, indexName, store, queue, work, client } = context
+  const { engine, indexName, queue, work, client } = context
   let running: Promise<void> | null = null
   let again = false
 
@@ -33,13 +33,12 @@ export function createUploader(
     const serverDocument = await serverCopyOf(write, outcome)
     await work.run(async () => {
       const covered = queue.coveredBy(write)
-      if (!queue.hasLaterWrite(write)) {
+      const replace = !queue.hasLaterWrite(write)
+      if (replace) {
         if (serverDocument === null) await removeLocally(engine, indexName, write.documentId)
         else await putLocally(engine, indexName, write.documentId, serverDocument)
       }
-      await store.removeWrites(covered)
-      queue.remove(covered)
-      progress.forgetDeferred(write.documentId)
+      await progress.settleRefused(covered, replace ? write.documentId : null)
     })
     try {
       context.options.onRefusedWrite?.({ write, error: outcome.error, serverDocument })
@@ -88,6 +87,7 @@ export function createUploader(
         failures = 0
         continue
       }
+      if (context.stopped()) return
       context.report(failure)
       await context.pause(backoffDelayMs(failures, UPLOAD_RETRY_DELAY_MS, RETRY_MAX_DELAY_MS))
       failures += 1

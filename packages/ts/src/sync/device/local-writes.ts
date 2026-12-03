@@ -108,6 +108,8 @@ export async function applyWriteLocally(
 export function newestByDocument(entries: Iterable<KeptEntry>): Map<string, KeptEntry> {
   const newest = new Map<string, KeptEntry>()
   for (const entry of entries) {
+    const previous = newest.get(entry.documentId)
+    if (previous !== undefined && previous.seqNo >= entry.seqNo) continue
     newest.delete(entry.documentId)
     newest.set(entry.documentId, entry)
   }
