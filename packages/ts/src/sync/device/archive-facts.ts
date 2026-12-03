@@ -26,33 +26,12 @@ function unusable(detail: string): NarsilError {
   return new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, `The sync snapshot is unusable: ${detail}`)
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-function configurationOf(config: Record<string, unknown>): Pick<ArchiveFacts, 'epoch' | 'analysis'> {
-  if (!isSyncEpoch(config.syncEpoch)) throw unusable('its configuration holds no sync epoch')
-  const language = optionalString(config.language)
-  if (language === undefined) throw unusable('its configuration holds no language')
-  const tokenizer = optionalString(config.tokenizer)
-  const stopWords = optionalString(config.stopWords)
-  const analysisRevision = optionalString(config.analysisRevision)
-  return {
-    epoch: config.syncEpoch,
-    analysis: {
-      language,
-      ...(tokenizer !== undefined ? { tokenizer } : {}),
-      ...(stopWords !== undefined ? { stopWords } : {}),
-      ...(analysisRevision !== undefined ? { analysisRevision } : {}),
-    },
-  }
-}
-
 export async function readArchivePrefix(source: ByteSource): Promise<ArchivePrefix> {
   const {
     createByteReader,
     decodeIndexConfiguration,
     manifestFileRefs,
+    readSharedConfigFields,
     readSnapshotArchive,
     tarEnd,
     tarEntryHeaders,
@@ -77,7 +56,23 @@ export async function readArchivePrefix(source: ByteSource): Promise<ArchivePref
     await readSnapshotArchive(reader, {
       async config(bytes) {
         try {
-          read.config = configurationOf({ ...(await decodeIndexConfiguration(bytes)) })
+          const config = await decodeIndexConfiguration(bytes)
+          if (!('syncEpoch' in config) || !isSyncEpoch(config.syncEpoch)) {
+            throw unusable('its configuration holds no sync epoch')
+          }
+          if (config.language === undefined) throw unusable('its configuration holds no language')
+          const { tokenizer, stopWords } = readSharedConfigFields(config, detail => {
+            throw unusable(detail)
+          })
+          read.config = {
+            epoch: config.syncEpoch,
+            analysis: {
+              language: config.language,
+              ...(typeof tokenizer === 'string' ? { tokenizer } : {}),
+              ...(typeof stopWords === 'string' ? { stopWords } : {}),
+              ...(typeof config.analysisRevision === 'string' ? { analysisRevision: config.analysisRevision } : {}),
+            },
+          }
         } catch (error) {
           if (isNarsilError(error) && error.code === ErrorCodes.CONFIG_INVALID) throw unusable(error.message)
           throw error

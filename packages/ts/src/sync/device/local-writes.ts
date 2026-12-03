@@ -19,7 +19,11 @@ function decodedDocument(bytes: Uint8Array, vectorFieldPaths: ReadonlySet<string
   return document
 }
 
-async function documentOfEntry(engine: DeviceSyncEngine, indexName: string, bytes: Uint8Array): Promise<AnyDocument> {
+export async function documentOfEntry(
+  engine: DeviceSyncEngine,
+  indexName: string,
+  bytes: Uint8Array,
+): Promise<AnyDocument> {
   return decodedDocument(bytes, await vectorFieldPathsOf(engine, indexName)) as AnyDocument
 }
 

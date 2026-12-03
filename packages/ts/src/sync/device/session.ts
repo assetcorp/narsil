@@ -29,7 +29,7 @@ export interface Session {
   close(reason: string): void
   idle(): Promise<void>
   startHold(): void
-  requestHeads(): Promise<number[] | null>
+  catchUp(): Promise<boolean>
   holding(): boolean
   forgetAppliedSettings(): void
 }
@@ -226,9 +226,20 @@ export function createSession(context: DeviceContext, progress: Progress, state:
 
     startHold,
 
-    requestHeads() {
-      if (feed === null || !state.subscribed) return Promise.resolve(null)
-      return new Promise(resolve => sendCheckpoint(resolve))
+    async catchUp() {
+      while (!context.stopped()) {
+        if (feed === null || !state.subscribed) {
+          await context.changes.next()
+          continue
+        }
+        const connection = generation
+        const heads = await new Promise<number[] | null>(resolve => sendCheckpoint(resolve))
+        while (heads !== null && generation === connection && !context.stopped()) {
+          if (progress.reached(heads)) return true
+          await context.changes.next()
+        }
+      }
+      return false
     },
 
     holding: () => hold !== null,

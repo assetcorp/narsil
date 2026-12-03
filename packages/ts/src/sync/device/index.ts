@@ -197,6 +197,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
         appChoseLoad = false
         snapshotDeferred = false
       } else if (state.needsSnapshot === 'behind' && progress.position() !== null) {
+        await store.clearDownload()
         state.needsSnapshot = null
         state.replayAnyway = true
       } else {
@@ -331,10 +332,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
     async settled() {
       for (;;) {
         await waitUntil(quiet)
-        const heads = await session.requestHeads()
-        if (heads === null) continue
-        await waitUntil(() => progress.reached(heads) || !state.subscribed)
-        if (!progress.reached(heads)) continue
+        if (!(await session.catchUp())) continue
         await progress.save()
         if (quiet()) return
       }

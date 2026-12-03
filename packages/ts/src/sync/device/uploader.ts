@@ -1,9 +1,8 @@
 import { RETRY_MAX_DELAY_MS, UPLOAD_BATCH_WRITES, UPLOAD_RETRY_DELAY_MS } from './constants'
 import { backoffDelayMs, type DeviceContext } from './context'
-import { putLocally, removeLocally } from './local-writes'
 import type { Progress } from './progress'
 import type { Session, SessionState } from './session'
-import type { QueuedWrite, UploadOutcome } from './types'
+import type { DevicePosition, QueuedWrite, UploadOutcome } from './types'
 import { sendThroughBackend, sendThroughServer, type UploadBatch } from './upload'
 
 export interface Uploader {
@@ -19,35 +18,47 @@ export function createUploader(
   session: Session,
   state: SessionState,
 ): Uploader {
-  const { engine, indexName, queue, work, client } = context
+  const { indexName, queue, client } = context
   let running: Promise<void> | null = null
   let again = false
 
-  async function serverCopyOf(write: QueuedWrite, outcome: RefusedOutcome) {
-    if (outcome.serverDocument !== undefined) return outcome.serverDocument
-    const options = await context.requestOptions()
-    return (await client.get(indexName, write.documentId, { ...options, vectors: true })) ?? null
+  function receivedPosition(): DevicePosition | null {
+    const position = progress.position()
+    return position === null ? null : { epoch: position.epoch, seqNos: [...progress.received()] }
   }
 
-  async function refuse(write: QueuedWrite, outcome: RefusedOutcome): Promise<void> {
-    const serverDocument = await serverCopyOf(write, outcome)
-    await work.run(async () => {
-      const covered = queue.coveredBy(write)
-      const replace = !queue.hasLaterWrite(write)
-      if (replace) {
-        if (serverDocument === null) await removeLocally(engine, indexName, write.documentId)
-        else await putLocally(engine, indexName, write.documentId, serverDocument)
+  async function refuse(
+    write: QueuedWrite,
+    outcome: RefusedOutcome,
+    requestedAt: DevicePosition | null,
+  ): Promise<void> {
+    let serverDocument = outcome.serverDocument
+    if (serverDocument === undefined) {
+      const options = await context.requestOptions()
+      requestedAt = receivedPosition()
+      serverDocument = (await client.get(indexName, write.documentId, { ...options, vectors: true })) ?? null
+    }
+    let caughtUp = false
+    for (;;) {
+      const result = await progress.settleRefused(write, serverDocument, requestedAt, caughtUp)
+      if (result !== null) {
+        try {
+          context.options.onRefusedWrite?.({ write, error: outcome.error, serverDocument: result.serverDocument })
+        } catch (error) {
+          context.report(error)
+        }
+        return
       }
-      await progress.settleRefused(covered, replace ? write.documentId : null)
-    })
-    try {
-      context.options.onRefusedWrite?.({ write, error: outcome.error, serverDocument })
-    } catch (error) {
-      context.report(error)
+      caughtUp = await session.catchUp()
+      if (!caughtUp) return
     }
   }
 
-  async function settle(batch: readonly QueuedWrite[], result: UploadBatch): Promise<unknown> {
+  async function settle(
+    batch: readonly QueuedWrite[],
+    result: UploadBatch,
+    requestedAt: DevicePosition | null,
+  ): Promise<unknown> {
     let failure = result.failure
     for (let at = 0; at < result.outcomes.length; at++) {
       const write = batch[at]
@@ -60,7 +71,7 @@ export function createUploader(
         continue
       }
       try {
-        await refuse(write, outcome)
+        await refuse(write, outcome, requestedAt)
       } catch (error) {
         failure ??= error
         break
@@ -76,11 +87,12 @@ export function createUploader(
       const batch = queue.latestAwaitingUpload().slice(0, UPLOAD_BATCH_WRITES)
       if (batch.length === 0) return
       const upload = context.options.upload
+      const requestedAt = upload === undefined ? null : receivedPosition()
       const result =
         upload === undefined
           ? await sendThroughServer(client, indexName, batch, context.requestOptions)
           : await sendThroughBackend(upload, batch)
-      const failure = await settle(batch, result)
+      const failure = await settle(batch, result, requestedAt)
       session.startHold()
       context.changes.notify()
       if (failure === null || failure === undefined) {

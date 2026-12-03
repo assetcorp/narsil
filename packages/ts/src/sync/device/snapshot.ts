@@ -163,7 +163,13 @@ export async function downloadPublishedSnapshot(context: SnapshotContext): Promi
       await context.store.clearDownload()
       throw new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, 'The snapshot ended before its declared contents')
     }
-    const endExclusive = prefix.analysis === null ? prefix.neededBytes : undefined
+    if (rebuildAnalysis !== undefined && totalBytes !== undefined && dropOldCopy === undefined) {
+      dropOldCopy = await mustDropOldCopy(context, totalBytes)
+      if (dropOldCopy === 'keep') return { kind: 'kept' }
+    }
+    let endExclusive: number | undefined
+    if (prefix.analysis === null) endExclusive = prefix.neededBytes
+    else if (totalBytes === undefined && local !== null) endExclusive = local.byteLength + 1
     const download = await startDownload(context, local, endExclusive)
     try {
       if (local !== null && (download.entityTag !== local.entityTag || download.offset !== local.byteLength)) {
@@ -174,10 +180,6 @@ export async function downloadPublishedSnapshot(context: SnapshotContext): Promi
         )
       }
       totalBytes = download.totalBytes
-      if (rebuildAnalysis !== undefined) {
-        dropOldCopy ??= await mustDropOldCopy(context, totalBytes)
-        if (dropOldCopy === 'keep') return { kind: 'kept' }
-      }
       const end = Math.min(endExclusive ?? download.totalBytes, download.totalBytes)
       await saveDownload(context, download, end)
       saved = completeDownload(await context.store.readDownload(), download.entityTag, end)
