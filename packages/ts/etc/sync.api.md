@@ -73,7 +73,7 @@ export interface DeviceSyncStatus {
 
 // @public
 export interface DeviceSyncStore {
-    appendDownload(entityTag: string, offset: number, chunk: Uint8Array, totalBytes?: number): Promise<void>;
+    appendDownload(entityTag: string, offset: number, chunk: Uint8Array): Promise<void>;
     appendWrite(write: Omit<QueuedWrite, 'sequence'>): Promise<QueuedWrite>;
     clearDownload(): Promise<void>;
     clearKeptEntries(): Promise<void>;
@@ -84,8 +84,6 @@ export interface DeviceSyncStore {
     readDownload(): Promise<SavedDownload | null>;
     readPosition(): Promise<DevicePosition | null>;
     removeWrites(sequences: readonly number[]): Promise<void>;
-    replaceKeptEntries?(entries: readonly KeptEntry[]): Promise<void>;
-    visitKeptEntries?(visit: (entry: KeptEntry) => void): Promise<void>;
     writePosition(position: DevicePosition | null): Promise<void>;
 }
 
@@ -117,7 +115,6 @@ export interface SavedDownload {
     chunks(): AsyncIterable<Uint8Array>;
     directory?: string;
     entityTag: string;
-    totalBytes?: number;
 }
 
 // @public

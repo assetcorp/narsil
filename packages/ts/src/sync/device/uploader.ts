@@ -36,7 +36,6 @@ export function createUploader(
       if (!queue.hasLaterWrite(write)) {
         if (serverDocument === null) await removeLocally(engine, indexName, write.documentId)
         else await putLocally(engine, indexName, write.documentId, serverDocument)
-        await context.makeDurable()
       }
       await store.removeWrites(covered)
       queue.remove(covered)

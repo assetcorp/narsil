@@ -116,34 +116,20 @@ export function createSyncSettingOperations(transport: Transport): SyncSettingOp
           : { range: `bytes=${resume.offset}-`, 'if-range': `"${resume.entityTag}"` }
       const answer = await transport.download({ method: 'GET', path, headers, defaultTimeoutMs: NO_TIMEOUT, options })
       const entityTag = ENTITY_TAG.exec(answer.headers.get('etag') ?? '')?.[1]
-      const contentLength = answer.headers.get('content-length')
-      const length = contentLength !== null && /^\d+$/.test(contentLength) ? Number(contentLength) : Number.NaN
       if (entityTag === undefined) {
         await answer.stream.cancel()
         throw invalidDownload('The server sent the snapshot without an entity tag', path)
       }
       if (answer.status === 206) {
         const range = CONTENT_RANGE.exec(answer.headers.get('content-range') ?? '')
-        const start = Number(range?.[1])
-        const end = Number(range?.[2])
-        const total = Number(range?.[3])
-        if (
-          resume === undefined ||
-          start !== resume.offset ||
-          start <= 0 ||
-          !Number.isSafeInteger(start) ||
-          entityTag !== resume.entityTag ||
-          !Number.isSafeInteger(total) ||
-          start >= total ||
-          end !== total - 1 ||
-          (contentLength !== null && length !== total - start)
-        ) {
+        if (range === null || Number(range[1]) !== resume?.offset) {
           await answer.stream.cancel()
           throw invalidDownload('The server sent a byte range other than the one that the client asked for', path)
         }
-        return { entityTag, offset: start, totalBytes: total, stream: answer.stream }
+        return { entityTag, offset: Number(range[1]), totalBytes: Number(range[3]), stream: answer.stream }
       }
-      if (answer.status !== 200 || !Number.isSafeInteger(length)) {
+      const length = Number(answer.headers.get('content-length') ?? Number.NaN)
+      if (!Number.isSafeInteger(length)) {
         await answer.stream.cancel()
         throw invalidDownload('The server sent the snapshot without its length', path)
       }

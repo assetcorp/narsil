@@ -33,23 +33,3 @@ export function readFrames(bytes: Uint8Array): ReadFrames {
   }
   return { payloads, cleanLength: at }
 }
-
-export async function visitFileFrames(
-  size: number,
-  read: (offset: number, length: number) => Promise<Uint8Array>,
-  visit: (payload: Uint8Array) => void,
-): Promise<number> {
-  let at = 0
-  while (at + FRAME_HEADER_BYTES <= size) {
-    const header = await read(at, FRAME_HEADER_BYTES)
-    const view = new DataView(header.buffer, header.byteOffset, header.byteLength)
-    const length = view.getUint32(0, false)
-    const next = at + FRAME_HEADER_BYTES + length
-    if (length > STORE_FRAME_LIMIT_BYTES || next > size) break
-    const payload = await read(at + FRAME_HEADER_BYTES, length)
-    if (crc32(payload) !== view.getUint32(4, false)) break
-    visit(payload)
-    at = next
-  }
-  return at
-}

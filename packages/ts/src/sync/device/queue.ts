@@ -39,20 +39,6 @@ export class QueueMirror {
     return this.sequencesByDocument.has(documentId)
   }
 
-  documentsCoveredBy(sequences: readonly number[]): Set<string> {
-    const covered = new Set(sequences)
-    const documents = new Set<string>()
-    for (const sequence of covered) {
-      const write = this.writes.get(sequence)
-      if (write !== undefined) documents.add(write.documentId)
-    }
-    for (const documentId of documents) {
-      if (this.sequencesByDocument.get(documentId)?.some(sequence => !covered.has(sequence)))
-        documents.delete(documentId)
-    }
-    return documents
-  }
-
   ordered(): QueuedWrite[] {
     return [...this.writes.values()].sort((a, b) => a.sequence - b.sequence)
   }

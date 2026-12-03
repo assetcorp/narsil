@@ -55,8 +55,6 @@ export interface SavedDownload {
   entityTag: string
   /** The store holds this many bytes from the start of the archive. */
   byteLength: number
-  /** The published length, when the store recorded it with the download. */
-  totalBytes?: number
   /** The filesystem store can reopen these chunks on another runtime in the same process. */
   directory?: string
   /** Reads the saved bytes from the first one. */
@@ -86,17 +84,13 @@ export interface DeviceSyncStore {
   keepEntries(entries: readonly KeptEntry[]): Promise<void>
   /** Returns every kept entry in the order that the store saved them. */
   keptEntries(): Promise<KeptEntry[]>
-  /** Calls the visitor synchronously for each kept entry in order, reading one saved batch at a time. */
-  visitKeptEntries?(visit: (entry: KeptEntry) => void): Promise<void>
   /** Removes every kept entry. */
   clearKeptEntries(): Promise<void>
-  /** Atomically replaces the kept feed entries with the ones that the device must replay after a restart. */
-  replaceKeptEntries?(entries: readonly KeptEntry[]): Promise<void>
   /**
    * Saves the next bytes of a snapshot download. An `offset` of 0 starts a new download and drops the saved one, and
    * any other `offset` must equal the saved length under the same entity tag.
    */
-  appendDownload(entityTag: string, offset: number, chunk: Uint8Array, totalBytes?: number): Promise<void>
+  appendDownload(entityTag: string, offset: number, chunk: Uint8Array): Promise<void>
   /** Returns the saved part of a snapshot download, or `null` where the store holds none. */
   readDownload(): Promise<SavedDownload | null>
   /** Removes the saved snapshot download. */

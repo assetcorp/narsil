@@ -53,23 +53,6 @@ export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
-export function visitRecords(store: IDBObjectStore, visit: (value: unknown) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = store.openCursor()
-    request.onerror = () => reject(storeFailed('read', request.error))
-    request.onsuccess = () => {
-      const cursor = request.result
-      if (cursor === null) return resolve()
-      try {
-        visit(cursor.value)
-        cursor.continue()
-      } catch (error) {
-        reject(error)
-      }
-    }
-  })
-}
-
 export function inTransaction<T>(
   database: IDBDatabase,
   stores: string[],

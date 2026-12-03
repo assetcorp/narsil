@@ -2,16 +2,17 @@ import { ClientErrorCodes, ErrorCodes, isNarsilError, NarsilError } from '../../
 import { loadStorageCode } from '../../persistence/storage-code'
 import type { ByteSource } from '../../types/byte-source'
 import { isSyncEpoch } from '../epoch'
-
 import type { DeviceSyncAnalysis } from './types'
 
 export interface ArchiveFacts {
+  archiveBytes: number
   epoch: string
   seqNos: number[]
   analysis: DeviceSyncAnalysis
 }
 
 class FactsComplete {}
+class IncompletePrefix {}
 
 function unusable(detail: string): NarsilError {
   return new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, `The sync snapshot is unusable: ${detail}`)
@@ -21,9 +22,27 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts> {
-  const { createByteReader, decodeIndexConfiguration, readSnapshotArchive } = await loadStorageCode()
-  const reader = createByteReader(source)
+export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts | null> {
+  const {
+    createByteReader,
+    decodeIndexConfiguration,
+    manifestFileRefs,
+    readSnapshotArchive,
+    tarEnd,
+    tarEntryHeaders,
+    tarPadding,
+  } = await loadStorageCode()
+  const input = createByteReader(source)
+  let archiveBytes = 0
+  const reader = {
+    ...input,
+    async readExactly(length: number) {
+      const bytes = await input.readExactly(length)
+      if ((bytes?.byteLength ?? 0) < length) throw new IncompletePrefix()
+      archiveBytes += length
+      return bytes
+    },
+  }
   const read: { config: Record<string, unknown> | null; seqNos: number[] | null } = { config: null, seqNos: null }
   try {
     await readSnapshotArchive(reader, {
@@ -35,7 +54,7 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
           throw error
         }
       },
-      async manifest(manifest) {
+      async manifest(manifest, sourceIndexName) {
         const found = new Array<number>(manifest.checkpoint.length).fill(-1)
         for (const entry of manifest.checkpoint) {
           if (entry.partitionId >= found.length || found[entry.partitionId] !== -1) {
@@ -44,6 +63,12 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
           found[entry.partitionId] = entry.lastSeqNo
         }
         read.seqNos = found
+        for (const file of manifestFileRefs(manifest)) {
+          const name = file.key.slice(sourceIndexName.length + 1)
+          for (const header of tarEntryHeaders(name, file.bytes)) archiveBytes += header.byteLength
+          archiveBytes += file.bytes + tarPadding(file.bytes).byteLength
+        }
+        archiveBytes += tarEnd().byteLength
         throw new FactsComplete()
       },
       async file() {
@@ -51,6 +76,7 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
       },
     })
   } catch (error) {
+    if (error instanceof IncompletePrefix) return null
     if (!(error instanceof FactsComplete)) throw error
   } finally {
     await reader.close()
@@ -64,6 +90,7 @@ export async function readArchiveFacts(source: ByteSource): Promise<ArchiveFacts
   const stopWords = optionalString(config.stopWords)
   const analysisRevision = optionalString(config.analysisRevision)
   return {
+    archiveBytes,
     epoch: config.syncEpoch,
     seqNos,
     analysis: {

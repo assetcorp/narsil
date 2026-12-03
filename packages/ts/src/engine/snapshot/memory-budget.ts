@@ -190,7 +190,6 @@ function inMegabytes(bytes: number): number {
 
 interface Shortfall {
   budget: MemoryBudget
-  limitBytes: number
   neededBytes: number
   availableBytes: number
 }
@@ -200,13 +199,12 @@ function shortfallOf(heapBytes: number, processBytes: number, countInUse: boolea
   if (heap !== null) {
     const limitBytes = heap.configuredLimitBytes ?? heap.limitBytes
     const availableBytes = countInUse ? limitBytes - heap.usedBytes : limitBytes
-    if (heapBytes > availableBytes) return { budget: 'heap', limitBytes, neededBytes: heapBytes, availableBytes }
+    if (heapBytes > availableBytes) return { budget: 'heap', neededBytes: heapBytes, availableBytes }
   }
   const memory = readProcessMemoryUse()
   if (memory !== null) {
     const availableBytes = countInUse ? memory.limitBytes - memory.processBytes : memory.limitBytes
-    if (processBytes > availableBytes)
-      return { budget: 'process', limitBytes: memory.limitBytes, neededBytes: processBytes, availableBytes }
+    if (processBytes > availableBytes) return { budget: 'process', neededBytes: processBytes, availableBytes }
   }
   return null
 }
@@ -220,7 +218,7 @@ function refuse(indexName: string, replacesIndex: boolean, shortfall: Shortfall)
   throw new NarsilError(
     ErrorCodes.RESTORE_MEMORY_EXCEEDED,
     `The restore of index "${indexName}" needs about ${inMegabytes(neededBytes)} MB ${where}, and this process has ${inMegabytes(Math.max(0, availableBytes))} MB free, ${outcome}`,
-    { indexName, ...shortfall },
+    { indexName, budget, neededBytes, availableBytes },
   )
 }
 
