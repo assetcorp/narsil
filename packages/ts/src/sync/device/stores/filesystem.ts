@@ -6,7 +6,7 @@ import {
   type DurableDirectory,
 } from '../../../persistence/durability/durable-filesystem'
 import { loadMessagePack } from '../../../serialization/msgpack-code'
-import { QUEUE_COMPACTION_BYTES } from '../constants'
+import { QUEUE_COMPACTION_BYTES, QUEUE_COMPACTION_RETRY_MS } from '../constants'
 import type { DeviceSyncStore, KeptEntry, SavedDownload } from '../types'
 import { openFilesystemDownload, reopenDownload } from './filesystem-download'
 import { frameOf, readFrames } from './frames'
@@ -106,8 +106,9 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
   const serial = createSerial()
   const queueLog = await openFramedLog(directory, QUEUE_KEY)
   const queue = replayQueue(queueLog.payloads)
-  let queueHandle = queueLog.handle
+  let queueHandle: AppendHandle | null = queueLog.handle
   let queueFileBytes = await queueHandle.size()
+  let compactionTimer: ReturnType<typeof setTimeout> | null = null
   const keptLog = await openFramedLog(directory, KEPT_KEY)
   let keptHandle: AppendHandle | null = keptLog.handle
   const download = await openFilesystemDownload(directory)
@@ -119,15 +120,42 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
     return total
   }
 
+  function needsQueueCompaction(): boolean {
+    return queueFileBytes > QUEUE_COMPACTION_BYTES && liveQueueBytes() * 2 < queueFileBytes
+  }
+
+  async function appendQueue(frame: Uint8Array): Promise<void> {
+    queueHandle ??= await directory.appendHandle(QUEUE_KEY)
+    await appendDurably(queueHandle, [frame])
+    queueFileBytes += frame.byteLength
+  }
+
   async function compactQueue(): Promise<void> {
+    if (closed || !needsQueueCompaction()) return
     const frames = [frameOf(encodeQueueRecord({ type: 'next', sequence: queue.nextSequence }))]
     for (const write of [...queue.writes.values()].sort((a, b) => a.sequence - b.sequence)) {
       frames.push(frameOf(encodeQueueRecord({ type: 'write', write })))
     }
-    await queueHandle.close()
+    const handle = queueHandle
+    queueHandle = null
+    await handle?.close()
     await directory.atomicWrite(QUEUE_KEY, frames)
-    queueHandle = await directory.appendHandle(QUEUE_KEY)
-    queueFileBytes = await queueHandle.size()
+    queueFileBytes = frames.reduce((bytes, frame) => bytes + frame.byteLength, 0)
+  }
+
+  function scheduleCompaction(delayMs = 0): void {
+    if (closed || compactionTimer !== null || !needsQueueCompaction()) return
+    compactionTimer = setTimeout(() => {
+      serial.run(compactQueue).then(
+        () => {
+          compactionTimer = null
+        },
+        () => {
+          compactionTimer = null
+          scheduleCompaction(QUEUE_COMPACTION_RETRY_MS)
+        },
+      )
+    }, delayMs)
   }
 
   function guarded<T>(task: () => Promise<T>): Promise<T> {
@@ -142,6 +170,7 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
     keptHandle = null
   }
 
+  scheduleCompaction()
   return {
     readPosition: () =>
       guarded(async () => {
@@ -162,11 +191,10 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
       guarded(async () => {
         const queued = { sequence: queue.nextSequence, documentId: write.documentId, document: write.document }
         const frame = frameOf(encodeQueueRecord({ type: 'write', write: queued }))
-        await appendDurably(queueHandle, [frame])
+        await appendQueue(frame)
         queue.nextSequence += 1
         queue.writes.set(queued.sequence, queued)
         queue.recordBytes.set(queued.sequence, frame.byteLength)
-        queueFileBytes += frame.byteLength
         return queued
       }),
 
@@ -177,13 +205,12 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
         const present = sequences.filter(sequence => queue.writes.has(sequence))
         if (present.length === 0) return
         const frame = frameOf(encodeQueueRecord({ type: 'removed', sequences: present }))
-        await appendDurably(queueHandle, [frame])
-        queueFileBytes += frame.byteLength
+        await appendQueue(frame)
         for (const sequence of present) {
           queue.writes.delete(sequence)
           queue.recordBytes.delete(sequence)
         }
-        if (queueFileBytes > QUEUE_COMPACTION_BYTES && liveQueueBytes() * 2 < queueFileBytes) await compactQueue()
+        scheduleCompaction()
       }),
 
     keepEntries: entries =>
@@ -224,7 +251,8 @@ async function openStore(directory: DurableDirectory, lock: DirectoryLock | null
       serial.run(async () => {
         if (closed) return
         closed = true
-        await Promise.allSettled([queueHandle.close(), closeKept(), download.close()])
+        if (compactionTimer !== null) clearTimeout(compactionTimer)
+        await Promise.allSettled([queueHandle?.close(), closeKept(), download.close()])
         await lock?.release()
       }),
   }

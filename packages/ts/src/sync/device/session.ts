@@ -8,7 +8,7 @@ import type { Progress } from './progress'
 
 const MAX_CHECKPOINT_ID = 0xffff_ffff
 
-export type SnapshotNeed = 'required' | 'behind'
+export type SnapshotNeed = 'required' | 'behind' | 'interrupted'
 
 export interface SessionState {
   subscribed: boolean
@@ -120,9 +120,10 @@ export function createSession(context: DeviceContext, progress: Progress, state:
           feed?.close('behind')
           return
         }
+        const subscribing = generation
+        if (state.replayAnyway) await context.store.clearDownload()
         state.replayAnyway = false
         progress.setFlushThreshold(message.windowBytes)
-        const subscribing = generation
         await applySettings(message.settings)
         if (generation !== subscribing) return
         state.subscribed = true

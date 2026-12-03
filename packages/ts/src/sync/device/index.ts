@@ -196,8 +196,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
         state.needsSnapshot = null
         appChoseLoad = false
         snapshotDeferred = false
-      } else if (state.needsSnapshot === 'behind' && progress.position() !== null) {
-        await store.clearDownload()
+      } else if (state.needsSnapshot === 'behind' || state.needsSnapshot === 'interrupted') {
         state.needsSnapshot = null
         state.replayAnyway = true
       } else {
@@ -285,7 +284,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
       aborts = new AbortController()
       recovered ??= loadMessagePack().then(async () => {
         await progress.recover()
-        if (progress.position() !== null && (await store.readDownload()) !== null) state.needsSnapshot ??= 'required'
+        if (progress.position() !== null && (await store.readDownload()) !== null) state.needsSnapshot ??= 'interrupted'
       })
       try {
         await recovered

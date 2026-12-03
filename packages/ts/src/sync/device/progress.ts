@@ -10,12 +10,12 @@ export interface Progress {
   recover(): Promise<void>
   keep(partitionId: number, entries: readonly KeptEntry[]): Promise<void>
   settleUploaded(sequences: readonly number[]): Promise<void>
+  withUploads<T>(writes: readonly QueuedWrite[], task: () => Promise<T>): Promise<T>
   settleRefused(
     write: QueuedWrite,
     serverDocument: AnyDocument | null,
-    requestedAt: DevicePosition | null,
-    caughtUp: boolean,
-  ): Promise<{ serverDocument: AnyDocument | null } | null>
+    confirmedSnapshot: number | undefined,
+  ): Promise<{ serverDocument: AnyDocument | null } | { catchUpFrom: number }>
   adopt(position: DevicePosition): Promise<void>
   reapplyQueue(): Promise<void>
   save(): Promise<void>
@@ -36,6 +36,12 @@ export function createProgress(context: DeviceContext): Progress {
   let received: number[] = []
   let unsaved = 0
   let keptCount = 0
+  let snapshotGeneration = 0
+  let uploading: {
+    writes: readonly QueuedWrite[]
+    requestedAt: DevicePosition | null
+    snapshotCopies: Map<string, AnyDocument | null>
+  } | null = null
   let flushThreshold = KEPT_ENTRY_FLUSH_BYTES
   let flushTimer: ReturnType<typeof setTimeout> | null = null
   let acknowledge: ((seqNos: readonly number[]) => void) | null = null
@@ -132,8 +138,20 @@ export function createProgress(context: DeviceContext): Progress {
         received = position === null ? [] : [...position.seqNos]
         const saved = position?.seqNos ?? []
         for (const entry of kept) {
-          const last = received[entry.partitionId]
-          if (last !== undefined && entry.seqNo === last + 1) received[entry.partitionId] = entry.seqNo
+          const last = saved[entry.partitionId]
+          if (last === undefined || entry.seqNo <= last) continue
+          let pending = pendingEntries.get(entry.partitionId)
+          if (pending === undefined) {
+            pending = new Set()
+            pendingEntries.set(entry.partitionId, pending)
+          }
+          pending.add(entry.seqNo)
+        }
+        for (const [partitionId, pending] of pendingEntries) {
+          let last = saved[partitionId] ?? 0
+          while (pending.delete(last + 1)) last++
+          received[partitionId] = last
+          if (pending.size === 0) pendingEntries.delete(partitionId)
         }
         for (const entry of newestByDocument(kept).values()) {
           const last = saved[entry.partitionId]
@@ -196,17 +214,37 @@ export function createProgress(context: DeviceContext): Progress {
       scheduleFlush()
     },
 
-    settleRefused: (write, serverDocument, requestedAt, caughtUp) =>
+    async withUploads(writes, task) {
+      await work.run(async () => {
+        const requestedAt = position === null ? null : { epoch: position.epoch, seqNos: [...received] }
+        uploading = { writes, requestedAt, snapshotCopies: new Map() }
+      })
+      try {
+        return await task()
+      } finally {
+        uploading = null
+      }
+    },
+
+    settleRefused: (write, serverDocument, confirmedSnapshot) =>
       work.run(async () => {
         const replace = !queue.hasLaterWrite(write)
         if (replace) {
+          const requestedAt = uploading?.requestedAt
           const entry = deferred.get(write.documentId)
-          if (
+          const fromSnapshot = uploading?.snapshotCopies.get(write.documentId)
+          const fromFeed =
             entry !== undefined &&
-            (requestedAt?.epoch !== position?.epoch || entry.seqNo > (requestedAt?.seqNos[entry.partitionId] ?? -1))
-          ) {
-            if (!caughtUp) return null
-            serverDocument = entry.document === null ? null : await documentOfEntry(engine, indexName, entry.document)
+            (fromSnapshot !== undefined ||
+              requestedAt?.epoch !== position?.epoch ||
+              entry.seqNo > (requestedAt?.seqNos[entry.partitionId] ?? -1))
+          if (fromFeed || fromSnapshot !== undefined) {
+            if (confirmedSnapshot !== snapshotGeneration) return { catchUpFrom: snapshotGeneration }
+            if (fromFeed) {
+              serverDocument = entry.document === null ? null : await documentOfEntry(engine, indexName, entry.document)
+            } else if (fromSnapshot !== undefined) {
+              serverDocument = fromSnapshot
+            }
           }
           await applyWriteLocally(engine, indexName, { ...write, document: serverDocument })
         }
@@ -221,6 +259,15 @@ export function createProgress(context: DeviceContext): Progress {
 
     async adopt(next) {
       cancelFlush()
+      snapshotGeneration++
+      const active = uploading
+      if (active !== null) {
+        active.snapshotCopies.clear()
+        for (const write of active.writes) {
+          const copy = await engine.get(indexName, write.documentId, { document: { vectors: true } })
+          active.snapshotCopies.set(write.documentId, copy ?? null)
+        }
+      }
       deferred.clear()
       pendingEntries.clear()
       keptCount = 0
