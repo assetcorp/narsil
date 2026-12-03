@@ -8,13 +8,20 @@ import { SYNC_CLOSE_CREDENTIAL_EXPIRED, SYNC_CLOSE_RESYNC } from '../protocol'
 import { RECONNECT_MIN_DELAY_MS, RETRY_MAX_DELAY_MS, SNAPSHOT_RETRY_DELAY_MS } from './constants'
 import { backoffDelayMs, createChanges, type DeviceContext } from './context'
 import { feedUrlOf } from './feed'
-import { portableCopyOf, putLocally, removeLocally } from './local-writes'
+import { holdsIndex, portableCopyOf, putLocally, removeLocally } from './local-writes'
 import { createProgress } from './progress'
 import { QueueMirror } from './queue'
 import { createSession, type SessionState } from './session'
-import { downloadPublishedSnapshot, restoreDownloadedSnapshot, type SnapshotContext } from './snapshot'
+import {
+  type DownloadedSnapshot,
+  downloadPublishedSnapshot,
+  restoreDownloadedSnapshot,
+  restoreShortfall,
+  type SnapshotContext,
+} from './snapshot'
+import { createSnapshotChoice } from './snapshot-choice'
 import { createSerial } from './stores/serial'
-import type { DeviceSync, DeviceSyncOptions, DeviceSyncStatus } from './types'
+import type { DevicePosition, DeviceSync, DeviceSyncOptions, DeviceSyncStatus } from './types'
 import { createUploader } from './uploader'
 
 export { checkDeviceAnalysis } from './analysis'
@@ -82,6 +89,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
       ? createNarsilClient({ url: options.url, fetch: engine.fetchSnapshot })
       : client
   const changes = createChanges()
+  const choice = createSnapshotChoice(options.chooseSnapshotLoad)
   let stopped = true
   let recovered: Promise<void> | null = null
   let loop: Promise<void> | null = null
@@ -157,18 +165,36 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
       store,
       signal: aborts.signal,
       requestOptions: context.requestOptions,
-      chooseSnapshotLoad: options.chooseSnapshotLoad ?? (async () => 'load'),
+      chooseSnapshotLoad: check => (appChoseLoad ? Promise.resolve('load') : choice.request(check, aborts.signal)),
       settings: state.settings,
-      appChoseLoad,
     }
     const downloaded = await downloadPublishedSnapshot(snapshotContext)
     if (downloaded.kind === 'kept') return 'kept'
-    await context.work.run(async () => {
-      const position = await restoreDownloadedSnapshot(snapshotContext, downloaded)
-      session.forgetAppliedSettings()
-      await progress.adopt(position)
-    })
+    const shortfall = await restore(downloaded)
+    if (shortfall !== null) {
+      if ((await snapshotContext.chooseSnapshotLoad(shortfall)) === 'keep') return 'kept'
+      await restore({ ...downloaded, dropOldCopy: true })
+    }
     return 'loaded'
+
+    function restore(snapshot: DownloadedSnapshot) {
+      return context.work.run(async () => {
+        if (snapshotContext.signal.aborted) throw invalid('Device sync stopped before the snapshot could load')
+        const previous = await progress.beginAdoption()
+        let position: DevicePosition
+        try {
+          position = await restoreDownloadedSnapshot(snapshotContext, snapshot)
+        } catch (error) {
+          const shortfall = restoreShortfall(error, snapshot.saved.byteLength)
+          if (shortfall === null || snapshot.dropOldCopy || !(await holdsIndex(engine, indexName))) throw error
+          await progress.resumePrevious(previous)
+          return shortfall
+        }
+        session.forgetAppliedSettings()
+        await progress.adopt(position)
+        return null
+      })
+    }
   }
 
   async function snapshotStep(attempt: number): Promise<number> {
@@ -293,6 +319,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
 
     async loadSnapshot() {
       appChoseLoad = true
+      choice.load()
       state.needsSnapshot ??= 'required'
       session.close('snapshot')
       changes.notify()

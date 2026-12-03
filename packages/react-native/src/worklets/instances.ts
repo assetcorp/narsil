@@ -12,7 +12,7 @@ import { callStreamed, withPhoneDurability } from '../engine/streamed'
 import { transferable, transferredError } from '../engine/transfer'
 import { type EngineMethod, FORWARDED_METHODS, STREAMED_METHODS, type StreamedMethod } from '../methods'
 import type { CallOutcome } from '../transferred'
-import { engineChunks } from './restore'
+import { engineChunks } from './restore-source'
 import type { EngineSetup, WorkletNarsilConfig } from './types'
 
 type Settle = (callId: number, outcome: CallOutcome) => void

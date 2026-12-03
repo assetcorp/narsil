@@ -8,10 +8,50 @@
 #include "NarsilReactNative-Swift-Cxx-Bridge.hpp"
 
 // Include C++ implementation defined types
-
+#include "HybridNarsilSnapshotNetworkSpecSwift.hpp"
+#include "NarsilReactNative-Swift-Cxx-Umbrella.hpp"
+#include <NitroModules/NitroDefines.hpp>
 
 namespace margelo::nitro::narsil::bridge::swift {
 
+  // pragma MARK: std::function<void(const SnapshotResponse& /* result */)>
+  Func_void_SnapshotResponse create_Func_void_SnapshotResponse(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NarsilReactNative::Func_void_SnapshotResponse::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const SnapshotResponse& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
   
+  // pragma MARK: std::function<void(const std::exception_ptr& /* error */)>
+  Func_void_std__exception_ptr create_Func_void_std__exception_ptr(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NarsilReactNative::Func_void_std__exception_ptr::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::exception_ptr& error) mutable -> void {
+      swiftClosure.call(error);
+    };
+  }
+  
+  // pragma MARK: std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>
+  Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ create_Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NarsilReactNative::Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
+  
+  // pragma MARK: std::shared_ptr<HybridNarsilSnapshotNetworkSpec>
+  std::shared_ptr<HybridNarsilSnapshotNetworkSpec> create_std__shared_ptr_HybridNarsilSnapshotNetworkSpec_(void* NON_NULL swiftUnsafePointer) noexcept {
+    NarsilReactNative::HybridNarsilSnapshotNetworkSpec_cxx swiftPart = NarsilReactNative::HybridNarsilSnapshotNetworkSpec_cxx::fromUnsafe(swiftUnsafePointer);
+    return std::make_shared<margelo::nitro::narsil::HybridNarsilSnapshotNetworkSpecSwift>(swiftPart);
+  }
+  void* NON_NULL get_std__shared_ptr_HybridNarsilSnapshotNetworkSpec_(std__shared_ptr_HybridNarsilSnapshotNetworkSpec_ cppType) {
+    std::shared_ptr<margelo::nitro::narsil::HybridNarsilSnapshotNetworkSpecSwift> swiftWrapper = std::dynamic_pointer_cast<margelo::nitro::narsil::HybridNarsilSnapshotNetworkSpecSwift>(cppType);
+    #ifdef NITRO_DEBUG
+    if (swiftWrapper == nullptr) [[unlikely]] {
+      throw std::runtime_error("Class \"HybridNarsilSnapshotNetworkSpec\" is not implemented in Swift!");
+    }
+    #endif
+    NarsilReactNative::HybridNarsilSnapshotNetworkSpec_cxx& swiftPart = swiftWrapper->getSwiftPart();
+    return swiftPart.toUnsafe();
+  }
 
 } // namespace margelo::nitro::narsil::bridge::swift

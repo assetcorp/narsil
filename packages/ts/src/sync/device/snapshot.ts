@@ -21,7 +21,6 @@ export interface SnapshotContext {
   requestOptions(): Promise<RequestOptions>
   chooseSnapshotLoad(check: SnapshotMemoryCheck): Promise<'load' | 'keep'>
   settings: SyncSettings | null
-  appChoseLoad: boolean
 }
 
 export interface DownloadedSnapshot {
@@ -58,25 +57,36 @@ async function mustDropOldCopy(context: SnapshotContext, archiveBytes: number): 
   const heap = readSnapshotMemory()
   const requiredBytes = archiveBytes * SNAPSHOT_MEMORY_PER_ARCHIVE_BYTE
   if (heap === null || heap.usedBytes + requiredBytes <= heap.limitBytes) return false
-  if (context.appChoseLoad) return true
-  const { signal } = context
-  const choice = await new Promise<'load' | 'keep'>((resolve, reject) => {
-    const aborted = () =>
-      reject(new NarsilError(ClientErrorCodes.CLIENT_REQUEST_ABORTED, 'The snapshot load was cancelled'))
-    if (signal.aborted) return aborted()
-    signal.addEventListener('abort', aborted, { once: true })
-    Promise.resolve()
-      .then(() => context.chooseSnapshotLoad({ archiveBytes, requiredBytes, heapLimitBytes: heap.limitBytes }))
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener('abort', aborted))
+  const choice = await context.chooseSnapshotLoad({
+    archiveBytes,
+    requiredBytes,
+    heapLimitBytes: heap.limitBytes,
+    availableBytes: Math.max(0, heap.limitBytes - heap.usedBytes),
   })
   return choice === 'keep' ? 'keep' : true
 }
 
+export function restoreShortfall(error: unknown, archiveBytes: number): SnapshotMemoryCheck | null {
+  if (!isNarsilError(error) || error.code !== ErrorCodes.RESTORE_MEMORY_EXCEEDED) return null
+  const { neededBytes, availableBytes, limitBytes } = error.details
+  if (typeof neededBytes !== 'number' || typeof availableBytes !== 'number' || neededBytes <= availableBytes)
+    return null
+  const limit = typeof limitBytes === 'number' ? limitBytes : readSnapshotMemory()?.limitBytes
+  if (limit === undefined) return null
+  return {
+    archiveBytes,
+    requiredBytes: neededBytes,
+    availableBytes: Math.max(0, availableBytes),
+    heapLimitBytes: limit,
+  }
+}
+
 async function saveDownload(context: SnapshotContext, download: SyncSnapshotDownload, skip: number): Promise<void> {
-  const reader = download.stream.getReader()
   let offset = download.offset + skip
-  const pending = new Uint8Array(Math.min(DOWNLOAD_SAVE_BYTES, download.totalBytes - offset))
+  if (!Number.isSafeInteger(offset) || skip < 0 || offset > download.totalBytes) {
+    throw new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, 'The saved offset exceeds the snapshot range')
+  }
+  let pending = new Uint8Array(Math.min(DOWNLOAD_SAVE_BYTES, download.totalBytes - offset))
   let pendingBytes = 0
   async function flush(): Promise<void> {
     if (pendingBytes === 0) return
@@ -88,7 +98,9 @@ async function saveDownload(context: SnapshotContext, download: SyncSnapshotDown
     )
     offset += pendingBytes
     pendingBytes = 0
+    pending = new Uint8Array(Math.min(DOWNLOAD_SAVE_BYTES, download.totalBytes - offset))
   }
+  const reader = download.stream.getReader()
   try {
     if (offset === 0 || skip > 0) {
       await context.store.appendDownload(download.entityTag, offset, new Uint8Array(0), download.totalBytes)
@@ -140,6 +152,8 @@ async function readingArchive<T>(store: DeviceSyncStore, read: () => Promise<T>)
       isNarsilError(error) &&
       (error.code === ErrorCodes.PERSISTENCE_LOAD_FAILED ||
         error.code === ErrorCodes.PERSISTENCE_CRC_MISMATCH ||
+        error.code === ErrorCodes.ENVELOPE_INVALID_MAGIC ||
+        error.code === ErrorCodes.ENVELOPE_VERSION_MISMATCH ||
         error.code === ClientErrorCodes.CLIENT_INVALID_RESPONSE)
     ) {
       await store.clearDownload()
@@ -181,7 +195,6 @@ export async function restoreDownloadedSnapshot(
   context: SnapshotContext,
   downloaded: DownloadedSnapshot,
 ): Promise<DevicePosition> {
-  await context.store.clearKeptEntries()
   if (downloaded.dropOldCopy && (await holdsIndex(context.engine, context.indexName))) {
     await context.engine.dropIndex(context.indexName)
   }

@@ -121,6 +121,7 @@ export interface SavedDownload {
 // @public
 export interface SnapshotMemoryCheck {
     archiveBytes: number;
+    availableBytes?: number;
     heapLimitBytes: number;
     requiredBytes: number;
 }

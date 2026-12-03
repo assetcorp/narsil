@@ -1,21 +1,10 @@
 import type { FetchFunction } from '@delali/narsil/client'
-import { toByteArray } from 'base64-js'
-import type { TurboModule } from 'react-native'
 import { SNAPSHOT_ERROR_LIMIT_BYTES, SNAPSHOT_READ_BYTES } from './constants'
-
-interface SnapshotNetwork extends TurboModule {
-  open(
-    id: string,
-    url: string,
-    headers: Record<string, string>,
-  ): Promise<{ status: number; headers: Record<string, string> }>
-  read(id: string, bytes: number): Promise<string | null>
-  cancel(id: string): void
-}
+import type { NarsilSnapshotNetwork } from './specs/snapshot-network.nitro'
 
 export const fetchSnapshot: FetchFunction = async (url, init) => {
-  const { TurboModuleRegistry } = await import('react-native')
-  const network = TurboModuleRegistry.getEnforcing<SnapshotNetwork>('NarsilSnapshotNetwork')
+  const { NitroModules } = await import('react-native-nitro-modules')
+  const network = NitroModules.createHybridObject<NarsilSnapshotNetwork>('NarsilSnapshotNetwork')
   const id = crypto.randomUUID()
   const signal = init.signal
   const headers: Record<string, string> = {}
@@ -41,7 +30,7 @@ export const fetchSnapshot: FetchFunction = async (url, init) => {
       for (;;) {
         const part = await network.read(id, SNAPSHOT_READ_BYTES)
         if (part === null) break
-        const chunk = toByteArray(part)
+        const chunk = new Uint8Array(part)
         bytes += chunk.byteLength
         if (bytes > SNAPSHOT_ERROR_LIMIT_BYTES) throw new Error('The snapshot error response exceeds the size limit')
         text += decoder.decode(chunk, { stream: true })
@@ -55,7 +44,7 @@ export const fetchSnapshot: FetchFunction = async (url, init) => {
         async pull(controller) {
           try {
             const part = await network.read(id, SNAPSHOT_READ_BYTES)
-            if (part !== null) controller.enqueue(toByteArray(part))
+            if (part !== null) controller.enqueue(new Uint8Array(part))
             else {
               close()
               controller.close()

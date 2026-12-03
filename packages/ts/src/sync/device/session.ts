@@ -19,7 +19,7 @@ export interface SessionState {
 }
 
 interface Hold {
-  checkpointId: number
+  settling: boolean
   heads: number[] | null
   sequences: number[]
 }
@@ -73,16 +73,23 @@ export function createSession(context: DeviceContext, progress: Progress, state:
 
   async function completeHold(): Promise<void> {
     const done = hold
-    if (done === null || done.heads === null || !progress.reached(done.heads)) return
+    if (done === null || done.settling || done.heads === null || !progress.reached(done.heads)) return
+    done.settling = true
+    try {
+      await progress.settleUploaded(done.sequences)
+    } catch (error) {
+      if (hold === done) feed?.close('checkpoint failed')
+      throw error
+    }
+    if (done !== hold) return
     hold = null
-    await progress.settleUploaded(done.sequences)
     context.changes.notify()
     startHold()
   }
 
   function startHold(): void {
     if (hold !== null || !state.subscribed || feed === null || state.pendingHold.length === 0) return
-    const started: Hold = { checkpointId: 0, heads: null, sequences: state.pendingHold }
+    const started: Hold = { settling: false, heads: null, sequences: state.pendingHold }
     state.pendingHold = []
     hold = started
     sendCheckpoint(heads => {

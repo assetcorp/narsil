@@ -233,9 +233,6 @@ importers:
 
   packages/react-native:
     dependencies:
-      base64-js:
-        specifier: 1.5.1
-        version: 1.5.1
       web-streams-polyfill:
         specifier: 4.3.0
         version: 4.3.0

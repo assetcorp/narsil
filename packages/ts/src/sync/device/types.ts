@@ -143,6 +143,8 @@ export interface SnapshotMemoryCheck {
   archiveBytes: number
   /** The device estimates that the replacement needs this many additional bytes. */
   requiredBytes: number
+  /** The device has this many bytes available for the replacement when it checks. */
+  availableBytes?: number
   /** The heap may grow to this many bytes. On a phone this is the native process memory limit. */
   heapLimitBytes: number
 }

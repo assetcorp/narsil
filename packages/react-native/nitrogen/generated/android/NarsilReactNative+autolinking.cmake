@@ -38,8 +38,10 @@ target_sources(
   ../nitrogen/generated/shared/c++/HybridNarsilCoreSpec.cpp
   ../nitrogen/generated/shared/c++/HybridNarsilFilesSpec.cpp
   ../nitrogen/generated/shared/c++/HybridNarsilHostSpec.cpp
+  ../nitrogen/generated/shared/c++/HybridNarsilSnapshotNetworkSpec.cpp
   # Android-specific Nitrogen C++ sources
-  
+  ../nitrogen/generated/android/c++/JHybridNarsilSnapshotNetworkSpec.cpp
+  ../nitrogen/generated/android/c++/JVariant_NullType_ArrayBuffer.cpp
 )
 
 # From node_modules/react-native/ReactAndroid/cmake-utils/folly-flags.cmake
