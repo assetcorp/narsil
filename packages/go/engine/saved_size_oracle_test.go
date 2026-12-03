@@ -124,16 +124,62 @@ func figure(t *testing.T, label string, value engine.Optional[int64]) int64 {
 	return held
 }
 
+type savedFileMatch string
+
+const (
+	savedFilesExactly              savedFileMatch = "exactly"
+	savedFilesListedWithinTheFiles savedFileMatch = "listed within the files"
+)
+
+func vectorFileBytes(t *testing.T, directory string, indexName string) int64 {
+	t.Helper()
+	var total int64
+	for path, size := range filesUnder(t, filepath.Join(directory, indexName, "segments")) {
+		if embeddingVectorFileName.MatchString(filepath.Base(path)) {
+			total += size
+		}
+	}
+	return total
+}
+
+func requireSavedSizeOfTheFiles(t *testing.T, saved int64, directory string, indexName string,
+	match savedFileMatch) {
+	t.Helper()
+	onDisk := checkpointFileBytes(t, directory, indexName)
+	if match == savedFilesExactly {
+		if saved != onDisk {
+			t.Fatalf("the index reports a saved size of %d bytes, while its checkpoint files hold %d", saved, onDisk)
+		}
+		return
+	}
+	if saved > onDisk {
+		t.Fatalf("the index reports a saved size of %d bytes, more than the %d bytes that its checkpoint files hold",
+			saved, onDisk)
+	}
+	if unlisted, vectors := onDisk-saved, vectorFileBytes(t, directory, indexName); unlisted > vectors {
+		t.Fatalf("the checkpoint files hold %d bytes beyond the saved size, more than the %d bytes that its "+
+			"vector files hold between them", unlisted, vectors)
+	}
+}
+
 func requireFiguresMatchTheFiles(t *testing.T, narsil *engine.Narsil, directory string, indexName string) {
+	t.Helper()
+	requireFiguresAgainstTheFiles(t, narsil, directory, indexName, savedFilesExactly)
+}
+
+func requireFiguresListedWithinTheFiles(t *testing.T, narsil *engine.Narsil, directory string, indexName string) {
+	t.Helper()
+	requireFiguresAgainstTheFiles(t, narsil, directory, indexName, savedFilesListedWithinTheFiles)
+}
+
+func requireFiguresAgainstTheFiles(t *testing.T, narsil *engine.Narsil, directory string, indexName string,
+	match savedFileMatch) {
 	t.Helper()
 	stats, err := narsil.GetStats(indexName)
 	if err != nil {
 		t.Fatalf("reading the stats failed with %s: %v", codeOrMessage(err), err)
 	}
-	if saved, onDisk := figure(t, "the saved size", stats.SavedBytes), checkpointFileBytes(t, directory,
-		indexName); saved != onDisk {
-		t.Fatalf("the index reports a saved size of %d bytes, while its checkpoint files hold %d", saved, onDisk)
-	}
+	requireSavedSizeOfTheFiles(t, figure(t, "the saved size", stats.SavedBytes), directory, indexName, match)
 	logged := figure(t, "the log size", stats.LogBytes)
 	if onDisk := logFileBytes(t, directory, indexName); logged != onDisk {
 		t.Fatalf("the index reports a log size of %d bytes, while its log files hold %d", logged, onDisk)
