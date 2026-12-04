@@ -46,7 +46,7 @@ async function checkVersionTags(version) {
   }
 }
 
-async function promote({ version, commit, distTag }) {
+async function promote({ version, commit, distTag }, holdsDistTag) {
   const token = await registryToken(true)
   const images = []
   for (const [server, suffix] of [
@@ -59,8 +59,11 @@ async function promote({ version, commit, distTag }) {
     const digest = `sha256:${createHash('sha256').update(body).digest('hex')}`
     const existing = await digestOf(version + suffix, token)
     if (existing && existing !== digest) throw new Error(`The immutable tag ${version}${suffix} holds another image`)
-    const tags = [version, `sha-${commit.slice(0, 7)}`, distTag]
-    if (distTag === 'latest') tags.push(version.split('.').slice(0, 2).join('.'))
+    const tags = [version]
+    if (holdsDistTag) {
+      tags.push(`sha-${commit.slice(0, 7)}`, distTag)
+      if (distTag === 'latest') tags.push(version.split('.').slice(0, 2).join('.'))
+    }
     images.push({ body, digest, tags: tags.map(tag => tag + suffix) })
   }
   for (const { body, digest, tags } of images) {

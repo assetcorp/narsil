@@ -20,6 +20,7 @@ function writeManifest(directory, contents) {
 function prepareEnginePackages() {
   const library = manifest(engine)
   library.gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  library.publishConfig = { ...library.publishConfig, tag: process.env.DIST_TAG }
   const platforms = readdirSync(join(native, 'npm')).sort()
   const directories = []
   for (const platform of platforms) {

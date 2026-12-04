@@ -13,14 +13,14 @@ async function get(path) {
   return response
 }
 
-async function livePackage(distTag) {
-  const response = await fetch(`${registry}/@delali%2fnarsil/${distTag}`, { redirect: 'error' })
+async function livePackage(selector) {
+  const response = await fetch(`${registry}/@delali%2fnarsil/${selector}`, { redirect: 'error' })
   if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Cannot resolve ${engine}@${distTag}: HTTP ${response.status}`)
+  if (!response.ok) throw new Error(`Cannot resolve ${engine}@${selector}: HTTP ${response.status}`)
   return response.json()
 }
 
-async function isApproved(release, origin) {
+async function isApproved(release, origin, deadline) {
   const { distTag, version, commit, integrity } = release
   if (
     !['latest', 'next'].includes(distTag) ||
@@ -37,9 +37,20 @@ async function isApproved(release, origin) {
     encoding: 'utf8',
   }).trim()
   if (commit !== tagged) throw new Error(`The release tag ${tag} does not match the recorded commit`)
-  const live = await livePackage(distTag)
-  if (live?.version !== version) return false
-  if (live.name !== engine || live.gitHead !== commit || live.dist?.integrity !== integrity) {
+  const live = await livePackage(version)
+  if (!live) return false
+  if (deadline !== undefined) {
+    const metadata = await (await get('/@delali%2fnarsil')).json()
+    const published = Date.parse(metadata.time?.[version])
+    if (!Number.isFinite(published)) throw new Error(`npm returned no publication time for ${version}`)
+    if (published > deadline) return false
+  }
+  if (
+    live.name !== engine ||
+    live.version !== version ||
+    live.gitHead !== commit ||
+    live.dist?.integrity !== integrity
+  ) {
     throw new Error(`The live ${engine}@${version} does not match the release commit and tarball`)
   }
 
@@ -53,6 +64,8 @@ async function isApproved(release, origin) {
   const bundle = join(process.env.RUNNER_TEMP, 'provenance.json')
   writeFileSync(archive, tarball)
   writeFileSync(bundle, JSON.stringify(attestation.bundle))
+  const manifest = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/package.json']))
+  if (manifest.publishConfig?.tag !== distTag) throw new Error('The published tarball specifies a different dist-tag')
 
   const repository = process.env.GITHUB_REPOSITORY
   const url = `https://github.com/${repository}`
@@ -93,7 +106,7 @@ async function isApproved(release, origin) {
   ) {
     throw new Error('The signed provenance identifies a different release run')
   }
-  return (await livePackage(distTag))?.version === version
+  return true
 }
 
-module.exports = { isApproved }
+module.exports = { isApproved, livePackage }

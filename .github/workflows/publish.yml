@@ -484,6 +484,7 @@ jobs:
         id: pack
         env:
           RELEASE_PACKAGE: ${{ inputs.package }}
+          DIST_TAG: ${{ inputs.dist-tag }}
         run: node .github/scripts/pack-npm-release.js
 
       - name: Save the tarballs for staging
