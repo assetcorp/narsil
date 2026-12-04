@@ -26,6 +26,13 @@ on:
         description: 'Version bump (patch, minor, major, or explicit like 1.2.3)'
         required: true
         type: string
+      dist-tag:
+        description: 'npm dist-tag (next requires an explicit prerelease version)'
+        type: choice
+        default: latest
+        options:
+          - latest
+          - next
       dry-run:
         description: 'Dry run (no publish)'
         required: false
@@ -244,7 +251,7 @@ jobs:
       android: ${{ github.event_name != 'workflow_dispatch' || needs.release-proof.outputs.react_native_android != 'true' }}
 
   plan:
-    name: Decide whether this push earns a prerelease
+    name: Choose the prerelease container version
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.typescript == 'true') }}
     runs-on: ubuntu-latest
@@ -377,82 +384,10 @@ jobs:
           NARSIL_ETCD_ENDPOINT: http://127.0.0.1:2379
         run: pnpm nx run narsil-ts:test:cluster --shard=${{ matrix.part }}/2
 
-  prerelease:
-    name: Publish prerelease to the next dist-tag
-    needs: [plan, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.native.result == 'success' && needs.react-native-checks.result == 'success' && needs.typescript-tests.result == 'success' && needs.typescript-suites-on-etcd.result == 'success' && needs.plan.outputs.publish == 'true' }}
-    runs-on: ubuntu-latest
-    concurrency:
-      group: publish-prerelease-to-npm
-      cancel-in-progress: false
-      queue: max
-    outputs:
-      published: ${{ steps.newest.outputs.newest }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
-          registry-url: https://registry.npmjs.org/
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Set prerelease version
-        run: pnpm nx release version "${{ needs.plan.outputs.version }}" --projects=narsil-ts --git-commit=false --git-tag=false --stage-changes=false
-
-      - name: Build
-        run: pnpm nx run narsil-ts:build
-
-      - name: Download the compiled cores
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: narsil-native-*
-          path: packages/native/artifacts
-
-      - name: Check that no newer prerelease holds the next dist-tag
-        id: newest
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: node .github/scripts/prerelease-is-newest.js "$VERSION"
-
-      - name: Version and publish the platform packages
-        if: steps.newest.outputs.newest == 'true'
-        env:
-          NPM_CONFIG_PROVENANCE: true
-        run: node .github/scripts/publish-native-packages.js "${{ needs.plan.outputs.version }}" next linux-arm64,linux-x64,win32-arm64,win32-x64
-
-      - name: Publish
-        if: steps.newest.outputs.newest == 'true'
-        working-directory: packages/ts
-        env:
-          NPM_CONFIG_PROVENANCE: true
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          if [ "$(npm view "@delali/narsil@$VERSION" version --prefer-online 2>/dev/null)" = "$VERSION" ]; then
-            echo "npm already holds @delali/narsil@$VERSION, so this step skips it"
-          else
-            npm publish --tag next --access public
-          fi
-
-      - name: Publish the React Native package
-        if: steps.newest.outputs.newest == 'true'
-        env:
-          NPM_CONFIG_PROVENANCE: true
-        run: node .github/scripts/publish-react-native-package.js "${{ needs.plan.outputs.version }}" next
-
   prerelease-image:
     name: Publish the prerelease container image
-    needs: [plan, prerelease]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.prerelease.result == 'success' && needs.prerelease.outputs.published == 'true' }}
+    needs: [plan, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' && needs.native.result == 'success' && needs.react-native-checks.result == 'success' && needs.typescript-tests.result == 'success' && needs.typescript-suites-on-etcd.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -464,8 +399,6 @@ jobs:
       push: true
       version: ${{ needs.plan.outputs.version }}
       tags: ${{ needs.plan.outputs.version }}
-      moving-tags: next
-      npm-dist-tag: next
 
   prerelease-rust-container:
     name: Test the Rust container before the prerelease
@@ -475,8 +408,8 @@ jobs:
 
   prerelease-rust-image:
     name: Publish the prerelease Rust container image
-    needs: [plan, prerelease, prerelease-rust-container]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.prerelease.result == 'success' && needs.prerelease-rust-container.result == 'success' && needs.prerelease.outputs.published == 'true' }}
+    needs: [plan, native, react-native-checks, typescript-tests, typescript-suites-on-etcd, prerelease-rust-container]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.prerelease-rust-container.result == 'success' && needs.plan.outputs.publish == 'true' && needs.native.result == 'success' && needs.react-native-checks.result == 'success' && needs.typescript-tests.result == 'success' && needs.typescript-suites-on-etcd.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -489,36 +422,34 @@ jobs:
       server: rust
       version: ${{ needs.plan.outputs.version }}
       tags: ${{ needs.plan.outputs.version }}
-      moving-tags: next
-      npm-dist-tag: next
 
   publish:
-    name: Publish to npm
+    name: Prepare npm release tarballs
     needs: [release-proof, release-checks, release-embeddings, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.package == 'all' || inputs.package == '@delali/narsil' || inputs.package == '@delali/narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil') && ((needs.native.result == 'success' && needs.react-native-checks.result == 'success') || (inputs.package != '@delali/narsil' && inputs.package != 'all')) }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.dry-run) && (inputs.package == 'all' || inputs.package == '@delali/narsil' || inputs.package == '@delali/narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil') && ((needs.native.result == 'success' && needs.react-native-checks.result == 'success') || (inputs.package != '@delali/narsil' && inputs.package != 'all')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
       actions: read
     concurrency:
       group: publish-to-npm
       cancel-in-progress: false
     outputs:
+      artifact: npm-release-${{ github.run_attempt }}
+      tarballs: ${{ steps.pack.outputs.tarballs }}
       narsil-version: ${{ steps.narsil-release.outputs.version }}
       narsil-minor: ${{ steps.narsil-release.outputs.minor }}
       narsil-ref: ${{ steps.narsil-release.outputs.ref }}
     env:
       RELEASE_PROJECTS: ${{ inputs.package == '@delali/narsil' && 'narsil-ts' || inputs.package == '@delali/narsil-embeddings-transformers' && 'narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' && 'narsil-certutil' || 'narsil-ts,narsil-embeddings-transformers,narsil-certutil' }}
       RELEASES_NARSIL_TS: ${{ inputs.package == '@delali/narsil' || inputs.package == 'all' }}
-      RELEASE_PROJECTS_WITHOUT_A_NATIVE_CORE: ${{ inputs.package == '@delali/narsil-embeddings-transformers' && 'narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' && 'narsil-certutil' || inputs.package == 'all' && 'narsil-embeddings-transformers,narsil-certutil' || '' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ inputs.dry-run && github.token || secrets.RELEASE_PAT }}
 
       - name: Require each suite that this release needs to pass in this run or on main on the same inputs
         env:
@@ -547,14 +478,19 @@ jobs:
             exit 1
           fi
 
-      - name: Validate version input
+      - name: Validate npm version and dist-tag
         env:
+          DIST_TAG: ${{ inputs.dist-tag }}
           VERSION: ${{ inputs.version }}
         run: |
-          if ! echo "$VERSION" | grep -qE '^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?)$'; then
-            echo "::error::Invalid version input: '$VERSION'. Must be patch, minor, major, or a valid semver like 1.2.3"
-            exit 1
-          fi
+          number='(0|[1-9][0-9]*)'
+          stable="^${number}\\.${number}\\.${number}"
+          identifier="(${number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          prerelease="${stable}-${identifier}(\\.${identifier})*$"
+          if [[ "$DIST_TAG" == next && "$VERSION" =~ $prerelease ]]; then exit 0; fi
+          if [[ "$DIST_TAG" == latest && ( "$VERSION" =~ ${stable}$ || "$VERSION" =~ ^(patch|minor|major)$ ) ]]; then exit 0; fi
+          echo "::error::Use latest with a stable version or bump, or next with an explicit prerelease version."
+          exit 1
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -574,41 +510,41 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Release
+      - name: Version the selected npm packages
         env:
           VERSION: ${{ inputs.version }}
-          DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
-        run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects="$RELEASE_PROJECTS" --skip-publish
+          LOCAL_VERSION: ${{ inputs.dry-run || inputs.dist-tag == 'next' }}
+          GITHUB_TOKEN: ${{ inputs.dry-run && github.token || secrets.RELEASE_PAT }}
+        run: |
+          if [[ "$LOCAL_VERSION" == true ]]; then
+            pnpm nx release version "$VERSION" --projects="$RELEASE_PROJECTS" --git-commit=false --git-tag=false --stage-changes=false
+          else
+            pnpm nx release "$VERSION" --projects="$RELEASE_PROJECTS" --skip-publish
+          fi
 
       - name: Build the versioned packages
         run: pnpm nx run-many -t build --projects="$RELEASE_PROJECTS"
 
-      - name: Publish the packages that hold no native core
-        if: ${{ !inputs.dry-run && env.RELEASE_PROJECTS_WITHOUT_A_NATIVE_CORE != '' }}
-        env:
-          NPM_CONFIG_PROVENANCE: true
-        run: pnpm nx release publish --projects="$RELEASE_PROJECTS_WITHOUT_A_NATIVE_CORE" --verbose
-
       - name: Download the compiled cores
-        if: ${{ !inputs.dry-run && env.RELEASES_NARSIL_TS == 'true' }}
+        if: env.RELEASES_NARSIL_TS == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: narsil-native-*
           path: packages/native/artifacts
 
-      - name: Version and publish the platform packages
-        if: ${{ !inputs.dry-run && env.RELEASES_NARSIL_TS == 'true' }}
+      - name: Pack the release tarballs
+        id: pack
         env:
-          NPM_CONFIG_PROVENANCE: true
-        run: node .github/scripts/publish-native-packages.js "$(node -p "require('./packages/ts/package.json').version")" latest
+          RELEASE_PACKAGE: ${{ inputs.package }}
+        run: node .github/scripts/pack-npm-release.js
 
-      - name: Publish @delali/narsil
-        if: ${{ !inputs.dry-run && env.RELEASES_NARSIL_TS == 'true' }}
-        working-directory: packages/ts
-        env:
-          NPM_CONFIG_PROVENANCE: true
-        run: npm publish --access public
+      - name: Save the tarballs for staging
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/npm-release/*.tgz
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Record the @delali/narsil release that the container image builds from
         id: narsil-release
@@ -621,16 +557,67 @@ jobs:
             echo "ref=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Publish @delali/narsil-react-native
-        if: ${{ !inputs.dry-run && env.RELEASES_NARSIL_TS == 'true' }}
+  stage:
+    name: Stage ${{ matrix.tarball }} on npm
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.dry-run && 'npm-preview' || 'npm' }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        tarball: ${{ fromJSON(needs.publish.outputs.tarballs) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+
+      - name: Install the pinned npm CLI
+        run: pnpm --filter narsil install --frozen-lockfile --ignore-scripts
+
+      - name: Download the prepared release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.publish.outputs.artifact }}
+          path: ${{ runner.temp }}/npm-release
+
+      - name: Stage the tarball for approval
         env:
-          NPM_CONFIG_PROVENANCE: true
-        run: node .github/scripts/publish-react-native-package.js "$(node -p "require('./packages/ts/package.json').version")" latest
+          TARBALL: ${{ matrix.tarball }}
+          DIST_TAG: ${{ inputs.dist-tag }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          NPM_STAGED_PUBLISHING_CLI_VERSION: 11.19.1
+        run: |
+          npm_cli="$GITHUB_WORKSPACE/node_modules/.bin/npm"
+          installed="$("$npm_cli" --version)"
+          if [[ "$installed" != "$NPM_STAGED_PUBLISHING_CLI_VERSION" ]]; then
+            echo "::error::Staging requires npm $NPM_STAGED_PUBLISHING_CLI_VERSION from the lockfile, but npm $installed is installed."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/npm-release"
+          args=(stage publish "./$TARBALL" --tag "$DIST_TAG" --access public --provenance)
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          printf 'npm %s\n' "${args[*]}"
+          "$npm_cli" "${args[@]}"
 
   release-image:
     name: Publish the release container image
-    needs: publish
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
+    needs: [publish, stage]
+    if: ${{ !cancelled() && needs.stage.result == 'success' && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
     permissions:
       contents: read
       packages: write
@@ -643,8 +630,8 @@ jobs:
       ref: ${{ needs.publish.outputs.narsil-ref }}
       version: ${{ needs.publish.outputs.narsil-version }}
       tags: ${{ needs.publish.outputs.narsil-version }}
-      moving-tags: ${{ needs.publish.outputs.narsil-minor }} latest
-      npm-dist-tag: latest
+      moving-tags: ${{ inputs.dist-tag == 'next' && 'next' || format('{0} latest', needs.publish.outputs.narsil-minor) }}
+      npm-dist-tag: ${{ inputs.dist-tag }}
 
   release-rust-container:
     name: Test the Rust container before the release
@@ -653,8 +640,8 @@ jobs:
 
   release-rust-image:
     name: Publish the release Rust container image
-    needs: [publish, release-rust-container]
-    if: ${{ !cancelled() && needs.release-rust-container.result == 'success' && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
+    needs: [publish, stage, release-rust-container]
+    if: ${{ !cancelled() && needs.stage.result == 'success' && needs.release-rust-container.result == 'success' && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
     permissions:
       contents: read
       packages: write
@@ -668,8 +655,8 @@ jobs:
       ref: ${{ needs.publish.outputs.narsil-ref }}
       version: ${{ needs.publish.outputs.narsil-version }}
       tags: ${{ needs.publish.outputs.narsil-version }}
-      moving-tags: ${{ needs.publish.outputs.narsil-minor }} latest
-      npm-dist-tag: latest
+      moving-tags: ${{ inputs.dist-tag == 'next' && 'next' || format('{0} latest', needs.publish.outputs.narsil-minor) }}
+      npm-dist-tag: ${{ inputs.dist-tag }}
 
   client-checks:
     name: Check the Python or Go client

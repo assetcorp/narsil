@@ -35,7 +35,7 @@ The image serves one node outside any cluster. To run the nodes of a cluster, bu
 | `latest` | The newest release of `@delali/narsil`. |
 | `<major>.<minor>` | The newest patch release of that minor version. |
 | `<version>` | One release, which never changes once it is published. |
-| `next` | The newest prerelease, which the publish workflow builds from each push to `main`. |
+| `next` | The prerelease that held the npm `next` tag when the release workflow tagged the image. |
 | `sha-<commit>` | The image that the publish workflow built from that commit. |
 | `latest-rust`, `<version>-rust`, and each tag above with `-rust` added | The same release served by the Rust server, which reads the same variables. |
 
