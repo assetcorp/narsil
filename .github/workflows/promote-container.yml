@@ -1,0 +1,87 @@
+name: Promote approved container releases
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-approved-containers
+  cancel-in-progress: false
+
+jobs:
+  pending:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      releases: ${{ steps.list.outputs.pending }}
+    steps:
+      - name: Check for a pending release
+        id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=pending-npm-container-promotion&per_page=1" --jq .total_count)"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        if: steps.count.outputs.count != '0'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: List pending releases from the publish workflow
+        id: list
+        if: steps.count.outputs.count != '0'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/container-promotion/list.js
+
+  promote:
+    needs: pending
+    if: needs.pending.outputs.releases != '' && needs.pending.outputs.releases != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      packages: write
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.pending.outputs.releases) }}
+    steps:
+      - name: Checkout release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the pending release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ matrix.release.artifact }}
+          run-id: ${{ matrix.release.run }}
+          github-token: ${{ github.token }}
+          path: promotion
+          merge-multiple: true
+
+      - name: Verify the approved npm package and promote the recorded digests
+        id: promote
+        env:
+          ORIGIN: ${{ toJSON(matrix.release) }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/container-promotion/process.js
+
+      - name: Remove the completed or expired promotion from the queue
+        if: steps.promote.outputs.finished == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ matrix.release.artifact }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT"

@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
 const { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { basename, dirname, join } = require('node:path')
 
@@ -18,6 +19,7 @@ function writeManifest(directory, contents) {
 
 function prepareEnginePackages() {
   const library = manifest(engine)
+  library.gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   const platforms = readdirSync(join(native, 'npm')).sort()
   const directories = []
   for (const platform of platforms) {
@@ -47,6 +49,12 @@ function pack(directory) {
   execFileSync('pnpm', ['pack', '--pack-destination', destination], { cwd: directory, stdio: 'inherit' })
   const packed = JSON.parse(execFileSync('tar', ['-xOzf', join(destination, filename), 'package/package.json']))
   if (packed.name !== name || packed.version !== version) throw new Error(`Expected ${name}@${version} in ${filename}`)
+  if (directory === engine) {
+    const integrity = createHash('sha512')
+      .update(readFileSync(join(destination, filename)))
+      .digest('base64')
+    appendFileSync(process.env.GITHUB_OUTPUT, `engine-integrity=sha512-${integrity}\n`)
+  }
   return filename
 }
 

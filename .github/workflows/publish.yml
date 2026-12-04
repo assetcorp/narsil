@@ -250,23 +250,6 @@ jobs:
     with:
       android: ${{ github.event_name != 'workflow_dispatch' || needs.release-proof.outputs.react_native_android != 'true' }}
 
-  plan:
-    name: Choose the prerelease container version
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.typescript == 'true') }}
-    runs-on: ubuntu-latest
-    outputs:
-      publish: ${{ steps.resolve.outputs.publish }}
-      version: ${{ steps.resolve.outputs.version }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Resolve the prerelease version
-        id: resolve
-        run: node .github/scripts/resolve-prerelease.js
-
   typescript-tests:
     name: TypeScript tests, part ${{ matrix.shard }} of 4
     needs: [changes, engine, release-proof]
@@ -384,45 +367,6 @@ jobs:
           NARSIL_ETCD_ENDPOINT: http://127.0.0.1:2379
         run: pnpm nx run narsil-ts:test:cluster --shard=${{ matrix.part }}/2
 
-  prerelease-image:
-    name: Publish the prerelease container image
-    needs: [plan, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' && needs.native.result == 'success' && needs.react-native-checks.result == 'success' && needs.typescript-tests.result == 'success' && needs.typescript-suites-on-etcd.result == 'success' }}
-    permissions:
-      contents: read
-      packages: write
-    concurrency:
-      group: publish-prerelease-container-image
-      cancel-in-progress: false
-    uses: ./.github/workflows/container-image.yml
-    with:
-      push: true
-      version: ${{ needs.plan.outputs.version }}
-      tags: ${{ needs.plan.outputs.version }}
-
-  prerelease-rust-container:
-    name: Test the Rust container before the prerelease
-    needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' }}
-    uses: ./.github/workflows/rust-container.yml
-
-  prerelease-rust-image:
-    name: Publish the prerelease Rust container image
-    needs: [plan, native, react-native-checks, typescript-tests, typescript-suites-on-etcd, prerelease-rust-container]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.prerelease-rust-container.result == 'success' && needs.plan.outputs.publish == 'true' && needs.native.result == 'success' && needs.react-native-checks.result == 'success' && needs.typescript-tests.result == 'success' && needs.typescript-suites-on-etcd.result == 'success' }}
-    permissions:
-      contents: read
-      packages: write
-    concurrency:
-      group: publish-prerelease-rust-container-image
-      cancel-in-progress: false
-    uses: ./.github/workflows/container-image.yml
-    with:
-      push: true
-      server: rust
-      version: ${{ needs.plan.outputs.version }}
-      tags: ${{ needs.plan.outputs.version }}
-
   publish:
     name: Prepare npm release tarballs
     needs: [release-proof, release-checks, release-embeddings, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
@@ -438,7 +382,7 @@ jobs:
       artifact: npm-release-${{ github.run_attempt }}
       tarballs: ${{ steps.pack.outputs.tarballs }}
       narsil-version: ${{ steps.narsil-release.outputs.version }}
-      narsil-minor: ${{ steps.narsil-release.outputs.minor }}
+      engine-integrity: ${{ steps.pack.outputs.engine-integrity }}
       narsil-ref: ${{ steps.narsil-release.outputs.ref }}
     env:
       RELEASE_PROJECTS: ${{ inputs.package == '@delali/narsil' && 'narsil-ts' || inputs.package == '@delali/narsil-embeddings-transformers' && 'narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' && 'narsil-certutil' || 'narsil-ts,narsil-embeddings-transformers,narsil-certutil' }}
@@ -486,6 +430,10 @@ jobs:
           number='(0|[1-9][0-9]*)'
           stable="^${number}\\.${number}\\.${number}"
           identifier="(${number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          if [[ "$RELEASES_NARSIL_TS" == true && ( ${#VERSION} -gt 123 || "$VERSION" == *-rust ) ]]; then
+            echo "::error::Engine versions must fit the 128-character container tag with its -rust suffix and cannot end in -rust."
+            exit 1
+          fi
           prerelease="${stable}-${identifier}(\\.${identifier})*$"
           if [[ "$DIST_TAG" == next && "$VERSION" =~ $prerelease ]]; then exit 0; fi
           if [[ "$DIST_TAG" == latest && ( "$VERSION" =~ ${stable}$ || "$VERSION" =~ ^(patch|minor|major)$ ) ]]; then exit 0; fi
@@ -549,13 +497,19 @@ jobs:
       - name: Record the @delali/narsil release that the container image builds from
         id: narsil-release
         if: ${{ !inputs.dry-run && env.RELEASES_NARSIL_TS == 'true' }}
+        env:
+          DIST_TAG: ${{ inputs.dist-tag }}
         run: |
           version="$(node -p "require('./packages/ts/package.json').version")"
           {
             echo "version=$version"
-            echo "minor=$(echo "$version" | cut -d. -f1,2)"
             echo "ref=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
+          node .github/scripts/container-promotion/registry.js "$version"
+          if [[ "$DIST_TAG" == next ]]; then
+            tag="refs/tags/npm-prerelease/$version"
+            git push origin "HEAD:$tag"
+          fi
 
   stage:
     name: Stage ${{ matrix.tarball }} on npm
@@ -615,7 +569,7 @@ jobs:
           "$npm_cli" "${args[@]}"
 
   release-image:
-    name: Publish the release container image
+    name: Build the release container image
     needs: [publish, stage]
     if: ${{ !cancelled() && needs.stage.result == 'success' && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
     permissions:
@@ -629,9 +583,6 @@ jobs:
       push: true
       ref: ${{ needs.publish.outputs.narsil-ref }}
       version: ${{ needs.publish.outputs.narsil-version }}
-      tags: ${{ needs.publish.outputs.narsil-version }}
-      moving-tags: ${{ inputs.dist-tag == 'next' && 'next' || format('{0} latest', needs.publish.outputs.narsil-minor) }}
-      npm-dist-tag: ${{ inputs.dist-tag }}
 
   release-rust-container:
     name: Test the Rust container before the release
@@ -639,7 +590,7 @@ jobs:
     uses: ./.github/workflows/rust-container.yml
 
   release-rust-image:
-    name: Publish the release Rust container image
+    name: Build the release Rust container image
     needs: [publish, stage, release-rust-container]
     if: ${{ !cancelled() && needs.stage.result == 'success' && needs.release-rust-container.result == 'success' && github.event_name == 'workflow_dispatch' && !inputs.dry-run && (inputs.package == 'all' || inputs.package == '@delali/narsil') && needs.publish.outputs.narsil-version != '' }}
     permissions:
@@ -654,9 +605,38 @@ jobs:
       server: rust
       ref: ${{ needs.publish.outputs.narsil-ref }}
       version: ${{ needs.publish.outputs.narsil-version }}
-      tags: ${{ needs.publish.outputs.narsil-version }}
-      moving-tags: ${{ inputs.dist-tag == 'next' && 'next' || format('{0} latest', needs.publish.outputs.narsil-minor) }}
-      npm-dist-tag: ${{ inputs.dist-tag }}
+
+  queue-container-promotion:
+    name: Save the container indexes for npm approval
+    needs: [publish, release-image, release-rust-image]
+    if: ${{ !cancelled() && needs.release-image.result == 'success' && needs.release-rust-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download the container indexes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-container-index-*
+          path: promotion
+          merge-multiple: true
+
+      - name: Record the release identity
+        env:
+          VERSION: ${{ needs.publish.outputs.narsil-version }}
+          COMMIT: ${{ needs.publish.outputs.narsil-ref }}
+          INTEGRITY: ${{ needs.publish.outputs.engine-integrity }}
+          DIST_TAG: ${{ inputs.dist-tag }}
+        run: |
+          jq -n '{version:env.VERSION,commit:env.COMMIT,integrity:env.INTEGRITY,distTag:env.DIST_TAG}' > promotion/release.json
+
+      - name: Queue the release for promotion
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pending-npm-container-promotion
+          path: promotion/
+          if-no-files-found: error
+          overwrite: true
 
   client-checks:
     name: Check the Python or Go client

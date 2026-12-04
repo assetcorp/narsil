@@ -58,6 +58,8 @@ pnpm --filter @delali/narsil-native-build format   # apply clang-format to the C
 
 ## Release npm packages
 
+On npmjs.com, replace the direct-publish trusted publisher for each npm package, including each native platform package. Configure its GitHub publisher for repository `assetcorp/narsil`, workflow filename `publish.yml`, and environment `npm`. Allow only `npm stage publish`.
+
 Dispatch the Publish workflow on `main`. Choose `all` for every npm package, or select a single package. The engine selection includes its native platform packages and React Native. Choose `latest` for a stable release, or enter an explicit prerelease version and choose `next`. Select **Dry run** to preview the stage commands.
 
 After the staging jobs pass, review the package versions and tags in **Staged Packages** on npmjs.com. Add the versions to one batch and approve it with two-factor authentication. Each version goes live only after a maintainer approves it.
