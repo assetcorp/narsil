@@ -81,8 +81,8 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
 
   requireEtcdMaxRequestBytes(resolvedConfig.maxRequestBytes)
   const { auth, ...tls } = etcdSecurityOptions(resolvedConfig)
-  const etcd3Module = await loadEtcd3Module()
-  const calls = createEtcdClientCalls()
+  const { etcd3Module, grpc } = await loadEtcd3Module()
+  const calls = createEtcdClientCalls(grpc)
   const options: IOptions = {
     hosts: resolvedConfig.endpoints,
     ...tls,
@@ -91,6 +91,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
       'grpc.keepalive_time_ms': ETCD_KEEPALIVE_TIME_MS,
       'grpc.keepalive_timeout_ms': ETCD_KEEPALIVE_TIMEOUT_MS,
       callInvocationTransformer: calls.track,
+      channelFactoryOverride: calls.channelFactoryOverride,
     },
     defaultCallOptions: context => (context.isStream ? {} : { deadline: Date.now() + ETCD_CALL_TIMEOUT_MS }),
   }

@@ -1,8 +1,12 @@
+import { createRequire } from 'node:module'
 import { ErrorCodes, NarsilError } from '../../../errors'
+import type { GrpcModule } from '../../transport/grpc/loader'
 
-export async function loadEtcd3Module(): Promise<typeof import('etcd3')> {
+export async function loadEtcd3Module() {
   try {
-    return await import('etcd3')
+    const etcd3Module = await import('etcd3')
+    const requireFromEtcd = createRequire(createRequire(import.meta.url).resolve('etcd3'))
+    return { etcd3Module, grpc: requireFromEtcd('@grpc/grpc-js') as GrpcModule }
   } catch (err) {
     throw new NarsilError(
       ErrorCodes.COORDINATOR_DEPENDENCY_MISSING,
