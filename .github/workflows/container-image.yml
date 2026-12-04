@@ -16,21 +16,6 @@ on:
         description: 'The release version that the image reports on /version'
         required: true
         type: string
-      tags:
-        description: 'Tags to push, separated by spaces, beside sha-<short commit>'
-        required: false
-        type: string
-        default: ''
-      moving-tags:
-        description: 'Tags that move with the npm dist-tag, which the image takes only while that dist-tag names this version'
-        required: false
-        type: string
-        default: ''
-      npm-dist-tag:
-        description: 'The dist-tag of @delali/narsil that the moving tags follow'
-        required: false
-        type: string
-        default: ''
       server:
         description: 'The server that the image holds, typescript or rust, where rust adds -rust to every tag'
         required: false
@@ -40,7 +25,6 @@ on:
 env:
   IMAGE: ghcr.io/assetcorp/narsil
   DOCKERFILE: ${{ inputs.server == 'rust' && 'packages/rust-container/Dockerfile' || 'packages/container/Dockerfile' }}
-  TAG_SUFFIX: ${{ inputs.server == 'rust' && '-rust' || '' }}
   IMAGE_DESCRIPTION: ${{ inputs.server == 'rust' && 'Narsil search engine, serving one node over HTTP from the Rust server' || 'Narsil search engine, serving one node over HTTP' }}
 
 jobs:
@@ -146,59 +130,19 @@ jobs:
           retention-days: 1
 
   manifest:
-    name: Tag the image for every platform
+    name: Prepare the index for every platform
     needs: build
     if: inputs.push
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-
       - name: Download the pushed digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: container-image-digest-${{ inputs.server }}-*
           path: ${{ runner.temp }}/digests
           merge-multiple: true
-
-      - name: Choose the tags
-        id: tags
-        env:
-          VERSION: ${{ inputs.version }}
-          TAGS: ${{ inputs.tags }}
-          MOVING_TAGS: ${{ inputs.moving-tags }}
-          NPM_DIST_TAG: ${{ inputs.npm-dist-tag }}
-          NPM_DIST_TAG_ATTEMPTS: 90
-          NPM_DIST_TAG_RETRY_SECONDS: 10
-        run: |
-          unsuffixed="sha-$(git rev-parse --short=7 HEAD) $TAGS"
-          if [ -n "$MOVING_TAGS" ]; then
-            held=""
-            for attempt in $(seq "$NPM_DIST_TAG_ATTEMPTS"); do
-              held="$(npm view "@delali/narsil@$NPM_DIST_TAG" version --prefer-online 2>/dev/null)" || held=""
-              if [ "$held" = "$VERSION" ]; then break; fi
-              if [ "$attempt" -lt "$NPM_DIST_TAG_ATTEMPTS" ]; then sleep "$NPM_DIST_TAG_RETRY_SECONDS"; fi
-            done
-            if [ "$held" = "$VERSION" ]; then
-              unsuffixed="$unsuffixed $MOVING_TAGS"
-            else
-              echo "The $NPM_DIST_TAG dist-tag holds $held, so this run leaves $MOVING_TAGS$TAG_SUFFIX on the image that $held built."
-            fi
-          fi
-          chosen=""
-          for tag in $unsuffixed; do chosen="$chosen $tag$TAG_SUFFIX"; done
-          chosen="${chosen# }"
-          for tag in $chosen; do
-            if ! echo "$tag" | grep -qE '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'; then
-              echo "::error::$tag is not a valid image tag"
-              exit 1
-            fi
-          done
-          echo "list=$chosen" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -210,26 +154,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Push one index that covers every platform under each tag
+      - name: Assemble the index from the attested platform digests
         env:
-          TAG_LIST: ${{ steps.tags.outputs.list }}
           DIGESTS: ${{ runner.temp }}/digests
+          SERVER: ${{ inputs.server }}
         run: |
-          tag_arguments=()
-          for tag in $TAG_LIST; do tag_arguments+=(--tag "$IMAGE:$tag"); done
           sources=()
           for digest in "$DIGESTS"/*; do sources+=("$IMAGE@sha256:$(basename "$digest")"); done
-          if [ "${#sources[@]}" -ne 2 ]; then
-            echo "::error::Expected one digest for each of the 2 platforms, found ${#sources[@]}"
+          if [[ ${#sources[@]} != 2 ]]; then
+            echo "::error::Expected one digest for each of the two platforms"
             exit 1
           fi
-          docker buildx imagetools create \
+          docker buildx imagetools create --dry-run \
             --annotation "index:org.opencontainers.image.source=https://github.com/assetcorp/narsil" \
             --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
             --annotation "index:org.opencontainers.image.description=$IMAGE_DESCRIPTION" \
-            "${tag_arguments[@]}" "${sources[@]}"
+            "${sources[@]}" > "$RUNNER_TEMP/$SERVER.json"
+          jq -e '([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]' "$RUNNER_TEMP/$SERVER.json"
 
-      - name: Show the pushed index
-        env:
-          TAG_LIST: ${{ steps.tags.outputs.list }}
-        run: docker buildx imagetools inspect "$IMAGE:${TAG_LIST%% *}"
+      - name: Save the index for promotion
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-container-index-${{ inputs.server }}
+          path: ${{ runner.temp }}/${{ inputs.server }}.json
+          if-no-files-found: error
+          overwrite: true

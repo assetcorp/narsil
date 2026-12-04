@@ -35,7 +35,7 @@ The image serves one node outside any cluster. To run the nodes of a cluster, bu
 | `latest` | The newest release of `@delali/narsil`. |
 | `<major>.<minor>` | The newest patch release of that minor version. |
 | `<version>` | One release, which never changes once it is published. |
-| `next` | The newest prerelease, which the publish workflow builds from each push to `main`. |
+| `next` | The approved prerelease of `@delali/narsil` under the npm `next` tag. |
 | `sha-<commit>` | The image that the publish workflow built from that commit. |
 | `latest-rust`, `<version>-rust`, and each tag above with `-rust` added | The same release served by the Rust server, which reads the same variables. |
 
@@ -44,6 +44,8 @@ You can switch a node between the TypeScript server and the Rust server by chang
 For a production deployment with Compose, set `NARSIL_IMAGE_TAG` in `.env` to the full release tag from the [container registry](https://github.com/assetcorp/narsil/pkgs/container/narsil). Your nodes then use that release until you change the tag.
 
 Each tag covers `linux/amd64` and `linux/arm64`, and each image carries provenance and SBOM attestations from its build.
+
+The promotion workflow checks for npm approval every ten minutes. Once the live package and its signed provenance match the release, the workflow tags the TypeScript and Rust images from that release. If a release waits seven days, the workflow records its expiry in the job summary.
 
 ## Common settings
 
