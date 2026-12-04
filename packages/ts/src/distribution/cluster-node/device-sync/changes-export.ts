@@ -32,7 +32,7 @@ export async function exportClusterDocuments(
 ): Promise<ReadableStream<Uint8Array>> {
   refuseHiddenGeneration(indexName)
   validateIndexName(indexName)
-  const held = await deps.view.current(indexName)
+  const held = await deps.view.current(indexName, 'changes')
   const state = held === null ? null : changesStateOfSettings(held.settings)
   if (held === null || state === null) throw exportUnsupported(indexName)
   if (deps.store === null) {

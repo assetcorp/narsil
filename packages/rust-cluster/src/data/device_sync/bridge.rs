@@ -18,8 +18,7 @@ pub(crate) fn narsil_error_of(error: ClusterError) -> NarsilError {
     if known.is_none() {
         details.push((CLUSTER_CODE_DETAIL.to_string(), Value::from(error.code())));
     }
-    NarsilError::new(known.unwrap_or(ErrorCode::INTERNAL_ERROR), error.message())
-        .with_details(details)
+    NarsilError::with_spec_code(error.code(), error.message()).with_details(details)
 }
 
 fn node_stopped() -> NarsilError {

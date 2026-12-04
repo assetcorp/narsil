@@ -90,7 +90,7 @@ export function createClusterDeviceSync(deps: ClusterDeviceSyncDeps): ClusterDev
 
   async function admitChanges(indexName: string): Promise<void> {
     await requireChangeCaptureNodes(settings, indexName)
-    await view.current(indexName)
+    await view.current(indexName, 'changes')
   }
 
   async function* follow(indexName: string, options: Parameters<ClusterNodeChanges['followChanges']>[1]) {
@@ -120,7 +120,7 @@ export function createClusterDeviceSync(deps: ClusterDeviceSyncDeps): ClusterDev
         async admitFeed(indexName) {
           const olderNodes = registeredNodesBelowDeviceSync(await coordinator.listNodes())
           if (olderNodes.length > 0) throw syncNotReady('The cluster has', olderNodes, indexName)
-          await view.current(indexName)
+          await view.current(indexName, 'sync')
         },
       }
       return serving

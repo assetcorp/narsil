@@ -49,13 +49,14 @@ export function createClusterSnapshots(deps: ClusterSnapshotDeps): ClusterSnapsh
 
   return {
     async snapshot(indexName) {
-      let held = await deps.settings.view.current(indexName)
-      const state = held === null ? null : syncStateOfSettings(held.settings)
-      if (held === null || state === null) throw syncOff(indexName)
-      if (!state.active) {
+      let held = await deps.settings.view.current(indexName, 'sync')
+      let state = syncStateOfSettings(held?.settings)
+      if (state?.active === false) {
         await markClusterSyncActive(deps.settings, indexName)
-        held = deps.settings.view.held(indexName) ?? held
+        held = deps.settings.view.held(indexName) ?? null
+        state = syncStateOfSettings(held?.settings)
       }
+      if (held === null || state === null) throw syncOff(indexName)
       const store = requireStore(indexName)
       const backup = await catalog.qualifying(store, indexName, held.serving.partitionCount, state.epoch)
       if (backup === null) {

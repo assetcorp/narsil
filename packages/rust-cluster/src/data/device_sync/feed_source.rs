@@ -195,7 +195,10 @@ impl ClusterFeedSource {
             Some(held) => Ok(Some(held)),
             None => {
                 let (view, name) = (Arc::clone(&parts.reads.view), index_name.to_string());
-                wait_on(&parts.runtime, async move { view.current(&name).await })
+                wait_on(&parts.runtime, async move {
+                    view.refresh(&name).await?;
+                    Ok(view.held(&name))
+                })
             }
         }
     }

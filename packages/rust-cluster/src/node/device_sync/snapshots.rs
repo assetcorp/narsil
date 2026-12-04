@@ -8,7 +8,7 @@ use super::settings::{next_active_settings, require_sync_on};
 use super::{ClusterNode, refuse_hidden_generation};
 use crate::backups::{CHANGES_BACKUP_TAKER, SYNC_BACKUP_TAKER};
 use crate::constants::{CHANGES_EXPORT_RETRY_AFTER_MS, DEVICE_SYNC_SNAPSHOT_RETRY_AFTER_MS};
-use crate::data::SpooledArchive;
+use crate::data::{CHANGE_CAPTURE_READINESS, DEVICE_SYNC_READINESS, SpooledArchive};
 use crate::error::{ClusterError, ClusterResult, codes};
 
 /// The first copy of a cluster index that a device downloads, laid out as a snapshot archive from the newest backup
@@ -110,15 +110,19 @@ impl ClusterNode {
     /// where a stored file fails its check.
     pub async fn sync_snapshot(&self, index_name: &str) -> ClusterResult<ClusterSyncSnapshot> {
         let view = self.inner.device_sync.view().await?;
-        let mut held = view.current(index_name).await?;
-        let Some(state) = held.as_ref().and_then(|held| held.states.sync.clone()) else {
-            return Err(sync_off(index_name));
-        };
-        if !state.active {
+        let mut held = view.current(index_name, &DEVICE_SYNC_READINESS).await?;
+        if held
+            .as_ref()
+            .and_then(|held| held.states.sync.as_ref())
+            .is_some_and(|state| !state.active)
+        {
             self.mark_sync_active(index_name).await?;
-            held = view.held(index_name).or(held);
+            held = view.held(index_name);
         }
         let Some(held) = held else {
+            return Err(sync_off(index_name));
+        };
+        let Some(state) = held.states.sync else {
             return Err(sync_off(index_name));
         };
         let Some(store) = self.inner.backups.store() else {
@@ -166,7 +170,7 @@ impl ClusterNode {
     pub async fn export_documents(&self, index_name: &str) -> ClusterResult<ClusterDocumentExport> {
         refuse_hidden_generation(index_name)?;
         let view = self.inner.device_sync.view().await?;
-        let held = view.current(index_name).await?;
+        let held = view.current(index_name, &CHANGE_CAPTURE_READINESS).await?;
         let Some((held, state)) = held.and_then(|held| {
             let state = held.states.changes.clone()?;
             Some((held, state))
