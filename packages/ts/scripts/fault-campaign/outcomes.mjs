@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { MAX_OUTCOME_LOG_BYTES } from './constants.mjs'
 
 export const OUTCOMES_FILE = 'outcomes.json'
@@ -63,7 +64,7 @@ function readLog(path) {
 }
 
 export function describeFailure(seed, logPath) {
-  const log = readLog(logPath)
+  const log = stripVTControlCharacters(readLog(logPath))
   const settings = SETTINGS_LINE.exec(log)
   const matchesSeed = settings !== null && Number(settings[1]) === seed
   const checks = CAMPAIGN_CHECKS.filter(check => log.includes(`AssertionError: ${check}: `))

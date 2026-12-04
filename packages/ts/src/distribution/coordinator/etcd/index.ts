@@ -12,6 +12,7 @@ import type {
   PartitionState,
   RegistrationLease,
 } from '../types'
+import { createEtcdClientCalls } from './client-calls'
 import {
   ETCD_CALL_TIMEOUT_MS,
   ETCD_KEEPALIVE_TIME_MS,
@@ -27,7 +28,6 @@ import { loadEtcd3Module } from './loader'
 import { watchPrefix } from './prefix-watch'
 import { writeNodeRegistration } from './registration'
 import { createEtcdWriteGuard, requireEtcdMaxRequestBytes } from './request-size'
-import { requireLeaderOnWatchStreams } from './require-leader'
 import { etcdSecurityOptions } from './security'
 import { deserializeAllocationTable, deserializeNodeRegistration, serializeAllocationTable } from './serialization'
 import { probeEtcd } from './start-probe'
@@ -80,6 +80,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
   requireEtcdMaxRequestBytes(resolvedConfig.maxRequestBytes)
   const securityOptions = etcdSecurityOptions(resolvedConfig)
   const etcd3Module = await loadEtcd3Module()
+  const calls = createEtcdClientCalls()
   const openClient = (): Etcd3Client =>
     new etcd3Module.Etcd3({
       hosts: resolvedConfig.endpoints,
@@ -87,7 +88,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
         'grpc.max_receive_message_length': ETCD_MAX_RESPONSE_BYTES,
         'grpc.keepalive_time_ms': ETCD_KEEPALIVE_TIME_MS,
         'grpc.keepalive_timeout_ms': ETCD_KEEPALIVE_TIMEOUT_MS,
-        callInvocationTransformer: requireLeaderOnWatchStreams,
+        callInvocationTransformer: calls.track,
       },
       defaultCallOptions: context => (context.isStream ? {} : { deadline: Date.now() + ETCD_CALL_TIMEOUT_MS }),
       faultHandling: { host: endpoint => createEndpointBreaker(endpoint, etcd3Module.isRecoverableError) },
@@ -98,15 +99,17 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
   try {
     await probeEtcd(client, etcd3Module, keys.nodePrefix(), resolvedConfig.endpoints)
   } catch (error) {
+    const drained = calls.close()
     client.close()
+    await drained
     throw error
   }
   const guard = createEtcdWriteGuard(etcd3Module, resolvedConfig.maxRequestBytes)
   const leaseManager = new LeaseManager()
-  let isShutdown = false
+  let stopping: Promise<void> | undefined
 
   function assertNotShutdown(): void {
-    if (isShutdown) {
+    if (stopping !== undefined) {
       throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Coordinator has been shut down')
     }
   }
@@ -135,7 +138,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
           key: keys.node(registration.nodeId),
           startedAtKey: keys.nodeStartedAt(registration.nodeId),
           ttlSeconds: resolvedConfig.nodeHeartbeatTtlSeconds,
-          isShutdown: () => isShutdown,
+          isShutdown: () => stopping !== undefined,
         },
         registration,
       )
@@ -157,13 +160,13 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
     },
 
     registrationLease(nodeId: string): RegistrationLease | null {
-      if (isShutdown) return null
+      if (stopping !== undefined) return null
       const holder = leaseManager.holder(keys.node(nodeId))
       return holder === undefined ? null : leaseHeldFor(holder)
     },
 
     async confirmRegistrationLease(nodeId: string): Promise<RegistrationLease | null> {
-      if (isShutdown) return null
+      if (stopping !== undefined) return null
       const holder = leaseManager.holder(keys.node(nodeId))
       if (holder === undefined) return null
       const sentAt = performance.now()
@@ -317,16 +320,19 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
       watchPrefix: (prefix, handlers) => watchPrefix(watchContext, prefix, handlers),
     }),
 
-    async shutdown(): Promise<void> {
-      if (isShutdown) {
-        return
-      }
-      isShutdown = true
-      await streams.closeAll()
-      await leaseManager.revokeAll()
-
-      watchClient.close()
-      client.close()
+    shutdown(): Promise<void> {
+      stopping ??= Promise.resolve().then(async () => {
+        try {
+          await streams.closeAll()
+          await leaseManager.revokeAll()
+        } finally {
+          const drained = calls.close()
+          watchClient.close()
+          client.close()
+          await drained
+        }
+      })
+      return stopping
     },
   }
 
