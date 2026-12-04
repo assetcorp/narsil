@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Etcd3 as Etcd3Client, IKeyValue } from 'etcd3'
 import { ErrorCodes, NarsilError } from '../../../errors'
 import { RECONNECT_FIRST_DELAY_MS, RECONNECT_LONGEST_DELAY_MS } from './constants'
@@ -30,6 +31,8 @@ export function watchPrefix(
     return Promise.reject(new NarsilError(ErrorCodes.CONFIG_INVALID, 'Coordinator has been shut down'))
   }
   const modRevisionByKey = new Map<string, string>()
+  const notify = AsyncLocalStorage.snapshot()
+  const reportHandlerError = (error: unknown) => notify(context.reportHandlerError, error)
   let current: WatchStream | null = null
   let stopped = false
   let reopenTimer: ReturnType<typeof setTimeout> | null = null
@@ -41,19 +44,19 @@ export function watchPrefix(
 
   function recordPut(kv: IKeyValue): void {
     modRevisionByKey.set(kv.key.toString(), kv.mod_revision)
-    handlers.put(kv)
+    notify(handlers.put, kv)
   }
 
   function recordDelete(fullKey: string): void {
     modRevisionByKey.delete(fullKey)
-    handlers.delete(fullKey)
+    notify(handlers.delete, fullKey)
   }
 
   function reportingHandlerErrors(record: () => void): void {
     try {
       record()
     } catch (error) {
-      context.reportHandlerError(error)
+      reportHandlerError(error)
     }
   }
 
@@ -86,7 +89,7 @@ export function watchPrefix(
       watch = await streams.open(client, prefix, startRevision, {
         put: recordPut,
         delete: kv => recordDelete(kv.key.toString()),
-        handlerFailed: context.reportHandlerError,
+        handlerFailed: reportHandlerError,
         lost() {
           if (opened === null) lostWhileOpening = true
           else reopenAfterFailure(opened)
