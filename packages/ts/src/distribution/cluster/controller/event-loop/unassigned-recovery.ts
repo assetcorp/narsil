@@ -9,12 +9,13 @@ import type {
   UnassignedReason,
 } from '../../../coordinator/types'
 import type { NodeTransport, TransportMessage } from '../../../transport/types'
+import { markUnassigned } from '../../allocator/lost-nodes'
 import { PARTITION_STORES_TIMEOUT_MS, RECOVERY_CAS_ATTEMPTS } from '../../constants'
 import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { lastHoldersOf } from '../../last-holders'
 import { createPartitionStoresMessage, validatePartitionStoresResultPayload } from '../../partition-stores'
-import { rewriteForCurrentIndex } from '../../table-identity'
+import { belongsToAnotherIndex, rewriteForCurrentIndex, stampedWith } from '../../table-identity'
 
 interface RecoveryDeps {
   coordinator: ClusterCoordinator
@@ -23,6 +24,8 @@ interface RecoveryDeps {
   addressByNodeId: Map<string, string>
   isActive: () => boolean
 }
+
+type StoreRequest = Pick<RecoveryDeps, 'transport' | 'controllerNodeId' | 'addressByNodeId'>
 
 export interface RecoveryOutcome {
   promoted: boolean
@@ -81,7 +84,7 @@ function reasonFor(
   return 'HOLDER_WITHOUT_DATA'
 }
 
-function targetsFor(deps: RecoveryDeps, targetNodeId: string): string[] {
+function targetsFor(deps: StoreRequest, targetNodeId: string): string[] {
   const targets = [targetNodeId]
   const address = deps.addressByNodeId.get(targetNodeId)
   if (address !== undefined && address.length > 0 && address !== targetNodeId) {
@@ -107,13 +110,17 @@ function withTimeout<T>(work: Promise<T>, timeoutMs: number, fallback: T): Promi
 }
 
 async function sendToFirstReachableTarget(
-  deps: RecoveryDeps,
+  deps: StoreRequest,
   targetNodeId: string,
   message: TransportMessage,
 ): Promise<TransportMessage | null> {
   for (const target of targetsFor(deps, targetNodeId)) {
     const response = await withTimeout(deps.transport.send(target, message), PARTITION_STORES_TIMEOUT_MS, null)
-    if (response !== null) {
+    if (
+      response?.sourceId === targetNodeId &&
+      response.requestId === message.requestId &&
+      response.type === message.type
+    ) {
       return response
     }
   }
@@ -121,7 +128,7 @@ async function sendToFirstReachableTarget(
 }
 
 async function askNodeForStores(
-  deps: RecoveryDeps,
+  deps: StoreRequest,
   targetNodeId: string,
   indexName: string,
   indexUuid: string,
@@ -144,6 +151,38 @@ async function askNodeForStores(
     return { kind: 'identityMismatch' }
   }
   return { kind: 'held', partitionIds: new Set(answer.partitionIds) }
+}
+
+export async function confirmFailoverCopies(
+  transport: NodeTransport | null,
+  controllerNodeId: string,
+  nodes: NodeRegistration[],
+  previous: AllocationTable | null,
+  next: AllocationTable,
+  indexUuid: string,
+): Promise<void> {
+  if (previous === null || transport === null) return
+  const pending = new Map<string, Promise<StoresAnswer>>()
+  const addressByNodeId = new Map(nodes.map(node => [node.nodeId, node.address]))
+  const deps = { transport, controllerNodeId, addressByNodeId }
+  const checks: Promise<void>[] = []
+  for (const [partitionId, after] of next.assignments) {
+    const before = previous.assignments.get(partitionId)
+    if (before?.primary == null || after.primary === null || before.primary === after.primary) continue
+    if (addressByNodeId.has(before.primary) || !before.inSyncSet.includes(after.primary)) continue
+    const target = after.primary
+    const answer = pending.get(target) ?? askNodeForStores(deps, target, next.indexName, indexUuid)
+    pending.set(target, answer)
+    checks.push(
+      answer.then(stores => {
+        if (stores.kind === 'held' && stores.partitionIds.has(partitionId)) return
+        const unassigned = { ...before }
+        markUnassigned(unassigned, before.primary, before.inSyncSet)
+        next.assignments.set(partitionId, unassigned)
+      }),
+    )
+  }
+  await Promise.all(checks)
 }
 
 function promoteAssignment(assignment: PartitionAssignment, nodeId: string): PartitionAssignment {
@@ -196,10 +235,11 @@ function rewriteAssignment(
 
 async function writeRecoveryOutcome(
   deps: RecoveryDeps,
-  indexName: string,
+  observed: AllocationTable,
   liveNodeIds: Set<string>,
   answers: Map<string, StoresAnswer>,
 ): Promise<TableWrite> {
+  const { indexName } = observed
   for (let attempt = 0; attempt < RECOVERY_CAS_ATTEMPTS; attempt++) {
     if (!deps.isActive()) {
       return 'settled'
@@ -208,6 +248,7 @@ async function writeRecoveryOutcome(
     if (table === null) {
       return 'settled'
     }
+    if (table.version !== observed.version || belongsToAnotherIndex(table, observed.indexUuid)) return 'lost'
 
     const rewritten = new Map<number, PartitionAssignment>()
     let anyPromoted = false
@@ -236,7 +277,11 @@ async function writeRecoveryOutcome(
       return 'settled'
     }
 
-    const next = await rewriteForCurrentIndex(deps.coordinator, { ...table, version: table.version + 1, assignments })
+    const next = await rewriteForCurrentIndex(deps.coordinator, {
+      ...observed,
+      version: table.version + 1,
+      assignments,
+    })
     if (next === null) {
       return 'settled'
     }
@@ -299,11 +344,13 @@ export async function recoverUnassignedPartitions(
 
   const answers = new Map<string, StoresAnswer>()
   const candidateNodeIds = liveHoldersOfUnassignedPartitions(table, liveNodeIds)
+  let observed = table
   if (candidateNodeIds.length > 0) {
     const metadata = await getIndexMetadata(coordinator, indexName)
-    if (metadata === null || !isActive()) {
+    if (metadata === null || belongsToAnotherIndex(table, metadata.indexUuid) || !isActive()) {
       return NOTHING_TO_RECOVER
     }
+    observed = stampedWith(table, metadata.indexUuid)
     const given = await Promise.all(
       candidateNodeIds.map(nodeId => askNodeForStores(deps, nodeId, indexName, metadata.indexUuid)),
     )
@@ -312,7 +359,7 @@ export async function recoverUnassignedPartitions(
     }
   }
 
-  const write = await writeRecoveryOutcome(deps, indexName, liveNodeIds, answers)
+  const write = await writeRecoveryOutcome(deps, observed, liveNodeIds, answers)
   const unanswered = [...answers.values()].some(answer => answer.kind === 'unreachable')
   return { promoted: write === 'promoted', askAgain: write === 'lost' || unanswered }
 }

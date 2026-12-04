@@ -1,4 +1,5 @@
-import type { ComparatorBuilder, Etcd3 as Etcd3Client, IKeyValue } from 'etcd3'
+import type { CallProperties } from '@grpc/grpc-js'
+import type { ComparatorBuilder, Etcd3 as Etcd3Client, IKeyValue, IOptions } from 'etcd3'
 import { compareCodePoints } from '../../../core/ordering'
 import { ErrorCodes, NarsilError } from '../../../errors'
 import { CONTROLLER_LEASE_KEY } from '../constants'
@@ -12,6 +13,7 @@ import type {
   PartitionState,
   RegistrationLease,
 } from '../types'
+import { createEtcdAuthentication } from './authentication'
 import { createEtcdClientCalls } from './client-calls'
 import {
   ETCD_CALL_TIMEOUT_MS,
@@ -78,21 +80,45 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
   }
 
   requireEtcdMaxRequestBytes(resolvedConfig.maxRequestBytes)
-  const securityOptions = etcdSecurityOptions(resolvedConfig)
+  const { auth, ...tls } = etcdSecurityOptions(resolvedConfig)
   const etcd3Module = await loadEtcd3Module()
   const calls = createEtcdClientCalls()
+  const options: IOptions = {
+    hosts: resolvedConfig.endpoints,
+    ...tls,
+    grpcOptions: {
+      'grpc.max_receive_message_length': ETCD_MAX_RESPONSE_BYTES,
+      'grpc.keepalive_time_ms': ETCD_KEEPALIVE_TIME_MS,
+      'grpc.keepalive_timeout_ms': ETCD_KEEPALIVE_TIMEOUT_MS,
+      callInvocationTransformer: calls.track,
+    },
+    defaultCallOptions: context => (context.isStream ? {} : { deadline: Date.now() + ETCD_CALL_TIMEOUT_MS }),
+  }
+  const authentication =
+    auth === undefined
+      ? undefined
+      : createEtcdAuthentication(
+          auth,
+          endpoint =>
+            new etcd3Module.Etcd3({
+              ...options,
+              hosts: endpoint,
+              faultHandling: { global: createEndpointBreaker(endpoint, () => false) },
+            }),
+          calls.assertOpen,
+          details => etcd3Module.castGrpcErrorMessage(details) instanceof etcd3Module.EtcdInvalidAuthTokenError,
+        )
   const openClient = (): Etcd3Client =>
     new etcd3Module.Etcd3({
-      hosts: resolvedConfig.endpoints,
+      ...options,
       grpcOptions: {
-        'grpc.max_receive_message_length': ETCD_MAX_RESPONSE_BYTES,
-        'grpc.keepalive_time_ms': ETCD_KEEPALIVE_TIME_MS,
-        'grpc.keepalive_timeout_ms': ETCD_KEEPALIVE_TIMEOUT_MS,
-        callInvocationTransformer: calls.track,
+        ...options.grpcOptions,
+        callInvocationTransformer: <Request, Response>(properties: CallProperties<Request, Response>) =>
+          calls.track(properties, authentication),
       },
-      defaultCallOptions: context => (context.isStream ? {} : { deadline: Date.now() + ETCD_CALL_TIMEOUT_MS }),
-      faultHandling: { host: endpoint => createEndpointBreaker(endpoint, etcd3Module.isRecoverableError) },
-      ...securityOptions,
+      faultHandling: {
+        host: endpoint => createEndpointBreaker(endpoint, etcd3Module.isRecoverableError, authentication?.prepare),
+      },
     })
   const client = openClient()
   const keys = coordinatorKeys(resolvedConfig)
@@ -101,7 +127,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
   } catch (error) {
     const drained = calls.close()
     client.close()
-    await drained
+    await Promise.all([drained, authentication?.settled()])
     throw error
   }
   const guard = createEtcdWriteGuard(etcd3Module, resolvedConfig.maxRequestBytes)
@@ -329,7 +355,7 @@ export async function createEtcdCoordinator(config?: Partial<EtcdCoordinatorConf
           const drained = calls.close()
           watchClient.close()
           client.close()
-          await drained
+          await Promise.all([drained, authentication?.settled()])
         }
       })
       return stopping

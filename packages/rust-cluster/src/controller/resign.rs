@@ -36,21 +36,16 @@ fn validate_primary_resign(decoded: &Value) -> Option<PrimaryResign> {
 fn failed_over(
     assignment: &Assignment,
     resigning_node_id: &str,
-    registered: &HashSet<String>,
+    remaining: &HashSet<String>,
 ) -> Option<Assignment> {
     let mut single = Assignments::default();
     single.set(0.0, assignment.clone());
-    let active: HashSet<String> = registered
-        .iter()
-        .filter(|node_id| *node_id != resigning_node_id)
-        .cloned()
-        .collect();
     let retained = HashSet::from([resigning_node_id.to_string()]);
     let draining = HashSet::new();
     handle_lost_nodes(
         &mut single,
         &LostNodes {
-            active: &active,
+            active: remaining,
             retained: &retained,
             shares: &[],
             draining: &draining,
@@ -79,19 +74,17 @@ impl Inner {
             {
                 return Ok(false);
             }
-            let registered: HashSet<String> = self
-                .coordinator()
-                .list_nodes()
-                .await?
-                .into_iter()
-                .map(|node| node.node_id)
-                .collect();
+            let mut nodes = self.coordinator().list_nodes().await?;
+            nodes.retain(|node| node.node_id != source_id);
+            let registered = nodes.iter().map(|node| node.node_id.clone()).collect();
             let Some(changed) = failed_over(assignment, source_id, &registered) else {
                 return Ok(false);
             };
             let mut next = table.clone();
             next.version = table.version + 1.0;
             next.assignments.set(request.partition_id, changed);
+            self.confirm_failover_copies(&nodes, Some(&table), &mut next, &request.index_uuid)
+                .await;
             let Some(next) = rewrite_for_current_index(self.coordinator(), next).await? else {
                 return Ok(false);
             };
