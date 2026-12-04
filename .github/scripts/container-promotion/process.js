@@ -12,7 +12,7 @@ async function main() {
   const summary = message => appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${message}\n`)
   const deadline = created + APPROVAL_WINDOW_MS
   const expired = Date.now() >= deadline
-  if (await isApproved(release, origin, expired ? deadline : undefined)) {
+  if (await isApproved(release, origin, deadline)) {
     const tagged = await livePackage(release.distTag)
     await promote(release, tagged?.version === release.version)
     summary(`Promoted the TypeScript and Rust images for ${release.version} from release run ${origin.run}.`)

@@ -39,7 +39,7 @@ async function isApproved(release, origin, deadline) {
   if (commit !== tagged) throw new Error(`The release tag ${tag} does not match the recorded commit`)
   const live = await livePackage(version)
   if (!live) return false
-  if (deadline !== undefined) {
+  if (Date.now() >= deadline) {
     const metadata = await (await get('/@delali%2fnarsil')).json()
     const published = Date.parse(metadata.time?.[version])
     if (!Number.isFinite(published)) throw new Error(`npm returned no publication time for ${version}`)
