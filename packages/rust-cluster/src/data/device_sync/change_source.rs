@@ -12,7 +12,7 @@ use super::shared_source::SharedFeedSource;
 use crate::data::stored_index::stored_index;
 use crate::error::{ClusterError, ClusterResult, codes};
 
-fn changes_not_enabled(index_name: &str) -> NarsilError {
+pub(super) fn changes_not_enabled(index_name: &str) -> NarsilError {
     NarsilError::new(
         ErrorCode::CHANGES_NOT_ENABLED,
         format!("Index \"{index_name}\" has change capture off"),

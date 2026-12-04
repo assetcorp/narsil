@@ -96,7 +96,8 @@ async fn check_feed(
     match answer {
         Ok(true) => Ok(()),
         Ok(false) => Err(not_enabled(kind, index)),
-        Err(failure) => Err(ServerError::from(failure)),
+        Err(failure) => Err(ServerError::coded(failure.spec_code(), failure.message())
+            .with_details(failure.details().cloned().unwrap_or_default())),
     }
 }
 

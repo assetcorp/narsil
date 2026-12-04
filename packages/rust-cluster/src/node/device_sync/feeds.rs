@@ -3,7 +3,6 @@ use std::sync::Arc;
 use narsil::{ChangeFeed, ChangeSource, ChangesRequest};
 
 use super::{ClusterNode, refuse_hidden_generation};
-use crate::data::CHANGE_CAPTURE_READINESS;
 use crate::error::{ClusterError, ClusterResult, codes};
 
 impl ClusterNode {
@@ -26,17 +25,18 @@ impl ClusterNode {
         request: &ChangesRequest,
     ) -> ClusterResult<ChangeFeed> {
         refuse_hidden_generation(index_name)?;
-        self.require_ready(&CHANGE_CAPTURE_READINESS, index_name)
-            .await?;
         let (source, name, request) = (self.feed_source(), index_name.to_string(), request.clone());
-        tokio::task::spawn_blocking(move || ChangeFeed::follow(source, &name, &request))
-            .await
-            .map_err(|_| {
-                ClusterError::new(
-                    codes::INTERNAL_ERROR,
-                    "A change feed stopped opening before it finished",
-                )
-            })?
-            .map_err(ClusterError::from)
+        tokio::task::spawn_blocking(move || {
+            source.admit_changes(&name)?;
+            ChangeFeed::follow(source, &name, &request)
+        })
+        .await
+        .map_err(|_| {
+            ClusterError::new(
+                codes::INTERNAL_ERROR,
+                "A change feed stopped opening before it finished",
+            )
+        })?
+        .map_err(ClusterError::from)
     }
 }

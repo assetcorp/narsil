@@ -56,7 +56,7 @@ fn distinct_push(entries: &mut Vec<String>, node_id: &str) {
     }
 }
 
-pub(super) fn mark_unassigned(
+pub(crate) fn mark_unassigned(
     assignment: &mut Assignment,
     last_primary: Option<&str>,
     last_in_sync: &[String],

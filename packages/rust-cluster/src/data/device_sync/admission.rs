@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
 use narsil::Value;
+use narsil::replication::CopyEpochStates;
 
 use super::bridge::wait_on;
+use super::change_source::changes_not_enabled;
+use super::primary_read::sync_not_enabled;
 use super::shared_source::SharedFeedSource;
 use crate::constants::{CHANGE_CAPTURE_SPEC_VERSION, DEVICE_SYNC_SPEC_VERSION};
 use crate::coordinator::etcd::EtcdCoordinator;
@@ -13,18 +16,24 @@ pub(crate) struct Readiness {
     pub(crate) code: &'static str,
     pub(crate) what: &'static str,
     pub(crate) minimum: &'static str,
+    pub(super) enabled: fn(&CopyEpochStates) -> bool,
+    disabled: fn(&str) -> ClusterError,
 }
 
 pub(crate) static DEVICE_SYNC_READINESS: Readiness = Readiness {
     code: codes::SYNC_NOT_READY,
     what: "can't read the log for a device feed",
     minimum: DEVICE_SYNC_SPEC_VERSION,
+    enabled: |states| states.sync.is_some(),
+    disabled: sync_not_enabled,
 };
 
 pub(crate) static CHANGE_CAPTURE_READINESS: Readiness = Readiness {
     code: codes::CHANGES_NOT_READY,
     what: "keep no history for change capture",
     minimum: CHANGE_CAPTURE_SPEC_VERSION,
+    enabled: |states| states.changes.is_some(),
+    disabled: |name| ClusterError::from(changes_not_enabled(name)),
 };
 
 pub(crate) fn not_ready(
@@ -36,6 +45,7 @@ pub(crate) fn not_ready(
         code,
         what,
         minimum,
+        ..
     } = readiness;
     ClusterError::new(
         *code,
@@ -79,8 +89,12 @@ impl SharedFeedSource {
             if !older.is_empty() {
                 return Err(not_ready(readiness, older, &name));
             }
-            view.current(&name).await?;
-            Ok(())
+            let held = view.current(&name, readiness).await?;
+            if held.is_some_and(|held| (readiness.enabled)(&held.states)) {
+                Ok(())
+            } else {
+                Err((readiness.disabled)(&name))
+            }
         })
     }
 }

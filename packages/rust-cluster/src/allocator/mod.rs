@@ -18,7 +18,7 @@ pub(crate) use assignment::{
     ACTIVE, Assignment, Assignments, INITIALISING, MIGRATING, Table, UNASSIGNED,
 };
 pub(crate) use departed_nodes::assignments_without_departed_nodes;
-pub(crate) use lost_nodes::{LostNodes, handle_lost_nodes};
+pub(crate) use lost_nodes::{LostNodes, handle_lost_nodes, mark_unassigned};
 
 use self::deciders::Deciders;
 use self::sizes::PartitionSizes;

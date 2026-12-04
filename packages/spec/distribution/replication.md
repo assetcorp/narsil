@@ -480,8 +480,17 @@ When a partition's primary fails, the controller promotes a replica.
       Sequence numbers play no part, because in-sync membership
       already proves every candidate holds every acknowledged
       operation.
-   c. The controller increases the primaryTerm.
-   d. The controller writes the updated allocation table and
+   c. Where the failed primary is no longer registered, the
+      controller asks the chosen candidate which partitions of the
+      index it holds, over cluster.partition_stores, before it
+      writes the table. It promotes the candidate only when the
+      answer comes from that node, names the partition, and
+      carries the indexUuid that the coordinator holds. Otherwise
+      it moves the partition to UNASSIGNED as No Eligible Replica
+      describes, with the failed primary and the in-sync set in
+      lastHolders.
+   d. The controller increases the primaryTerm.
+   e. The controller writes the updated allocation table and
       in-sync set to the cluster coordinator.
 5. Every node observes the allocation change:
    a. The new primary starts accepting writes.
@@ -489,6 +498,8 @@ When a partition's primary fails, the controller promotes a replica.
    c. A returning old primary sees the higher primaryTerm, demotes
       itself to replica, and syncs from the new primary.
 ```
+
+The check in step 4c covers a candidate that lost its disk while its registration lease was still running. Such a node stays in the in-sync set and in the coordinator's node list until that lease expires, so membership alone can promote an empty copy over the only node that holds the data.
 
 ### No Eligible Replica
 
@@ -519,6 +530,8 @@ The controller records the partition's last holders as it moves the partition so
    the commitPoint the controller stored, so it reuses no
    seqNo its copy already holds.
 ```
+
+The controller counts a `cluster.partition_stores` answer only when its `sourceId` is the node that the controller asked, because another node can take over a registered address after a restart. It writes a promotion only while the allocation table holds the version and the `indexUuid` that it read before asking, and it asks again after any other write, because an answer about a dropped index of the same name says nothing about the current one.
 
 The controller promotes only a node that lastHolders names, because a copy the list omits can be missing acknowledged writes. It records why the partition stays `UNASSIGNED` in [unassignedReason](cluster.md#unassignedreason) each time it asks, so an operator can tell whether the partition is waiting for a node to return or no node can restore it. The cluster keeps no copy of the partition when none of those nodes returns, so set `replicationFactor` high enough that the case stays unlikely in production.
 

@@ -18,7 +18,7 @@ pub(crate) struct PrimaryReads {
     pub(crate) view: Arc<DeviceSyncView>,
 }
 
-fn sync_not_enabled(index_name: &str) -> ClusterError {
+pub(super) fn sync_not_enabled(index_name: &str) -> ClusterError {
     ClusterError::new(
         codes::SYNC_NOT_ENABLED,
         format!("Index \"{index_name}\" has device sync off"),

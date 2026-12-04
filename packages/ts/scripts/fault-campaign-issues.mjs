@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { GH_CALL_TIMEOUT_MS, MAX_OPEN_ISSUE_PAGES, MAX_SEED } from './fault-campaign/constants.mjs'
 import { CAMPAIGN_CHECKS, OUTCOMES_FILE, readOutcomes } from './fault-campaign/outcomes.mjs'
+import { ensureDirectory, readSeeds, saveSeed } from './fault-campaign/seeds.mjs'
 
 const packageDirectory = fileURLToPath(new URL('..', import.meta.url))
 const campaignDirectory = process.env.NARSIL_FAULT_CAMPAIGN_DIRECTORY ?? join(packageDirectory, 'fault-campaign')
@@ -31,6 +32,7 @@ const { values } = parseArgs({
   options: {
     'dry-run': { type: 'boolean', default: false },
     'open-issues': { type: 'string' },
+    'restore-seeds': { type: 'boolean', default: false },
   },
 })
 const dryRun = values['dry-run']
@@ -107,13 +109,36 @@ function marker(seed) {
   return `<!-- fault-campaign-seed: ${seed} -->`
 }
 
+function issueSeed(issue) {
+  if (
+    !Number.isSafeInteger(issue?.number) ||
+    issue.number <= 0 ||
+    issue.user?.login !== CAMPAIGN_ISSUE_AUTHOR ||
+    typeof issue.body !== 'string'
+  )
+    return null
+  const match = /^<!-- fault-campaign-seed: (0|[1-9]\d{0,9}) -->(?:\r?\n|$)/.exec(issue.body)
+  if (match === null) return null
+  const seed = Number(match[1])
+  return seed < MAX_SEED ? seed : null
+}
+
 function issueFor(issues, seed) {
-  const found = issues
-    .filter(issue => Number.isSafeInteger(issue?.number) && typeof issue.body === 'string')
-    .filter(issue => issue.user?.login === CAMPAIGN_ISSUE_AUTHOR)
-    .filter(issue => issue.body.includes(marker(seed)))
-    .sort((left, right) => left.number - right.number)
+  const found = issues.filter(issue => issueSeed(issue) === seed).sort((left, right) => left.number - right.number)
   return found[0]?.number ?? null
+}
+
+function restoreSeeds(issues) {
+  const directory = join(campaignDirectory, 'failing-seeds')
+  if (!dryRun) ensureDirectory(directory)
+  const saved = new Set(existsSync(directory) ? readSeeds(directory).map(record => record.seed) : [])
+  for (const issue of issues) {
+    const seed = issueSeed(issue)
+    if (seed === null || saved.has(seed)) continue
+    console.log(`Restoring seed ${seed} from issue #${issue.number}`)
+    if (!dryRun) saveSeed(directory, { seed, lastStartedAt: 0, passesInARow: 0 })
+    saved.add(seed)
+  }
 }
 
 function validOutcome(outcome) {
@@ -214,6 +239,11 @@ function report(outcome, issues) {
     ],
     newIssueBody(outcome),
   )
+}
+
+if (values['restore-seeds']) {
+  restoreSeeds(openIssues())
+  process.exit(0)
 }
 
 let outcomes

@@ -205,7 +205,7 @@ impl Inner {
                 (Some(table), Some(run)) => self.retained_nodes_for(run, table),
                 _ => HashSet::new(),
             };
-            let table = allocate(&AllocationRequest {
+            let mut table = allocate(&AllocationRequest {
                 nodes,
                 current,
                 index_name,
@@ -218,6 +218,11 @@ impl Inner {
                     &no_retained
                 },
             })?;
+            self.confirm_failover_copies(nodes, current, &mut table, &metadata.index_uuid)
+                .await;
+            if !self.is_active() {
+                return Ok(false);
+            }
             let table = self
                 .hand_over_leads(index_name, current, table, nodes, held)
                 .await;
