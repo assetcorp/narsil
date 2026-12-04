@@ -1,3 +1,55 @@
+## 0.4.7 (2026-12-04)
+
+### 🚀 Features
+
+- **ts:** match folded words through the native core on Node and phones ([87ace15e](https://github.com/assetcorp/narsil/commit/87ace15e))
+- **native:** highlight marked words that a query typed without marks matches ([da332b40](https://github.com/assetcorp/narsil/commit/da332b40))
+- **native:** fold spellings and report which languages fold ([a555f35d](https://github.com/assetcorp/narsil/commit/a555f35d))
+- **ts:** fold phrases, highlights, and partial words ([fcfb01ce](https://github.com/assetcorp/narsil/commit/fcfb01ce))
+- **ts:** store and change the foldMarks setting without a rebuild ([46c63af1](https://github.com/assetcorp/narsil/commit/46c63af1))
+- **ts:** match queries typed without marks against marked words ([ed641b6e](https://github.com/assetcorp/narsil/commit/ed641b6e))
+- **embeddings-transformers:** pool a text at its last token for models such as Qwen3-Embedding ([e9025274](https://github.com/assetcorp/narsil/commit/e9025274))
+
+### 🩹 Fixes
+
+- **cluster:** confirm feed settings before refusing a request ([65c4c348](https://github.com/assetcorp/narsil/commit/65c4c348))
+- **cluster:** close pending etcd proxy tunnels at shutdown ([722b4d7e](https://github.com/assetcorp/narsil/commit/722b4d7e))
+- **cluster:** close pending etcd connections and verify recorded disk wipes ([311f9cfb](https://github.com/assetcorp/narsil/commit/311f9cfb))
+- **cluster:** verify failover copies and close etcd authentication calls ([5b1e90e2](https://github.com/assetcorp/narsil/commit/5b1e90e2))
+- **cluster:** drain etcd calls and recover seeded fault campaigns ([340b5c9e](https://github.com/assetcorp/narsil/commit/340b5c9e))
+- **sync:** reconcile snapshot adoption and recover interrupted replay ([c41887b3](https://github.com/assetcorp/narsil/commit/c41887b3))
+- **sync:** preserve newer feed edits on refusal and reuse durable batches ([bc6c537a](https://github.com/assetcorp/narsil/commit/bc6c537a))
+- **sync:** check snapshot analysis early and preserve deferred edits on restart ([acd2e156](https://github.com/assetcorp/narsil/commit/acd2e156))
+- **sync:** recognise completed snapshots without changing the device stores ([313c7057](https://github.com/assetcorp/narsil/commit/313c7057))
+- **sync:** compact deferred feed entries and discard malformed snapshots ([35595b5f](https://github.com/assetcorp/narsil/commit/35595b5f))
+- **sync:** preserve replica progress and stream phone snapshots through Nitro ([33d86455](https://github.com/assetcorp/narsil/commit/33d86455))
+- **sync:** restore and resume device replicas on React Native ([317b4e22](https://github.com/assetcorp/narsil/commit/317b4e22))
+- **deps:** update vulnerable dependencies and group security updates ([30775d8d](https://github.com/assetcorp/narsil/commit/30775d8d))
+- **cluster:** wait for the new primary to check a demoted in-sync copy before recovery ([142c2a19](https://github.com/assetcorp/narsil/commit/142c2a19))
+- **cluster:** answer the last refusal when the window closes before a write leaves the node ([dab03cbd](https://github.com/assetcorp/narsil/commit/dab03cbd))
+- **cluster:** drain startup and requests before node teardown ([c4f5d006](https://github.com/assetcorp/narsil/commit/c4f5d006))
+- **cluster:** cancel retry reads and timers during shutdown ([0ea6adec](https://github.com/assetcorp/narsil/commit/0ea6adec))
+- **server:** start a cluster node's shutdown before the drain and stop the engine only after it ([41dad8c5](https://github.com/assetcorp/narsil/commit/41dad8c5))
+- **cluster:** end forward waits and handover holds as soon as a node starts to shut down ([8927bf02](https://github.com/assetcorp/narsil/commit/8927bf02))
+- **ts:** add and mark nothing through a fold that holds no code point ([0ff08a2f](https://github.com/assetcorp/narsil/commit/0ff08a2f))
+- **cluster:** enforce lead handover holds and validate acknowledgements ([253d22f9](https://github.com/assetcorp/narsil/commit/253d22f9))
+- **cluster:** hand a partition's lead to an in-sync replica only after it holds every entry of the old primary ([fae7a4b0](https://github.com/assetcorp/narsil/commit/fae7a4b0))
+- **cluster:** rerun a search once when the node holding its context answers NODE_NOT_READY ([6ecc86f0](https://github.com/assetcorp/narsil/commit/6ecc86f0))
+- **fault-campaign:** restart a slot that finds no etcd quorum at start, as a service supervisor would ([4d59d07b](https://github.com/assetcorp/narsil/commit/4d59d07b))
+- **languages:** repair the Urdu stop words, strip the Persian ezafe hamza, and check C analysis against TypeScript for every language ([778a1896](https://github.com/assetcorp/narsil/commit/778a1896))
+- **etcd:** stop renewal timers when leases close ([0c1ab8a9](https://github.com/assetcorp/narsil/commit/0c1ab8a9))
+- **fault-campaign:** keep the last copy of an unassigned partition out of a wipe ([f058b13c](https://github.com/assetcorp/narsil/commit/f058b13c))
+- **etcd:** renew each lease from one timer and revoke every lease that the coordinator drops ([85b835a2](https://github.com/assetcorp/narsil/commit/85b835a2))
+
+### 🔥 Performance
+
+- **ts:** merge synonym and folded posting lists into typed arrays ([5cfbdb2e](https://github.com/assetcorp/narsil/commit/5cfbdb2e))
+- **cluster:** keep the node's start and shutdown inside its object so its calls stay fast ([7ef098ab](https://github.com/assetcorp/narsil/commit/7ef098ab))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.4.6 (2026-11-24)
 
 ### 🚀 Features
