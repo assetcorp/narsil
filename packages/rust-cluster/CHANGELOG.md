@@ -1,3 +1,15 @@
+## 0.1.2 (2026-12-04)
+
+### 🩹 Fixes
+
+- **cluster:** confirm feed settings before refusing a request ([65c4c348](https://github.com/assetcorp/narsil/commit/65c4c348))
+- **cluster:** verify failover copies and close etcd authentication calls ([5b1e90e2](https://github.com/assetcorp/narsil/commit/5b1e90e2))
+- **cluster:** honour the deadline for forwarded writes ([b065c360](https://github.com/assetcorp/narsil/commit/b065c360))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.1.1 (2026-11-25)
 
 ### 🚀 Features
