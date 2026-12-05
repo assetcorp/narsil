@@ -156,7 +156,7 @@ A catch-up can reach an entry without the `previousDocument` key, which the prim
 
 A subscriber can connect to any node. That node takes each partition's entries from the partition's primary with [sync.read](distribution/transport.md#syncread), and it sends a change only for an entry at or below the partition's [commit point](distribution/replication.md#in-sync-replica-tracking). A replica that applied a full snapshot holds no history below that snapshot, so a subscriber whose position lies below it receives `resync` after a failover to that replica. A node must refuse a connection with `CHANGES_NOT_READY` while any registered node has a specification version below 1.5, because such a node keeps no history for change capture.
 
-A node follows each index's metadata through a watch on the coordinator, so its copy can lag a caller who turns capture on through another node. Where its copy shows capture off or holds no `syncEpoch`, a node must read the index metadata from the coordinator before it refuses a connection or a document export, so that it refuses only an index whose capture the coordinator also holds off. Where the coordinator returns no metadata within 5,000 ms, the node must refuse the request with `COORDINATOR_UNAVAILABLE`.
+Before a node refuses a connection or a document export because capture is off, it must read the index's metadata from the coordinator, because its watched copy can lag a change that a caller makes through another node. A node that receives no metadata within 5,000 ms must refuse with `COORDINATOR_UNAVAILABLE`.
 
 ---
 
