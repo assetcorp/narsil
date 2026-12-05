@@ -1,6 +1,7 @@
 import type { AnyDocument } from '@delali/narsil'
 import type { HttpIndexConfig } from '@delali/narsil/client'
 import type { DatasetId, LoadDatasetRequest } from '@delali/narsil-example-shared'
+import { prepareDatasetDocuments } from '@delali/narsil-example-shared/lib/dataset-documents'
 import { places, scifact, tmdb, wikipedia } from '@delali/narsil-example-shared/manifest'
 import { placesSchema, scifactSchema, tmdbSchema, wikipediaSchema } from '@delali/narsil-example-shared/schemas'
 import { createServerFn } from '@tanstack/react-start'
@@ -91,10 +92,7 @@ export const startDatasetLoadFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const [{ getNarsilClient }, { findDataRoot, readDocumentsFile }, { chooseEmbedding, EMBEDDING_FIELD }] =
       await Promise.all([import('./narsil/server-client'), import('./dataset-files'), import('./embedding-config')])
-    const [{ dedupeDocumentsById, languageName, planEmbedding }, client] = await Promise.all([
-      import('./dataset-plan'),
-      getNarsilClient(),
-    ])
+    const [{ languageName, planEmbedding }, client] = await Promise.all([import('./dataset-plan'), getNarsilClient()])
 
     const dataRoot = findDataRoot()
     const embedding = chooseEmbedding()
@@ -102,9 +100,15 @@ export const startDatasetLoadFn = createServerFn({ method: 'POST' })
     const taskIds: string[] = []
 
     for (const plan of plansFor(data)) {
-      if (existing.some(index => index.name === plan.indexName)) continue
+      const current = existing.find(index => index.name === plan.indexName)
+      if (current && current.documentCount > 0) continue
+      if (
+        current &&
+        (await client.listTasks({ indexName: plan.indexName, status: ['running'], limit: 1 })).tasks.length > 0
+      )
+        continue
 
-      const documents = dedupeDocumentsById(await readDocumentsFile(dataRoot, plan.file.directory, plan.file.name))
+      const documents = prepareDatasetDocuments(await readDocumentsFile(dataRoot, plan.file.directory, plan.file.name))
       const planned = planEmbedding(
         {
           indexName: plan.indexName,
@@ -124,12 +128,12 @@ export const startDatasetLoadFn = createServerFn({ method: 'POST' })
         }
       }
 
-      await client.createIndex(plan.indexName, config)
+      if (!current) await client.createIndex(plan.indexName, config)
       try {
         const task = await client.startImport(plan.indexName, planned.docs as AnyDocument[])
         taskIds.push(task.id)
       } catch (err) {
-        await client.dropIndex(plan.indexName).catch(() => undefined)
+        if (!current) await client.dropIndex(plan.indexName).catch(() => undefined)
         throw err
       }
     }

@@ -1,5 +1,6 @@
 import type { AnyDocument, EmbeddingFieldConfig, IndexInfo, Narsil, SchemaDefinition } from '@delali/narsil'
 import type { DatasetLoadProgress, LoadDatasetRequest } from '@delali/narsil-example-shared'
+import { prepareDatasetDocuments } from '@delali/narsil-example-shared/lib/dataset-documents'
 import { COMMITTED_SIZE_THRESHOLD, places, scifact, tmdb, wikipedia } from '@delali/narsil-example-shared/manifest'
 import { placesSchema, scifactSchema, tmdbSchema, wikipediaSchema } from '@delali/narsil-example-shared/schemas'
 import { languageName } from './languages'
@@ -71,7 +72,7 @@ async function readCorpus(
   }
 
   if (response.body === null || sizeBytes <= COMMITTED_SIZE_THRESHOLD) {
-    return (await response.json()) as AnyDocument[]
+    return prepareDatasetDocuments(await response.json())
   }
 
   const reader = response.body.getReader()
@@ -93,7 +94,7 @@ async function readCorpus(
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return JSON.parse(new TextDecoder().decode(combined)) as AnyDocument[]
+  return prepareDatasetDocuments(JSON.parse(new TextDecoder().decode(combined)))
 }
 
 function planFor(request: LoadDatasetRequest, report: ProgressReporter): IndexPlan[] {
@@ -160,22 +161,19 @@ function planFor(request: LoadDatasetRequest, report: ProgressReporter): IndexPl
 
 async function fill(
   engine: Narsil,
-  plan: IndexPlan,
+  indexName: string,
+  documents: AnyDocument[],
   datasetId: DatasetLoadProgress['datasetId'],
   report: ProgressReporter,
 ): Promise<void> {
-  const documents = await plan.documents()
   const total = documents.length
   report({ datasetId, phase: 'indexing', totalDocs: total, indexedDocs: 0 })
 
-  await engine.createIndex(plan.indexName, {
-    schema: plan.schema,
-    language: languageName(plan.languageCode),
-    ...(plan.embedding === undefined ? {} : { embedding: plan.embedding }),
-  })
-
   for (let start = 0; start < total; start += INSERT_BATCH_SIZE) {
-    await engine.insertBatch(plan.indexName, documents.slice(start, start + INSERT_BATCH_SIZE), { skipClone: true })
+    const batch = await engine.insertBatch(indexName, documents.slice(start, start + INSERT_BATCH_SIZE), {
+      skipClone: true,
+    })
+    if (batch.failed.length > 0) throw batch.failed[0].error
     report({
       datasetId,
       phase: 'indexing',
@@ -184,7 +182,7 @@ async function fill(
     })
   }
 
-  await engine.checkpoint(plan.indexName)
+  await engine.checkpoint(indexName)
 }
 
 /**
@@ -199,12 +197,19 @@ export async function loadDataset(
 ): Promise<IndexInfo[]> {
   const datasetId = request.datasetId
   for (const plan of planFor(request, report)) {
-    const existing = engine.listIndexes().some(index => index.name === plan.indexName)
-    if (existing && datasetId !== 'custom') continue
+    const current = () => engine.listIndexes().find(index => index.name === plan.indexName)
+    if (datasetId !== 'custom' && (current()?.documentCount ?? 0) > 0) continue
+    const documents = await plan.documents()
+    const existing = current()
+    if (existing && datasetId !== 'custom' && existing.documentCount > 0) continue
     if (existing) await engine.dropIndex(plan.indexName)
-
+    await engine.createIndex(plan.indexName, {
+      schema: plan.schema,
+      language: languageName(plan.languageCode),
+      ...(plan.embedding === undefined ? {} : { embedding: plan.embedding }),
+    })
     try {
-      await fill(engine, plan, datasetId, report)
+      await fill(engine, plan.indexName, documents, datasetId, report)
     } catch (err) {
       await engine.dropIndex(plan.indexName).catch(() => undefined)
       throw err
