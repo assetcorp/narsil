@@ -1,8 +1,10 @@
 import { createContext, useContext } from 'react'
+import type { MapIndex } from './hooks/use-map-indexes'
 import type { LoadedIndex, TabId, TabStatus } from './types'
 
 export interface IndexWorkspace {
   indexes: LoadedIndex[]
+  mapIndexes: MapIndex[]
   activeIndexName: string | null
   setActiveIndexName: (indexName: string) => void
   tabStatus: Record<TabId, TabStatus>

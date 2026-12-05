@@ -44,9 +44,9 @@ export function* compositeDocIds(frozen: readonly FrozenSegment[], live: Partiti
 export function compositeSortedDocIds(frozen: readonly FrozenSegment[], live: PartitionIndex): readonly string[] {
   const merged: string[] = []
   for (const segment of frozen) {
-    merged.push(...segment.docStore.sortedDocIds())
+    for (const id of segment.docStore.sortedDocIds()) merged.push(id)
   }
-  merged.push(...live.sortedDocIds())
+  for (const id of live.sortedDocIds()) merged.push(id)
   merged.sort(compareCodePoints)
   return merged
 }

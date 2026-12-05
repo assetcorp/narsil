@@ -1,5 +1,6 @@
 import type { FilterExpression, ListParams } from '@delali/narsil'
 import { useEffect, useState } from 'react'
+import { readFieldPath } from '../components/documents/columns'
 import { type GeoPoint, isGeoPoint } from '../lib/geo-shapes'
 import { type ListRunner, useListRunner } from '../query-runner'
 
@@ -36,7 +37,7 @@ async function readPlaces(
     const page = await list(indexName, params, signal)
     for (const entry of page.documents) {
       const document = entry.document as Record<string, unknown>
-      const point = document[geoField]
+      const point = readFieldPath(document, geoField)
       if (!isGeoPoint(point)) continue
       const label = labelField === null ? entry.id : String(document[labelField] ?? entry.id)
       places.push({ id: entry.id, label, point: { lat: point.lat, lon: point.lon } })

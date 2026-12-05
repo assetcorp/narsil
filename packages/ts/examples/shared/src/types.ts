@@ -83,7 +83,7 @@ export function toLoadedIndexes(indexes: readonly IndexInfo[]): LoadedIndex[] {
   }))
 }
 
-export function computeTabStatus(indexes: readonly LoadedIndex[]): Record<TabId, TabStatus> {
+export function computeTabStatus(indexes: readonly LoadedIndex[], hasMapIndex: boolean): Record<TabId, TabStatus> {
   const hasAnyIndex = indexes.length > 0
   const hasAnyDocs = indexes.some(index => index.documentCount > 0)
 
@@ -95,7 +95,7 @@ export function computeTabStatus(indexes: readonly LoadedIndex[]): Record<TabId,
     benchmark: hasAnyDocs ? 'ready' : 'locked',
     inspector: hasAnyIndex ? 'ready' : 'locked',
     documents: hasAnyIndex ? 'ready' : 'locked',
-    map: hasAnyDocs ? 'ready' : 'locked',
+    map: hasMapIndex ? 'ready' : 'locked',
     sync: 'ready',
   }
 }
