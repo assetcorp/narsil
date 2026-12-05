@@ -186,6 +186,8 @@ A device sends `checkpoint` to learn the heads at the moment when the node reads
 
 A device can connect to any node. That node reads each partition from the partition's primary with [sync.read](distribution/transport.md#syncread). Every copy of a partition keeps history while `syncActive` is set, so that a new primary can serve the feed after a failover. A replica that applied a full snapshot holds no history below that snapshot, so a device whose position lies below it receives `resync` after a failover to that replica. A node must refuse a connection with `SYNC_NOT_READY` while any registered node has a specification version below 1.3, because such a node can't answer `sync.read`.
 
+Before a node refuses a snapshot or a connection with `SYNC_NOT_ENABLED`, it must read the index's metadata from the coordinator, because its watched copy can lag a change that a caller makes through another node. A node that receives no metadata within 5,000 ms must refuse with `COORDINATOR_UNAVAILABLE`.
+
 Each copy applies the history limits to the history that it holds, and it publishes no snapshot before it deletes a segment, because only the controller takes a backup, and a backup covers every partition. A device whose position lies below the history then receives `resync`, and its next download can return `SYNC_SNAPSHOT_PREPARING` while a node takes a new backup.
 
 ---
