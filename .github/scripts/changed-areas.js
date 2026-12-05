@@ -1,9 +1,19 @@
 const { execFileSync } = require('node:child_process')
 const { appendFileSync } = require('node:fs')
+const {
+  BUILD_CONFIG_FILES,
+  ENGINE_BUILD_FILES,
+  FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE,
+  MARKDOWN_THAT_THE_CHECK_JOB_COMPILES,
+  PATHS_BY_LANGUAGE_AREA,
+  README_EXAMPLE_SCRIPTS,
+  WORKSPACE_FILES,
+} = require('./changed-area-paths.js')
 const { lastPassedPushCommit } = require('./last-passed-push.js')
 
 const AREAS_SCRIPTS = [
   '.github/scripts/changed-areas.js',
+  '.github/scripts/changed-area-paths.js',
   '.github/scripts/last-passed-push.js',
   '.github/scripts/github-api.js',
 ]
@@ -51,239 +61,6 @@ const AREAS_BY_PREFIX = [
   ['.github/scripts/', []],
   ['.github/ISSUE_TEMPLATE/', []],
 ]
-
-const README_EXAMPLE_SCRIPTS = [
-  '.github/scripts/check-readme-examples.js',
-  '.github/scripts/example-checkers.js',
-  '.github/scripts/readme-code-blocks.js',
-]
-
-const MARKDOWN_THAT_THE_CHECK_JOB_COMPILES = [
-  'packages/ts/README.md',
-  'packages/embeddings-transformers/README.md',
-  'packages/certutil/README.md',
-  'packages/react-native/README.md',
-]
-
-const FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE = [
-  'packages/ts/src/__tests__/',
-  'packages/ts/src/client/',
-  'packages/ts/src/react/',
-  'packages/ts/src/http-retry/',
-  'packages/ts/src/rerankers/',
-  'packages/ts/src/embeddings/',
-  'packages/ts/src/invalidation/',
-]
-
-const WORKSPACE_FILES = [
-  'package.json',
-  'pnpm-workspace.yaml',
-  '.npmrc',
-  'nx.json',
-  'tsconfig.json',
-  'biome.json',
-  'patches/',
-  '.pnpmfile.cjs',
-]
-
-const ENGINE_BUILD_FILES = [
-  'packages/ts/package.json',
-  'packages/ts/project.json',
-  'packages/ts/tsup.config.ts',
-  'packages/ts/tsconfig.json',
-]
-
-const BUILD_CONFIG_FILES = ['pnpm-lock.yaml', ...WORKSPACE_FILES, ...ENGINE_BUILD_FILES]
-
-const PATHS_BY_LANGUAGE_AREA = {
-  rust: {
-    paths: [
-      'packages/rust/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/conformance/',
-      'packages/ts/src/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/rust.yml',
-    ],
-    except: FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE,
-    compiledMarkdown: ['packages/rust/README.md'],
-  },
-  rust_server: {
-    paths: [
-      'packages/rust-server/',
-      'packages/rust-cluster/src/',
-      'packages/rust-cluster/Cargo.toml',
-      'packages/rust/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/ts/src/',
-      'packages/ts/openapi.json',
-      'packages/python/',
-      'packages/go/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/rust-server.yml',
-      ...README_EXAMPLE_SCRIPTS,
-    ],
-    except: ['packages/rust/tests/', 'packages/rust/benches/', 'packages/go/engine/', 'packages/ts/src/__tests__/'],
-    compiledMarkdown: ['packages/rust-server/README.md'],
-  },
-  rust_cluster: {
-    paths: [
-      'packages/rust-cluster/',
-      'packages/rust-server/',
-      'packages/rust/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/ts/src/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/rust-cluster.yml',
-    ],
-    except: ['packages/rust/tests/', 'packages/rust/benches/'],
-    compiledMarkdown: ['packages/rust-cluster/README.md'],
-  },
-  python_engine: {
-    paths: [
-      'packages/python-engine/',
-      'packages/rust/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/conformance/',
-      'packages/ts/src/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/python-engine.yml',
-      ...README_EXAMPLE_SCRIPTS,
-    ],
-    except: ['packages/rust/tests/', 'packages/rust/benches/', ...FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE],
-    compiledMarkdown: ['packages/python-engine/README.md'],
-  },
-  go_engine: {
-    paths: [
-      'packages/go/engine/',
-      'packages/native/include/',
-      'packages/native/src/',
-      'packages/conformance/',
-      'packages/spec/',
-      'packages/ts/src/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/go-engine.yml',
-      ...README_EXAMPLE_SCRIPTS,
-    ],
-    except: FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE,
-    compiledMarkdown: ['packages/go/engine/README.md'],
-  },
-  native_core: {
-    paths: [
-      'packages/native/',
-      'packages/ts/src/vector/',
-      'packages/ts/src/languages/',
-      'packages/ts/src/core/tokenizer/',
-      'packages/ts/src/core/keyword-score/',
-      'packages/ts/src/core/partition/',
-      'packages/ts/src/core/inverted-index/',
-      'packages/ts/src/core/synonyms/',
-      'packages/ts/src/core/ordering/',
-      'packages/ts/src/core/scorer.ts',
-      'packages/ts/src/math/',
-      'packages/ts/src/geo/',
-      'packages/ts/src/runtime/process-limit.ts',
-      'packages/ts/src/engine/memory/',
-      'packages/ts/src/__tests__/engine/memory-limit/',
-      'packages/ts/src/__tests__/runtime/process-memory-oracle.mjs',
-      'packages/ts/src/__tests__/core/tokenizer/',
-      'packages/ts/src/__tests__/core/keyword-score/',
-      'packages/ts/src/__tests__/languages/',
-      'packages/ts/src/__tests__/math/',
-      'packages/ts/scripts/native-analysis/',
-      'packages/ts/snowball/native.ts',
-      'packages/ts/wasm/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/native-core.yml',
-    ],
-  },
-  clients: {
-    paths: [
-      'packages/python/',
-      'packages/go/',
-      'packages/ts/openapi.json',
-      'packages/ts/src/',
-      'packages/ts/scripts/client-test-server.mjs',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/clients.yml',
-      ...README_EXAMPLE_SCRIPTS,
-    ],
-    except: ['packages/go/engine/', 'packages/ts/src/__tests__/'],
-    compiledMarkdown: ['packages/python/README.md', 'packages/go/README.md'],
-  },
-  react_native: {
-    paths: [
-      'packages/react-native/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/ts/src/',
-      ...BUILD_CONFIG_FILES,
-      '.github/workflows/react-native.yml',
-    ],
-    except: ['packages/ts/src/__tests__/', 'packages/ts/src/react/'],
-  },
-  container: {
-    paths: [
-      'packages/container/',
-      'packages/ts/src/',
-      'packages/ts/scripts/',
-      'packages/ts/etc/',
-      'packages/ts/LICENSE',
-      'packages/ts/NOTICE',
-      'packages/embeddings-transformers/src/',
-      'packages/embeddings-transformers/package.json',
-      'packages/embeddings-transformers/tsconfig.json',
-      'packages/embeddings-transformers/tsup.config.ts',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/native/node/',
-      'packages/native/package.json',
-      'packages/native/build.mjs',
-      'packages/native/toolchain.mjs',
-      'packages/native/npm/',
-      '.dockerignore',
-      '.github/workflows/container-image.yml',
-      '.github/scripts/container-image-smoke.js',
-      ...BUILD_CONFIG_FILES,
-    ],
-    except: ['packages/ts/src/__tests__/', 'packages/embeddings-transformers/src/__tests__/'],
-    markdownInputs: ['packages/ts/etc/'],
-  },
-  rust_container: {
-    paths: [
-      'packages/rust-container/',
-      'packages/rust-server/',
-      'packages/rust/',
-      'packages/native/src/',
-      'packages/native/include/',
-      'packages/container/src/__tests__/',
-      'packages/container/package.json',
-      'packages/container/project.json',
-      'packages/container/vitest.config.ts',
-      'packages/container/tsconfig.json',
-      'packages/container/tsconfig.test.json',
-      '.github/workflows/rust-container.yml',
-      '.github/workflows/container-image.yml',
-      '.github/scripts/container-image-smoke.js',
-      ...BUILD_CONFIG_FILES,
-    ],
-    except: ['packages/rust/tests/', 'packages/rust/benches/', 'packages/rust-server/tests/'],
-  },
-  cluster: {
-    paths: [
-      'packages/ts/src/distribution/',
-      'packages/ts/src/__tests__/e2e/cluster-faults/',
-      'packages/ts/src/__tests__/e2e/cluster-memory/',
-    ],
-  },
-  vector_recall: {
-    paths: ['packages/ts/src/vector/', 'packages/ts/src/__tests__/vector/recall.test.ts'],
-  },
-}
 
 const LANGUAGE_AREAS = Object.keys(PATHS_BY_LANGUAGE_AREA)
 const AREAS = [...TYPESCRIPT_JOB_AREAS, ...LANGUAGE_AREAS]
