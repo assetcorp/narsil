@@ -23,6 +23,8 @@ const asset = (name: string) => `${import.meta.env.BASE_URL}${name}`
 
 const INDEX_REFRESH_MS = 10_000
 
+const readStats = (name: string, signal: AbortSignal) => narsilClient.getStats(name, { signal })
+
 const AVAILABLE_TABS = ['datasets', 'search', 'ask', 'relevance', 'benchmark', 'inspector', 'documents', 'map']
 
 const SEARCH_RUNNERS: SearchRunners = {
@@ -73,7 +75,7 @@ function AppShell() {
     () => ({ data: indexes.data, isLoading: indexes.isLoading, error: indexes.error, refresh: indexes.refresh }),
     [indexes.data, indexes.isLoading, indexes.error, indexes.refresh],
   )
-  const workspace = useWorkspace(source)
+  const workspace = useWorkspace(source, readStats)
   const [changeRevision, setChangeRevision] = useState(0)
   const handleIndexChanged = useCallback(() => setChangeRevision(current => current + 1), [])
   const engineActions = useMemo(() => createHttpEngineActions(handleIndexChanged), [handleIndexChanged])

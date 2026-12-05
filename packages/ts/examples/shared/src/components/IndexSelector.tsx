@@ -27,7 +27,7 @@ function IndexButton({ index, isActive, onSelect }: IndexButtonProps) {
   )
 }
 
-export function IndexSelector({ indexes }: { indexes?: LoadedIndex[] }) {
+export function IndexSelector({ indexes, selected }: { indexes?: LoadedIndex[]; selected?: string }) {
   const workspace = useIndexWorkspace()
   const shown = indexes ?? workspace.indexes
   if (shown.length < 2) return null
@@ -38,7 +38,7 @@ export function IndexSelector({ indexes }: { indexes?: LoadedIndex[] }) {
         <IndexButton
           key={index.name}
           index={index}
-          isActive={index.name === workspace.activeIndexName}
+          isActive={index.name === (selected ?? workspace.activeIndexName)}
           onSelect={workspace.setActiveIndexName}
         />
       ))}
