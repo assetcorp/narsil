@@ -1,3 +1,13 @@
+## 0.1.7 (2026-12-04)
+
+### 🩹 Fixes
+
+- **cluster:** confirm feed settings before refusing a request ([65c4c348](https://github.com/assetcorp/narsil/commit/65c4c348))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.1.6 (2026-11-25)
 
 ### 🚀 Features

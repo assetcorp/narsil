@@ -1,6 +1,5 @@
 import { RETRY_MAX_DELAY_MS, UPLOAD_BATCH_WRITES, UPLOAD_RETRY_DELAY_MS } from './constants'
 import { backoffDelayMs, type DeviceContext } from './context'
-import { putLocally, removeLocally } from './local-writes'
 import type { Progress } from './progress'
 import type { Session, SessionState } from './session'
 import type { QueuedWrite, UploadOutcome } from './types'
@@ -19,32 +18,29 @@ export function createUploader(
   session: Session,
   state: SessionState,
 ): Uploader {
-  const { engine, indexName, store, queue, work, client } = context
+  const { indexName, queue, client } = context
   let running: Promise<void> | null = null
   let again = false
 
-  async function serverCopyOf(write: QueuedWrite, outcome: RefusedOutcome) {
-    if (outcome.serverDocument !== undefined) return outcome.serverDocument
-    const options = await context.requestOptions()
-    return (await client.get(indexName, write.documentId, { ...options, vectors: true })) ?? null
-  }
-
   async function refuse(write: QueuedWrite, outcome: RefusedOutcome): Promise<void> {
-    const serverDocument = await serverCopyOf(write, outcome)
-    await work.run(async () => {
-      const covered = queue.coveredBy(write)
-      if (!queue.hasLaterWrite(write)) {
-        if (serverDocument === null) await removeLocally(engine, indexName, write.documentId)
-        else await putLocally(engine, indexName, write.documentId, serverDocument)
+    let serverDocument = outcome.serverDocument
+    if (serverDocument === undefined) {
+      const options = await context.requestOptions()
+      serverDocument = (await client.get(indexName, write.documentId, { ...options, vectors: true })) ?? null
+    }
+    let confirmedSnapshot: number | undefined
+    for (;;) {
+      const result = await progress.settleRefused(write, serverDocument, confirmedSnapshot)
+      if ('serverDocument' in result) {
+        try {
+          context.options.onRefusedWrite?.({ write, error: outcome.error, serverDocument: result.serverDocument })
+        } catch (error) {
+          context.report(error)
+        }
+        return
       }
-      await store.removeWrites(covered)
-      queue.remove(covered)
-      progress.forgetDeferred(write.documentId)
-    })
-    try {
-      context.options.onRefusedWrite?.({ write, error: outcome.error, serverDocument })
-    } catch (error) {
-      context.report(error)
+      if (!(await session.catchUp())) return
+      confirmedSnapshot = result.catchUpFrom
     }
   }
 
@@ -58,7 +54,6 @@ export function createUploader(
         const covered = queue.coveredBy(write)
         queue.markUploaded(covered)
         state.pendingHold.push(...covered)
-        progress.forgetDeferred(write.documentId)
         continue
       }
       try {
@@ -78,17 +73,21 @@ export function createUploader(
       const batch = queue.latestAwaitingUpload().slice(0, UPLOAD_BATCH_WRITES)
       if (batch.length === 0) return
       const upload = context.options.upload
-      const result =
-        upload === undefined
-          ? await sendThroughServer(client, indexName, batch, context.requestOptions)
-          : await sendThroughBackend(upload, batch)
-      const failure = await settle(batch, result)
+      const failure = await progress.withUploads(batch, async () => {
+        if (context.stopped()) return null
+        const result =
+          upload === undefined
+            ? await sendThroughServer(client, indexName, batch, context.requestOptions)
+            : await sendThroughBackend(upload, batch)
+        return settle(batch, result)
+      })
       session.startHold()
       context.changes.notify()
       if (failure === null || failure === undefined) {
         failures = 0
         continue
       }
+      if (context.stopped()) return
       context.report(failure)
       await context.pause(backoffDelayMs(failures, UPLOAD_RETRY_DELAY_MS, RETRY_MAX_DELAY_MS))
       failures += 1

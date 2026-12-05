@@ -22,6 +22,7 @@ class SkippingEndpointBreaker implements EndpointPolicy {
   constructor(
     private readonly endpoint: string,
     private readonly counts: (error: Error) => boolean,
+    private readonly prepare?: (endpoint: string) => Promise<void> | undefined,
   ) {}
 
   async execute<T>(
@@ -36,6 +37,8 @@ class SkippingEndpointBreaker implements EndpointPolicy {
       )
     }
     try {
+      const preparation = this.prepare?.(this.endpoint)
+      if (preparation !== undefined) await preparation
       const result = await fn({ signal })
       this.consecutiveFailures = 0
       return result
@@ -51,6 +54,10 @@ class SkippingEndpointBreaker implements EndpointPolicy {
   }
 }
 
-export function createEndpointBreaker(endpoint: string, counts: (error: Error) => boolean): EndpointPolicy {
-  return new SkippingEndpointBreaker(endpoint, counts)
+export function createEndpointBreaker(
+  endpoint: string,
+  counts: (error: Error) => boolean,
+  prepare?: (endpoint: string) => Promise<void> | undefined,
+): EndpointPolicy {
+  return new SkippingEndpointBreaker(endpoint, counts, prepare)
 }

@@ -8,13 +8,32 @@
 #pragma once
 
 // Forward declarations of C++ defined types
-
+// Forward declaration of `ArrayBufferHolder` to properly resolve imports.
+namespace NitroModules { class ArrayBufferHolder; }
+// Forward declaration of `HybridNarsilSnapshotNetworkSpec` to properly resolve imports.
+namespace margelo::nitro::narsil { class HybridNarsilSnapshotNetworkSpec; }
+// Forward declaration of `SnapshotResponse` to properly resolve imports.
+namespace margelo::nitro::narsil { struct SnapshotResponse; }
 
 // Forward declarations of Swift defined types
-
+// Forward declaration of `HybridNarsilSnapshotNetworkSpec_cxx` to properly resolve imports.
+namespace NarsilReactNative { class HybridNarsilSnapshotNetworkSpec_cxx; }
 
 // Include C++ defined types
-
+#include "HybridNarsilSnapshotNetworkSpec.hpp"
+#include "SnapshotResponse.hpp"
+#include <NitroModules/ArrayBuffer.hpp>
+#include <NitroModules/ArrayBufferHolder.hpp>
+#include <NitroModules/Null.hpp>
+#include <NitroModules/Promise.hpp>
+#include <NitroModules/PromiseHolder.hpp>
+#include <NitroModules/Result.hpp>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <variant>
 
 /**
  * Contains specialized versions of C++ templated types so they can be accessed from Swift,
@@ -22,6 +41,187 @@
  */
 namespace margelo::nitro::narsil::bridge::swift {
 
+  // pragma MARK: std::unordered_map<std::string, std::string>
+  /**
+   * Specialized version of `std::unordered_map<std::string, std::string>`.
+   */
+  using std__unordered_map_std__string__std__string_ = std::unordered_map<std::string, std::string>;
+  inline std::unordered_map<std::string, std::string> create_std__unordered_map_std__string__std__string_(size_t size) noexcept {
+    std::unordered_map<std::string, std::string> map;
+    map.reserve(size);
+    return map;
+  }
+  inline std::vector<std::string> get_std__unordered_map_std__string__std__string__keys(const std__unordered_map_std__string__std__string_& map) noexcept {
+    std::vector<std::string> keys;
+    keys.reserve(map.size());
+    for (const auto& entry : map) {
+      keys.push_back(entry.first);
+    }
+    return keys;
+  }
+  inline std::string get_std__unordered_map_std__string__std__string__value(const std__unordered_map_std__string__std__string_& map, const std::string& key) noexcept {
+    return map.find(key)->second;
+  }
+  inline void emplace_std__unordered_map_std__string__std__string_(std__unordered_map_std__string__std__string_& map, const std::string& key, const std::string& value) noexcept {
+    map.emplace(key, value);
+  }
   
+  // pragma MARK: std::shared_ptr<Promise<SnapshotResponse>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<SnapshotResponse>>`.
+   */
+  using std__shared_ptr_Promise_SnapshotResponse__ = std::shared_ptr<Promise<SnapshotResponse>>;
+  inline std::shared_ptr<Promise<SnapshotResponse>> create_std__shared_ptr_Promise_SnapshotResponse__() noexcept {
+    return Promise<SnapshotResponse>::create();
+  }
+  inline PromiseHolder<SnapshotResponse> wrap_std__shared_ptr_Promise_SnapshotResponse__(std::shared_ptr<Promise<SnapshotResponse>> promise) noexcept {
+    return PromiseHolder<SnapshotResponse>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const SnapshotResponse& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const SnapshotResponse&)>`.
+   */
+  using Func_void_SnapshotResponse = std::function<void(const SnapshotResponse& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const SnapshotResponse& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_SnapshotResponse_Wrapper final {
+  public:
+    explicit Func_void_SnapshotResponse_Wrapper(std::function<void(const SnapshotResponse& /* result */)>&& func): _function(std::make_unique<std::function<void(const SnapshotResponse& /* result */)>>(std::move(func))) {}
+    inline void call(SnapshotResponse result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const SnapshotResponse& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_SnapshotResponse create_Func_void_SnapshotResponse(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_SnapshotResponse_Wrapper wrap_Func_void_SnapshotResponse(Func_void_SnapshotResponse value) noexcept {
+    return Func_void_SnapshotResponse_Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::function<void(const std::exception_ptr& /* error */)>
+  /**
+   * Specialized version of `std::function<void(const std::exception_ptr&)>`.
+   */
+  using Func_void_std__exception_ptr = std::function<void(const std::exception_ptr& /* error */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::exception_ptr& / * error * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__exception_ptr_Wrapper final {
+  public:
+    explicit Func_void_std__exception_ptr_Wrapper(std::function<void(const std::exception_ptr& /* error */)>&& func): _function(std::make_unique<std::function<void(const std::exception_ptr& /* error */)>>(std::move(func))) {}
+    inline void call(std::exception_ptr error) const noexcept {
+      _function->operator()(error);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::exception_ptr& /* error */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__exception_ptr create_Func_void_std__exception_ptr(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__exception_ptr_Wrapper wrap_Func_void_std__exception_ptr(Func_void_std__exception_ptr value) noexcept {
+    return Func_void_std__exception_ptr_Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>
+  /**
+   * Wrapper struct for `std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>`.
+   * std::variant cannot be used in Swift because of a Swift bug.
+   * Not even specializing it works. So we create a wrapper struct.
+   */
+  struct std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ final {
+    std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>> variant;
+    std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>> variant): variant(variant) { }
+    operator std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>() const noexcept {
+      return variant;
+    }
+    inline size_t index() const noexcept {
+      return variant.index();
+    }
+    inline nitro::NullType get_0() const noexcept {
+      return std::get<0>(variant);
+    }
+    inline std::shared_ptr<ArrayBuffer> get_1() const noexcept {
+      return std::get<1>(variant);
+    }
+  };
+  inline std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ create_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(nitro::NullType value) noexcept {
+    return std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(value);
+  }
+  inline std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ create_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(const std::shared_ptr<ArrayBuffer>& value) noexcept {
+    return std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(value);
+  }
+  
+  // pragma MARK: std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>`.
+   */
+  using std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer____ = std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>;
+  inline std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>> create_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer____() noexcept {
+    return Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>::create();
+  }
+  inline PromiseHolder<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>> wrap_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer____(std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>> promise) noexcept {
+    return PromiseHolder<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>&)>`.
+   */
+  using Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ = std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer___Wrapper final {
+  public:
+    explicit Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer___Wrapper(std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>>(std::move(func))) {}
+    inline void call(std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>> result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ create_Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer___Wrapper wrap_Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__(Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer__ value) noexcept {
+    return Func_void_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer___Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::shared_ptr<HybridNarsilSnapshotNetworkSpec>
+  /**
+   * Specialized version of `std::shared_ptr<HybridNarsilSnapshotNetworkSpec>`.
+   */
+  using std__shared_ptr_HybridNarsilSnapshotNetworkSpec_ = std::shared_ptr<HybridNarsilSnapshotNetworkSpec>;
+  std::shared_ptr<HybridNarsilSnapshotNetworkSpec> create_std__shared_ptr_HybridNarsilSnapshotNetworkSpec_(void* NON_NULL swiftUnsafePointer) noexcept;
+  void* NON_NULL get_std__shared_ptr_HybridNarsilSnapshotNetworkSpec_(std__shared_ptr_HybridNarsilSnapshotNetworkSpec_ cppType);
+  
+  // pragma MARK: std::weak_ptr<HybridNarsilSnapshotNetworkSpec>
+  using std__weak_ptr_HybridNarsilSnapshotNetworkSpec_ = std::weak_ptr<HybridNarsilSnapshotNetworkSpec>;
+  inline std__weak_ptr_HybridNarsilSnapshotNetworkSpec_ weakify_std__shared_ptr_HybridNarsilSnapshotNetworkSpec_(const std::shared_ptr<HybridNarsilSnapshotNetworkSpec>& strong) noexcept { return strong; }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<SnapshotResponse>>>
+  using Result_std__shared_ptr_Promise_SnapshotResponse___ = Result<std::shared_ptr<Promise<SnapshotResponse>>>;
+  inline Result_std__shared_ptr_Promise_SnapshotResponse___ create_Result_std__shared_ptr_Promise_SnapshotResponse___(const std::shared_ptr<Promise<SnapshotResponse>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<SnapshotResponse>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_SnapshotResponse___ create_Result_std__shared_ptr_Promise_SnapshotResponse___(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<SnapshotResponse>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>>
+  using Result_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer_____ = Result<std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>>;
+  inline Result_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer_____ create_Result_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer_____(const std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer_____ create_Result_std__shared_ptr_Promise_std__variant_nitro__NullType__std__shared_ptr_ArrayBuffer_____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::variant<nitro::NullType, std::shared_ptr<ArrayBuffer>>>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<void>
+  using Result_void_ = Result<void>;
+  inline Result_void_ create_Result_void_() noexcept {
+    return Result<void>::withValue();
+  }
+  inline Result_void_ create_Result_void_(const std::exception_ptr& error) noexcept {
+    return Result<void>::withError(error);
+  }
 
 } // namespace margelo::nitro::narsil::bridge::swift

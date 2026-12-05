@@ -8,10 +8,23 @@
 #pragma once
 
 // Forward declarations of C++ defined types
-
+// Forward declaration of `HybridNarsilSnapshotNetworkSpec` to properly resolve imports.
+namespace margelo::nitro::narsil { class HybridNarsilSnapshotNetworkSpec; }
+// Forward declaration of `SnapshotResponse` to properly resolve imports.
+namespace margelo::nitro::narsil { struct SnapshotResponse; }
 
 // Include C++ defined types
-
+#include "HybridNarsilSnapshotNetworkSpec.hpp"
+#include "SnapshotResponse.hpp"
+#include <NitroModules/ArrayBuffer.hpp>
+#include <NitroModules/Null.hpp>
+#include <NitroModules/Promise.hpp>
+#include <NitroModules/Result.hpp>
+#include <exception>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <variant>
 
 // C++ helpers for Swift
 #include "NarsilReactNative-Swift-Cxx-Bridge.hpp"
@@ -23,7 +36,8 @@
 #include <NitroModules/DateToChronoDate.hpp>
 
 // Forward declarations of Swift defined types
-
+// Forward declaration of `HybridNarsilSnapshotNetworkSpec_cxx` to properly resolve imports.
+namespace NarsilReactNative { class HybridNarsilSnapshotNetworkSpec_cxx; }
 
 // Include Swift defined types
 #if __has_include("NarsilReactNative-Swift.h")

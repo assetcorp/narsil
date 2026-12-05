@@ -7,6 +7,7 @@ import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { belongsToAnotherIndex, stampedWith } from '../../table-identity'
 import { handOverLeads, type LeadHandoffContext, type LeadMove, liftHandoffs } from './lead-handoff'
+import { confirmFailoverCopies } from './unassigned-recovery'
 
 export type RetainedNodes = (table: AllocationTable) => ReadonlySet<string>
 
@@ -44,6 +45,8 @@ async function allocateIndex(run: IndexAllocationRun, handoffs: LeadHandoffConte
       metadata.constraints,
       currentTable === null ? undefined : retainedFor(currentTable),
     )
+    await confirmFailoverCopies(run.transport, writerNodeId, nodes, currentTable, result.table, metadata.indexUuid)
+    if (!isActive()) return false
     const handedOver = await handOverLeads(handoffs, currentTable, result.table, held)
     if (!isActive()) return false
     const table = stampedWith(handedOver, metadata.indexUuid)

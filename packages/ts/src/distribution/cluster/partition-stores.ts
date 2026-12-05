@@ -3,6 +3,8 @@ import { isRecord } from '../payload-guards'
 import type { PartitionStoresPayload, PartitionStoresResultPayload, TransportMessage } from '../transport/types'
 import { ClusterMessageTypes } from '../transport/types'
 
+const MAX_UINT32 = 0xffff_ffff
+
 /**
  * Reads a partition-stores request out of a decoded payload, and reports a malformed one as `null`.
  *
@@ -42,7 +44,12 @@ export function validatePartitionStoresResultPayload(decoded: unknown): Partitio
   }
   const partitionIds: number[] = []
   for (const partitionId of decoded.partitionIds) {
-    if (typeof partitionId !== 'number' || !Number.isInteger(partitionId) || partitionId < 0) {
+    if (
+      typeof partitionId !== 'number' ||
+      !Number.isInteger(partitionId) ||
+      partitionId < 0 ||
+      partitionId > MAX_UINT32
+    ) {
       return null
     }
     partitionIds.push(partitionId)

@@ -6,8 +6,11 @@ use narsil::{Map, Value, decode_msgpack, encode_msgpack};
 
 use super::Inner;
 use super::metadata::index_metadata;
-use super::table::{TableWrite, put_allocation_over, rewrite_for_current_index, stored_table};
-use crate::allocator::{Assignment, INITIALISING, Table, UNASSIGNED};
+use super::table::{
+    TableWrite, belongs_to_another_index, put_allocation_over, rewrite_for_current_index,
+    stored_table,
+};
+use crate::allocator::{Assignment, INITIALISING, Table, UNASSIGNED, mark_unassigned};
 use crate::constants::{PARTITION_STORES_TIMEOUT_MS, RECOVERY_CAS_ATTEMPTS};
 use crate::coordinator::NodeRegistration;
 use crate::error::ClusterResult;
@@ -40,7 +43,7 @@ enum RecoveryWrite {
 
 #[derive(Debug, Clone)]
 enum StoresAnswer {
-    Held(Vec<f64>),
+    Held(HashSet<u32>),
     Unreachable,
     IdentityMismatch,
 }
@@ -123,11 +126,11 @@ fn read_answer(response: &TransportMessage, index_name: &str, index_uuid: &str) 
     let Some(Value::Array(entries)) = answer.get("partitionIds") else {
         return StoresAnswer::Unreachable;
     };
-    let mut partition_ids = Vec::with_capacity(entries.len());
+    let mut partition_ids = HashSet::with_capacity(entries.len());
     for entry in entries {
         match entry {
-            Value::Number(id) if id.is_finite() && id.fract() == 0.0 && *id >= 0.0 => {
-                partition_ids.push(*id);
+            Value::Number(id) if f64::from(*id as u32) == *id => {
+                partition_ids.insert(*id as u32);
             }
             _ => return StoresAnswer::Unreachable,
         }
@@ -149,14 +152,26 @@ async fn ask_node_for_stores(
     index_uuid: String,
 ) -> StoresAnswer {
     let wait = Duration::from_millis(PARTITION_STORES_TIMEOUT_MS);
+    let Some(node_id) = targets.first() else {
+        return StoresAnswer::Unreachable;
+    };
     for target in &targets {
         if let Ok(Ok(response)) =
             tokio::time::timeout(wait, transport.send(target, request.clone())).await
+            && response.source_id == *node_id
+            && response.request_id == request.request_id
+            && response.message_type == request.message_type
         {
             return read_answer(&response, &index_name, &index_uuid);
         }
     }
     StoresAnswer::Unreachable
+}
+
+fn lists_partition(answer: Option<&StoresAnswer>, partition_id: f64) -> bool {
+    let id = partition_id as u32;
+    f64::from(id) == partition_id
+        && matches!(answer, Some(StoresAnswer::Held(ids)) if ids.contains(&id))
 }
 
 fn promoted(assignment: &Assignment, node_id: &str) -> Assignment {
@@ -179,9 +194,9 @@ fn rewritten(
 ) -> Option<(Assignment, bool)> {
     let mut holders = assignment.last_holders_of().to_vec();
     holders.sort();
-    let answered = holders.iter().find(|node_id| {
-        matches!(answers.get(*node_id), Some(StoresAnswer::Held(ids)) if ids.contains(&partition_id))
-    });
+    let answered = holders
+        .iter()
+        .find(|node_id| lists_partition(answers.get(*node_id), partition_id));
     if let Some(holder) = answered {
         return Some((promoted(assignment, holder), true));
     }
@@ -195,6 +210,54 @@ fn rewritten(
 }
 
 impl Inner {
+    pub(super) async fn confirm_failover_copies(
+        &self,
+        nodes: &[NodeRegistration],
+        previous: Option<&Table>,
+        next: &mut Table,
+        index_uuid: &str,
+    ) {
+        let Some(previous) = previous else { return };
+        let live: HashMap<String, String> = nodes
+            .iter()
+            .map(|node| (node.node_id.clone(), node.address.clone()))
+            .collect();
+        let mut candidates = Vec::new();
+        let mut targets = HashSet::new();
+        for (partition_id, after) in next.assignments.iter() {
+            let Some(before) = previous.assignments.get(partition_id) else {
+                continue;
+            };
+            let (Some(old), Some(target)) = (&before.primary, &after.primary) else {
+                continue;
+            };
+            if old == target || live.contains_key(old) || !before.holds_in_sync(target) {
+                continue;
+            }
+            targets.insert(target.clone());
+            candidates.push((partition_id, before, target.clone()));
+        }
+        if candidates.is_empty() {
+            return;
+        }
+        let holders: Vec<String> = targets.into_iter().collect();
+        let answers = self
+            .ask_holders(&holders, &live, &next.index_name, index_uuid)
+            .await;
+        for (partition_id, before, target) in candidates {
+            if lists_partition(answers.get(&target), partition_id) {
+                continue;
+            }
+            let mut unassigned = before.clone();
+            mark_unassigned(
+                &mut unassigned,
+                before.primary.as_deref(),
+                &before.in_sync_set,
+            );
+            next.assignments.set(partition_id, unassigned);
+        }
+    }
+
     async fn ask_holders(
         &self,
         holders: &[String],
@@ -235,10 +298,11 @@ impl Inner {
 
     async fn write_recovery_outcome(
         &self,
-        index_name: &str,
+        observed: &Table,
         live: &HashMap<String, String>,
         answers: &HashMap<String, StoresAnswer>,
     ) -> ClusterResult<RecoveryWrite> {
+        let index_name = &observed.index_name;
         for _ in 0..RECOVERY_CAS_ATTEMPTS {
             if !self.is_active() {
                 return Ok(RecoveryWrite::Settled);
@@ -246,7 +310,12 @@ impl Inner {
             let Some(table) = stored_table(self.coordinator(), index_name).await? else {
                 return Ok(RecoveryWrite::Settled);
             };
-            let mut next = table.clone();
+            if table.version != observed.version
+                || belongs_to_another_index(&table, observed.index_uuid.as_deref())
+            {
+                return Ok(RecoveryWrite::Lost);
+            }
+            let mut next = observed.clone();
             let mut any_rewritten = false;
             let mut any_promoted = false;
             for (partition_id, assignment) in table.assignments.iter() {
@@ -298,7 +367,7 @@ impl Inner {
         if !self.is_active() {
             return Ok(NOTHING_TO_RECOVER);
         }
-        let Some(table) = stored_table(self.coordinator(), index_name).await? else {
+        let Some(mut table) = stored_table(self.coordinator(), index_name).await? else {
             return Ok(NOTHING_TO_RECOVER);
         };
         if !has_recoverable_partition(&table) || !self.is_active() {
@@ -310,16 +379,15 @@ impl Inner {
             let Some(metadata) = index_metadata(self.coordinator(), index_name).await? else {
                 return Ok(NOTHING_TO_RECOVER);
             };
-            if !self.is_active() {
+            if !self.is_active() || belongs_to_another_index(&table, Some(&metadata.index_uuid)) {
                 return Ok(NOTHING_TO_RECOVER);
             }
             answers = self
                 .ask_holders(&holders, &live, index_name, &metadata.index_uuid)
                 .await;
+            table.index_uuid = Some(metadata.index_uuid);
         }
-        let write = self
-            .write_recovery_outcome(index_name, &live, &answers)
-            .await?;
+        let write = self.write_recovery_outcome(&table, &live, &answers).await?;
         let unanswered = holders
             .iter()
             .any(|holder| matches!(answers.get(holder), None | Some(StoresAnswer::Unreachable)));

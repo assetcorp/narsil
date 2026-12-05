@@ -1,6 +1,6 @@
 {
   "name": "@delali/narsil",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "type": "module",
   "description": "Distributed search engine with full-text, vector, hybrid, and geosearch. One engine, embedded or on a server, with a cross-language .nrsl format.",
   "author": "Delali (https://sondelali.com)",
@@ -174,6 +174,10 @@
     "#platform/heap-statistics": {
       "browser": "./src/runtime/heap-statistics.browser.ts",
       "default": "./src/runtime/heap-statistics.ts"
+    },
+    "#platform/device-sync-memory": {
+      "react-native": "./src/sync/device/memory.react-native.ts",
+      "default": "./src/sync/device/memory.ts"
     },
     "#platform/stored-value-copy": {
       "browser": "./src/core/document-copy.browser.ts",
@@ -569,6 +573,10 @@
       "types": "./dist/sync.d.ts"
     },
     "./sync/filesystem": {
+      "react-native": {
+        "types": "./dist/sync/filesystem.d.ts",
+        "default": "./dist/react-native/sync/filesystem.mjs"
+      },
       "import": "./dist/sync/filesystem.mjs",
       "types": "./dist/sync/filesystem.d.ts"
     },

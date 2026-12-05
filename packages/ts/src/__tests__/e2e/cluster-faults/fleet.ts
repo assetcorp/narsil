@@ -14,7 +14,7 @@ const READY_TIMEOUT_MS = 90_000
 const STOP_TIMEOUT_MS = 15_000
 const READY_LINE = /READY (\S+)\n/
 const PORT_ATTEMPTS = 5
-const ETCD_UNREACHABLE_AT_START = /The coordinator could not reach any etcd endpoint/
+const ETCD_UNREACHABLE_AT_START = /^(?:COORDINATOR_UNAVAILABLE: | {2}code: 'COORDINATOR_UNAVAILABLE',?$)/m
 const ETCD_UNREACHABLE_RESTART_DELAY_MS = 1_000
 const NODE_ID_FILE = '.narsil-node-id'
 
@@ -168,15 +168,11 @@ export async function startFleet(
     if (entry.child !== null) throw new Error(`Slot ${slot} is already running`)
     const deadline = Date.now() + READY_TIMEOUT_MS
     let portAttempts = 0
-    for (;;) {
-      const outcome = await startOnce(entry)
+    while (Date.now() < deadline) {
+      const outcome = await startOnce(entry, deadline)
       if (outcome === 'ready') return
       if (outcome === 'etcd-unreachable') {
-        if (Date.now() >= deadline)
-          throw new Error(
-            `Slot ${slot} reached no etcd quorum within ${READY_TIMEOUT_MS} ms: ${entry.output.slice(-4_000)}`,
-          )
-        await sleep(ETCD_UNREACHABLE_RESTART_DELAY_MS)
+        await sleep(Math.min(ETCD_UNREACHABLE_RESTART_DELAY_MS, Math.max(0, deadline - Date.now())))
         continue
       }
       portAttempts += 1
@@ -185,9 +181,10 @@ export async function startFleet(
       entry.httpPort = await freePort()
       entry.transportPort = await freePort()
     }
+    throw new Error(`Slot ${slot} did not start within ${READY_TIMEOUT_MS} ms: ${entry.output.slice(-4_000)}`)
   }
 
-  async function startOnce(entry: Slot): Promise<'ready' | 'lost-port' | 'etcd-unreachable'> {
+  async function startOnce(entry: Slot, deadline: number): Promise<'ready' | 'lost-port' | 'etcd-unreachable'> {
     const slot = entry.slot
     const { NODE_OPTIONS: _inherited, ...parentEnv } = process.env
     const rust = settings.rustSlots?.includes(slot) === true
@@ -208,9 +205,16 @@ export async function startFleet(
       entry.output += chunk.toString()
     })
     return await new Promise<'ready' | 'lost-port' | 'etcd-unreachable'>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error(`Slot ${slot} did not start within ${READY_TIMEOUT_MS} ms: ${entry.output.slice(-4_000)}`))
-      }, READY_TIMEOUT_MS)
+      const timer = setTimeout(
+        () => {
+          reject(new Error(`Slot ${slot} did not start within ${READY_TIMEOUT_MS} ms: ${entry.output.slice(-4_000)}`))
+        },
+        Math.max(0, deadline - Date.now()),
+      )
+      child.once('error', error => {
+        clearTimeout(timer)
+        reject(error)
+      })
       child.stdout?.on('data', (chunk: Buffer) => {
         entry.output += chunk.toString()
         const ready = READY_LINE.exec(entry.output.slice(entry.output.lastIndexOf('--- start')))
@@ -220,7 +224,7 @@ export async function startFleet(
           resolve('ready')
         }
       })
-      child.once('exit', code => {
+      child.once('close', code => {
         clearTimeout(timer)
         const lastStart = entry.output.slice(entry.output.lastIndexOf('--- start'))
         if (lostPortRace(lastStart)) resolve('lost-port')

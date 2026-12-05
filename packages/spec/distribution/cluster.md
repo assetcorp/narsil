@@ -1236,4 +1236,4 @@ A community adapter, whether it targets Consul, ZooKeeper, FoundationDB, or Redi
 | `CLUSTER_WRITE_BLOCKED` | An insert or an update targets an index that has a copy on a node reporting `full`, or a node refuses it under its bound on the bytes of writes in progress. |
 | `COORDINATOR_AUTH_FAILED` | etcd refuses the username or the password that the coordinator presents. |
 | `NODE_VERSION_INCOMPATIBLE` | A node's specification version has a major version other than the active controller's, so the node cannot join the cluster. |
-| `COORDINATOR_UNAVAILABLE` | The coordinator reaches no etcd endpoint, or completes no TLS handshake with one, before its dial timeout. |
+| `COORDINATOR_UNAVAILABLE` | The coordinator reaches no etcd endpoint, or completes no TLS handshake with one, before its dial timeout, or returns no index metadata within 5,000 ms when a node confirms that sync or change capture is off. |

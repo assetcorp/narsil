@@ -4,6 +4,11 @@
 
 ```ts
 
+// Warning: (ae-internal-missing-underscore) The name "checkDeviceAnalysis" should be prefixed with an underscore because the declaration is marked as @internal
+//
+// @internal
+export function checkDeviceAnalysis(indexName: string, analysis: DeviceSyncAnalysis): boolean;
+
 // @public
 export function createDeviceSync(options: DeviceSyncOptions): DeviceSync;
 
@@ -25,10 +30,29 @@ export interface DeviceSync {
 }
 
 // @public
+export interface DeviceSyncAnalysis {
+    analysisRevision?: string;
+    language: string;
+    stopWords?: string;
+    tokenizer?: string;
+}
+
+// @public
+export interface DeviceSyncEngine extends Pick<Narsil, 'has' | 'get' | 'insert' | 'update' | 'remove' | 'checkpoint' | 'dropIndex' | 'rebuildAnalysis' | 'updateBM25' | 'updateSynonyms' | 'changeAnalysis'> {
+    checkDeviceAnalysis?(indexName: string, analysis: DeviceSyncAnalysis): Promise<boolean>;
+    fetchSnapshot?: FetchFunction;
+    getStats(indexName: string): ReturnType<Narsil['getStats']> | Promise<ReturnType<Narsil['getStats']>>;
+    listIndexes(): ReturnType<Narsil['listIndexes']> | Promise<ReturnType<Narsil['listIndexes']>>;
+    restore(indexName: string, chunks: AsyncIterable<Uint8Array>): Promise<void>;
+    restoreDeviceFile?(indexName: string, directory: string, entityTag: string, byteLength: number): Promise<void>;
+}
+
+// @public
 export interface DeviceSyncOptions {
     chooseSnapshotLoad?: (check: SnapshotMemoryCheck) => Promise<'load' | 'keep'>;
     credential?: () => string | null | Promise<string | null>;
-    engine: Narsil;
+    engine: DeviceSyncEngine;
+    fetch?: FetchFunction;
     indexName: string;
     makeDurable?: () => Promise<void>;
     onError?: (error: unknown) => void;
@@ -60,6 +84,7 @@ export interface DeviceSyncStore {
     readDownload(): Promise<SavedDownload | null>;
     readPosition(): Promise<DevicePosition | null>;
     removeWrites(sequences: readonly number[]): Promise<void>;
+    replaceKeptEntries?(entries: readonly KeptEntry[]): Promise<void>;
     writePosition(position: DevicePosition | null): Promise<void>;
 }
 
@@ -89,12 +114,14 @@ export interface RefusedWrite {
 export interface SavedDownload {
     byteLength: number;
     chunks(): AsyncIterable<Uint8Array>;
+    directory?: string;
     entityTag: string;
 }
 
 // @public
 export interface SnapshotMemoryCheck {
     archiveBytes: number;
+    availableBytes?: number;
     heapLimitBytes: number;
     requiredBytes: number;
 }

@@ -44,6 +44,7 @@
     "android/CMakeLists.txt",
     "android/src/",
     "ios/PrivacyInfo.xcprivacy",
+    "ios/HybridNarsilSnapshotNetwork.swift",
     "NarsilReactNative.podspec",
     "nitro.json",
     "app.plugin.js",

@@ -21,6 +21,16 @@
         "implementationClassName": "HybridNarsilFilesImpl"
       }
     },
+    "NarsilSnapshotNetwork": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridNarsilSnapshotNetwork"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridNarsilSnapshotNetwork"
+      }
+    },
     "NarsilCore": {
       "all": {
         "language": "c++",

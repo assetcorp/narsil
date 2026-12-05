@@ -1,8 +1,11 @@
+import { ErrorCodes, NarsilError } from '../../../errors'
 import type { FeedChange } from '../../../sync/feed/source'
 import { readIndexMetadataSnapshot, readIndexState } from '../../cluster/index-metadata'
 import { isHiddenGeneration } from '../../cluster/rebalance/records'
+import { ETCD_CALL_TIMEOUT_MS } from '../../coordinator/etcd/constants'
 import type { ClusterCoordinator } from '../../coordinator/types'
 import type { ClusterLocalEngine } from '../local-engine'
+import { withinDeadline } from '../write-routing/deadline'
 import { DEVICE_SYNC_RECONCILE_INTERVAL_MS } from './constants'
 import {
   changeBetween,
@@ -15,7 +18,7 @@ import {
 
 export interface DeviceSyncView {
   held(indexName: string): HeldSyncIndex | undefined
-  current(indexName: string): Promise<HeldSyncIndex | null>
+  current(indexName: string, feature: 'sync' | 'changes'): Promise<HeldSyncIndex | null>
   refresh(indexName: string): Promise<HeldSyncIndex | null>
   listen(onChange: (change: FeedChange) => void): () => void
   start(): Promise<void>
@@ -53,7 +56,7 @@ export function createDeviceSyncView(deps: DeviceSyncViewDeps): DeviceSyncView {
   const held = new Map<string, HeldSyncIndex>()
   const listeners = new Set<(change: FeedChange) => void>()
   const refreshing = new Map<string, Promise<HeldSyncIndex | null>>()
-  const again = new Set<string>()
+  const queued = new Map<string, Promise<HeldSyncIndex | null>>()
   const unwatchers: Array<() => void> = []
   let reconcileTimer: ReturnType<typeof setInterval> | null = null
   let reconciling = false
@@ -85,6 +88,7 @@ export function createDeviceSyncView(deps: DeviceSyncViewDeps): DeviceSyncView {
   async function reread(indexName: string): Promise<HeldSyncIndex | null> {
     const previous = held.get(indexName)
     const next = await readHeld(coordinator, indexName)
+    if (stopped) return null
     if (next === null) held.delete(indexName)
     else held.set(indexName, next)
     await adoptOnLocalCopies(indexName, next)
@@ -98,21 +102,22 @@ export function createDeviceSyncView(deps: DeviceSyncViewDeps): DeviceSyncView {
   }
 
   function refresh(indexName: string): Promise<HeldSyncIndex | null> {
-    const running = refreshing.get(indexName)
-    if (running !== undefined) {
-      again.add(indexName)
-      return running
+    const pending = queued.get(indexName)
+    if (pending !== undefined) return pending
+    function start(): Promise<HeldSyncIndex | null> {
+      queued.delete(indexName)
+      if (stopped) return Promise.resolve(null)
+      const read = Promise.resolve()
+        .then(() => reread(indexName))
+        .finally(() => refreshing.delete(indexName))
+      refreshing.set(indexName, read)
+      return read
     }
-    const run = (async () => {
-      let latest: HeldSyncIndex | null
-      do {
-        again.delete(indexName)
-        latest = await reread(indexName)
-      } while (again.has(indexName) && !stopped)
-      return latest
-    })().finally(() => refreshing.delete(indexName))
-    refreshing.set(indexName, run)
-    return run
+    const active = refreshing.get(indexName)
+    if (active === undefined) return start()
+    const next = active.then(start, start)
+    queued.set(indexName, next)
+    return next
   }
 
   function namesServedBy(changedName: string): string[] {
@@ -169,8 +174,19 @@ export function createDeviceSyncView(deps: DeviceSyncViewDeps): DeviceSyncView {
 
   return {
     held: indexName => held.get(indexName),
-    async current(indexName) {
-      return held.get(indexName) ?? refresh(indexName)
+    async current(indexName, feature) {
+      const cached = held.get(indexName)
+      if (cached?.settings?.[feature]?.enabled === true && cached.settings.syncEpoch !== undefined) return cached
+      return withinDeadline(
+        refresh(indexName),
+        ETCD_CALL_TIMEOUT_MS,
+        () =>
+          new NarsilError(
+            ErrorCodes.COORDINATOR_UNAVAILABLE,
+            `The coordinator did not confirm the ${feature} setting of index "${indexName}" within ${ETCD_CALL_TIMEOUT_MS} ms`,
+            { indexName, timeoutMs: ETCD_CALL_TIMEOUT_MS },
+          ),
+      )
     },
     refresh,
     listen(onChange) {

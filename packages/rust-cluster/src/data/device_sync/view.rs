@@ -7,14 +7,17 @@ use narsil::{FeedSourceChange, FeedSourceListener};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use super::admission::Readiness;
 use super::held::{HeldSyncIndex, read_held};
 use super::state::{change_between, changes_change_between};
-use crate::constants::{DEVICE_SYNC_RECONCILE_INTERVAL_MS, HIDDEN_GENERATION_PREFIX};
+use crate::constants::{
+    DEVICE_SYNC_RECONCILE_INTERVAL_MS, ETCD_CALL_TIMEOUT_MS, HIDDEN_GENERATION_PREFIX,
+};
 use crate::controller::lock;
 use crate::coordinator::etcd::{EtcdCoordinator, WatchHandle};
 use crate::data::blocking::off_executor;
 use crate::data::copies::LocalCopies;
-use crate::error::{ClusterError, ClusterResult};
+use crate::error::{ClusterError, ClusterResult, codes};
 use crate::node::{NodeErrorHandler, report_failure};
 
 struct Reconciler {
@@ -95,11 +98,45 @@ impl DeviceSyncView {
     }
 
     pub(crate) async fn refresh(&self, index_name: &str) -> ClusterResult<()> {
-        let _turn = self.turn.lock().await;
-        if self.is_stopped() {
+        self.refresh_for(index_name, None).await
+    }
+
+    async fn refresh_for(
+        &self,
+        index_name: &str,
+        readiness: Option<&Readiness>,
+    ) -> ClusterResult<()> {
+        let read = async {
+            let turn = self.turn.lock().await;
+            if self.is_stopped()
+                || readiness.is_some_and(|feature| {
+                    lock(&self.held)
+                        .get(index_name)
+                        .is_some_and(|held| (feature.enabled)(&held.states))
+                })
+            {
+                return Ok(None);
+            }
+            let next = read_held(&self.coordinator, index_name).await?;
+            Ok(Some((turn, next)))
+        };
+        let update: ClusterResult<_> = if readiness.is_some() {
+            tokio::time::timeout(Duration::from_millis(ETCD_CALL_TIMEOUT_MS), read)
+                .await
+                .map_err(|_| {
+                    ClusterError::new(
+                        codes::COORDINATOR_UNAVAILABLE,
+                        format!("The coordinator did not confirm the feed settings of index \"{index_name}\" within {ETCD_CALL_TIMEOUT_MS} ms"),
+                    )
+                    .with_detail("indexName", narsil::Value::from(index_name))
+                    .with_detail("timeoutMs", narsil::Value::from(ETCD_CALL_TIMEOUT_MS))
+                })?
+        } else {
+            read.await
+        };
+        let Some((turn, next)) = update? else {
             return Ok(());
-        }
-        let next = read_held(&self.coordinator, index_name).await?;
+        };
         let previous = match &next {
             Some(held) => lock(&self.held).insert(index_name.to_string(), held.clone()),
             None => lock(&self.held).remove(index_name),
@@ -114,6 +151,7 @@ impl DeviceSyncView {
                 changes.push(change);
             }
         }
+        drop(turn);
         for change in changes {
             self.emit(index_name, FeedSourceChange::Changed(change));
         }
@@ -124,11 +162,18 @@ impl DeviceSyncView {
         lock(&self.held).get(index_name).cloned()
     }
 
-    pub(crate) async fn current(&self, index_name: &str) -> ClusterResult<Option<HeldSyncIndex>> {
-        if let Some(held) = self.held(index_name) {
+    pub(crate) async fn current(
+        &self,
+        index_name: &str,
+        readiness: &Readiness,
+    ) -> ClusterResult<Option<HeldSyncIndex>> {
+        if let Some(held) = self
+            .held(index_name)
+            .filter(|held| (readiness.enabled)(&held.states))
+        {
             return Ok(Some(held));
         }
-        self.refresh(index_name).await?;
+        self.refresh_for(index_name, Some(readiness)).await?;
         Ok(self.held(index_name))
     }
 

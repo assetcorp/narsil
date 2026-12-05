@@ -3,10 +3,11 @@ import { installEngineHost, installedHost } from './engine/install'
 import { callStreamed, withPhoneDurability } from './engine/streamed'
 import { FORWARDED_METHODS, STREAMED_METHODS } from './methods'
 import { loadNativeObjects } from './native-objects'
+import { fetchSnapshot } from './snapshot-fetch'
 import type { PhoneNarsil, PhoneNarsilConfig } from './types'
 
 function phoneNarsil(narsil: Narsil, host: ReactNativeHost): PhoneNarsil {
-  const client: Record<string, unknown> = {}
+  const client: Record<string, unknown> = { fetchSnapshot }
   for (const method of FORWARDED_METHODS) {
     const target = narsil[method] as (...values: unknown[]) => unknown
     client[method] = async (...args: unknown[]) => target.apply(narsil, args)

@@ -1,4 +1,6 @@
 export const FILE_CHUNK_BYTES = 1_048_576
+export const SNAPSHOT_READ_BYTES = 64 * 1024
+export const SNAPSHOT_ERROR_LIMIT_BYTES = 1024 * 1024
 export const DEFAULT_DURABILITY_DIRECTORY = 'narsil'
 export const ENGINE_RUNTIME_NAME = 'narsil-engine'
 export const WORKLET_TRANSFER_TURN_BUDGET_MS = 8

@@ -7,6 +7,7 @@ import {
   CAMPAIGN_WRITE_TIMEOUT_MARGIN_MS,
   MAX_FAULT_SEED,
   QUIET_WINDOW_MS,
+  RECORDED_WIPES,
 } from './constants'
 import {
   campaignPlan,
@@ -131,8 +132,8 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
     ])
     if (table === null) return `the allocation table gave no answer within ${ALLOCATION_READ_TIMEOUT_MS} ms`
     for (const [partitionId, assignment] of table.assignments) {
-      if (assignment.primary === null && (assignment.lastHolders ?? []).includes(nodeId))
-        return `partition ${partitionId} has no primary and keeps its last copy on slot ${slot}`
+      if (assignment.lastHolders?.includes(nodeId))
+        return `partition ${partitionId} includes slot ${slot} among its last holders`
       const holders = [assignment.primary, ...assignment.replicas].filter(holder => holder !== null)
       if (!holders.includes(nodeId)) continue
       const others = holders.filter(holder => holder !== nodeId)
@@ -161,8 +162,9 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
     workload: Workload,
     alone: boolean,
     unhealed: Set<number>,
-  ): Promise<void> {
-    if (cluster === null) return
+    wipeChecked?: () => void,
+  ): Promise<number | undefined> {
+    if (cluster === null) throw new Error('The cluster never started')
     const { fleet, etcd } = cluster
     const { kind, holdMs } = fault
     const slot = isWipe(kind) && alone ? await primarySlotOf(fault.slot % PARTITION_COUNT, fault.slot) : fault.slot
@@ -174,6 +176,7 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
       faults.unavailable.add(slot)
       faults.startedOn[slot] = (faults.startedOn[slot] ?? 0) + 1
     }
+    let erasedSlot: number | undefined
     try {
       if (kind === 'etcd-restart') {
         await etcd.restart(slot % etcd.endpoints.length)
@@ -189,8 +192,11 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
         else await fleet.kill(slot)
         if (isWipe(kind)) {
           const unsafe = await unsafeToWipe(slot, unhealed)
-          if (unsafe === null) await fleet.wipe(slot)
-          else console.log(`slot ${slot} restarts with its data, because ${unsafe}`)
+          if (unsafe === null) {
+            await fleet.wipe(slot)
+            erasedSlot = slot
+          } else console.log(`slot ${slot} restarts with its data, because ${unsafe}`)
+          wipeChecked?.()
         }
         await sleep(holdMs)
         await fleet.start(slot)
@@ -215,6 +221,37 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
       if (!isEtcdFault(kind)) faults.unavailable.delete(slot)
       if (fault.clientsRest === true) faults.resting = false
     }
+    return erasedSlot
+  }
+
+  async function injectRound(
+    round: PlannedFault[],
+    roundNumber: number,
+    faults: FaultState,
+    workload: Workload,
+    unhealed: Set<number>,
+  ): Promise<void> {
+    const [first, ...overlaps] = round
+    if (first === undefined) throw new Error('The seed produced an empty fault round')
+    const wipeChecked =
+      isWipe(first.kind) && overlaps.some(fault => !isEtcdFault(fault.kind)) ? Promise.withResolvers<void>() : undefined
+    const firstFault = injectFault(first, faults, workload, overlaps.length === 0, unhealed, wipeChecked?.resolve)
+    const ready = wipeChecked === undefined ? undefined : Promise.race([wipeChecked.promise, firstFault])
+    const outcomes = await Promise.allSettled([
+      firstFault,
+      ...overlaps.map(async fault => {
+        if (!isEtcdFault(fault.kind)) await ready
+        return injectFault(fault, faults, workload, false, unhealed)
+      }),
+    ])
+    const erased = []
+    for (const outcome of outcomes) {
+      if (outcome.status === 'rejected') throw outcome.reason
+      if (outcome.value !== undefined) erased.push(outcome.value)
+    }
+    const recorded = CAMPAIGN && RECORDED_WIPES.find(wipe => wipe.seed === SEED && wipe.round === roundNumber)
+    if (recorded)
+      expect(erased, `seed ${SEED} wipes slot ${recorded.slot} in round ${roundNumber}`).toContain(recorded.slot)
   }
 
   async function shutdownProblems(): Promise<string[]> {
@@ -271,10 +308,7 @@ describe('a three-node cluster on three etcd members under seeded faults', () =>
         applied.push(shown)
         enter(shown)
         console.log(`fault ${at + 1} of ${plan.rounds.length}: ${shown}`)
-        const outcomes = await Promise.allSettled(
-          round.map(fault => injectFault(fault, faults, workload, round.length === 1, unhealed)),
-        )
-        for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason
+        await injectRound(round, at + 1, faults, workload, unhealed)
         enter(`healing after ${shown}`)
         await untilHealed(`after ${shown}`)
         unhealed.clear()

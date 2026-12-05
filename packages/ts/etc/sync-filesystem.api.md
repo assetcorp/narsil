@@ -12,6 +12,11 @@ export interface FilesystemDeviceStoreConfig {
     directory: string;
 }
 
+// Warning: (ae-internal-missing-underscore) The name "readFilesystemSnapshot" should be prefixed with an underscore because the declaration is marked as @internal
+//
+// @internal
+export function readFilesystemSnapshot(directory: string, entityTag: string, byteLength: number): Promise<SavedDownload>;
+
 // (No @packageDocumentation comment for this package)
 
 ```

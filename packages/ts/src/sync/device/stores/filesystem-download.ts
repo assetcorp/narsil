@@ -19,8 +19,56 @@ interface FrameHeader {
 
 async function readHeader(readRange: ReadRange, at: number): Promise<FrameHeader> {
   const header = await readRange(DOWNLOAD_BYTES_KEY, at, FRAME_HEADER_BYTES)
+  if (header.byteLength !== FRAME_HEADER_BYTES) {
+    throw new NarsilError(ErrorCodes.PERSISTENCE_LOAD_FAILED, 'The saved snapshot frame header is incomplete')
+  }
   const view = new DataView(header.buffer, header.byteOffset, header.byteLength)
   return { length: view.getUint32(0, false), checksum: view.getUint32(4, false) }
+}
+
+function savedFile(directory: DurableDirectory, entityTag: string, byteLength: number): SavedDownload {
+  const read = directory.readRange
+  if (read === undefined) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'The device store needs ranged file reads')
+  const readRange: ReadRange = (key, at, length) => read.call(directory, key, at, length)
+  return {
+    entityTag,
+    byteLength,
+    directory: directory.root,
+    async *chunks() {
+      let position = 0
+      let remaining = byteLength
+      while (remaining > 0) {
+        const { length, checksum } = await readHeader(readRange, position)
+        if (length === 0 || length > Math.min(remaining, DOWNLOAD_FRAME_BYTES)) {
+          throw new NarsilError(ErrorCodes.PERSISTENCE_LOAD_FAILED, 'The saved snapshot frame has an invalid length')
+        }
+        const bytes = await readRange(DOWNLOAD_BYTES_KEY, position + FRAME_HEADER_BYTES, length)
+        if (bytes.byteLength !== length || crc32(bytes) !== checksum) {
+          throw new NarsilError(ErrorCodes.PERSISTENCE_LOAD_FAILED, 'The saved snapshot frame failed its checksum')
+        }
+        yield bytes
+        position += FRAME_HEADER_BYTES + length
+        remaining -= length
+      }
+    },
+  }
+}
+
+export async function reopenDownload(
+  directory: DurableDirectory,
+  entityTag: string,
+  byteLength: number,
+): Promise<SavedDownload> {
+  const bytes = await directory.read(DOWNLOAD_TAG_KEY)
+  if (
+    bytes === null ||
+    decodeDownloadTag(bytes) !== entityTag ||
+    !Number.isSafeInteger(byteLength) ||
+    byteLength <= 0
+  ) {
+    throw new NarsilError(ErrorCodes.PERSISTENCE_LOAD_FAILED, 'The saved snapshot no longer matches the download')
+  }
+  return savedFile(directory, entityTag, byteLength)
 }
 
 export interface FilesystemDownload {
@@ -103,19 +151,7 @@ export async function openFilesystemDownload(directory: DurableDirectory): Promi
     read() {
       const tag = entityTag
       if (tag === null || savedLength === 0) return null
-      const framesEnd = fileLength
-      return {
-        entityTag: tag,
-        byteLength: savedLength,
-        async *chunks() {
-          let at = 0
-          while (at < framesEnd) {
-            const header = await readHeader(readRange, at)
-            yield await readRange(DOWNLOAD_BYTES_KEY, at + FRAME_HEADER_BYTES, header.length)
-            at += FRAME_HEADER_BYTES + header.length
-          }
-        },
-      }
+      return savedFile(directory, tag, savedLength)
     },
 
     async clear() {

@@ -7,6 +7,7 @@ import { createTcpTransport } from '../../../distribution/transport/tcp'
 import { encodePageCursor } from '../../../search/cursor'
 import { listBindingOf } from '../../../search/cursor-binding'
 import { generateTlsBundles, type TlsBundles } from '../../distribution/transport/tcp-tls/fixtures'
+import { ALLOCATION_READ_TIMEOUT_MS } from './constants'
 import { ETCD_ROOT_PASSWORD, type EtcdMembers, startEtcdMembers } from './etcd-members'
 import { type Fleet, type FleetSettings, startFleet } from './fleet'
 import type { LedgerDocument } from './oracle'
@@ -77,16 +78,27 @@ export async function startClusterUnderTest(
 
     async function healed(indexName: string, partitionCount: number, minimumCopies: number): Promise<boolean> {
       if (!fleet.nodes.every(node => node.running())) return false
-      const running = new Set(fleet.nodes.map(node => node.nodeId()))
-      const table = await coordinator.getAllocation(indexName).catch(() => null)
+      const [registered, table] = await Promise.all([
+        coordinator.listNodes().catch(() => []),
+        coordinator.getAllocation(indexName).catch(() => null),
+      ])
       if (table === null || table.assignments.size !== partitionCount) return false
-      return [...table.assignments.values()].every(
+      const members = new Set(registered.map(node => node.nodeId))
+      if (!fleet.nodes.every(node => members.has(node.nodeId()))) return false
+      const allocated = [...table.assignments.values()].every(
         assignment =>
           assignment.state === 'ACTIVE' &&
           assignment.primary !== null &&
-          running.has(assignment.primary) &&
-          assignment.inSyncSet.length >= minimumCopies,
+          members.has(assignment.primary) &&
+          assignment.inSyncSet.filter(replica => members.has(replica)).length >= minimumCopies,
       )
+      if (!allocated) return false
+      const ready = await Promise.all(
+        fleet.nodes.map(node =>
+          send(node.base, 'GET', '/readyz', undefined, ALLOCATION_READ_TIMEOUT_MS).catch(() => null),
+        ),
+      )
+      return ready.every(reply => reply?.status === 200)
     }
 
     async function replicationMetrics(): Promise<string> {

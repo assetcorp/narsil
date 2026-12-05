@@ -1,11 +1,15 @@
 import type { NarsilEventMap } from '@delali/narsil'
-import { isWorkletFunction, type WorkletRuntime } from 'react-native-worklets'
+import { isWorkletFunction, scheduleOnRuntime, type WorkletRuntime } from 'react-native-worklets'
+import { installEngineHost } from '../engine/install'
 import { rebuiltError, rebuiltValue } from '../errors'
 import { type EngineMethod, FORWARDED_METHODS, STREAMED_METHODS } from '../methods'
 import { loadNativeObjects } from '../native-objects'
+import { fetchSnapshot } from '../snapshot-fetch'
 import type { CallOutcome } from '../transferred'
 import type { PhoneNarsil } from '../types'
+import { restoreOnEngine } from './instances'
 import { jsonOfPart } from './json-part'
+import { restoreInChunks } from './restore'
 import {
   boxNativeObjects,
   sendCall,
@@ -91,9 +95,28 @@ function phoneNarsil(runtime: WorkletRuntime, instanceId: number): PhoneNarsil {
     })
   }
 
-  const client: Record<string, unknown> = {}
+  const client: Record<string, unknown> = { fetchSnapshot }
   for (const method of [...FORWARDED_METHODS, ...STREAMED_METHODS]) {
     client[method] = (...args: unknown[]) => call(method, args)
+  }
+  client.restore = (indexName: string, data: Uint8Array | AsyncIterable<Uint8Array>) => {
+    if (data instanceof Uint8Array) return call('restore', [indexName, data])
+    return restoreInChunks(runtime, data, pull =>
+      request(callId => {
+        scheduleOnRuntime(
+          runtime,
+          (id: number, settle: typeof settleCall, instance: number, index: string, read: typeof pull) => {
+            'worklet'
+            restoreOnEngine(id, settle, instance, index, read)
+          },
+          callId,
+          settleCall,
+          instanceId,
+          indexName,
+          pull,
+        )
+      }),
+    )
   }
 
   client.on = (event: EventName, handler: AnyHandler) => {
@@ -159,6 +182,7 @@ export async function createNarsil(config: WorkletNarsilConfig = {}, setup?: Eng
     throw new TypeError("The setup function must be a worklet, so start its body with the 'worklet' directive")
   }
   const natives = await loadNativeObjects()
+  installEngineHost(natives, true)
   const runtime = startEngineRuntime(await boxNativeObjects(natives))
   const instanceId = await request(callId => sendOpen(runtime, callId, settleCall, config, setup))
   return phoneNarsil(runtime, instanceId as number)

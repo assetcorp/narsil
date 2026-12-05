@@ -5,6 +5,7 @@ import type {
   BM25Params,
   DocumentImportResult,
   DurabilityConfig,
+  GetOptions,
   IndexConfig,
   IndexInfo,
   IndexStats,
@@ -72,7 +73,7 @@ export interface PhoneNarsil {
   /** Returns the figures of each open partition of one index. */
   getPartitionStats(indexName: string): Promise<PartitionStatsResult[]>
   /** Fetches one stored document by id, or `undefined` when the index lacks it. */
-  get(indexName: string, docId: string): Promise<AnyDocument | undefined>
+  get(indexName: string, docId: string, options?: GetOptions): Promise<AnyDocument | undefined>
   /** Fetches many stored documents by id, keyed by id. */
   getMultiple(indexName: string, docIds: string[]): Promise<Map<string, AnyDocument>>
   /** Reports whether an index holds a document. */
@@ -97,8 +98,8 @@ export interface PhoneNarsil {
    * the file replaces any file at that path only once every byte is on disk.
    */
   snapshotToFile(indexName: string, path: string): Promise<number>
-  /** Replaces one index with the snapshot in these bytes. */
-  restore(indexName: string, data: Uint8Array): Promise<void>
+  /** Replaces one index with the snapshot in these bytes or an async iterable of chunks. */
+  restore(indexName: string, data: Uint8Array | AsyncIterable<Uint8Array>): Promise<void>
   /** Replaces one index with the snapshot in a file, which the engine reads in chunks. */
   restoreFromFile(indexName: string, path: string): Promise<void>
   /** Returns every document of one index as the bytes of a document export. */
