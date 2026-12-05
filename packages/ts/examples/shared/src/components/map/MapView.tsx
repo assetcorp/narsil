@@ -1,7 +1,8 @@
+import { Link } from '@tanstack/react-router'
 import { Loader2, LocateFixed } from 'lucide-react'
 import { type ChangeEvent, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { type PositionRequest, useCurrentPosition } from '../../hooks/use-current-position'
-import type { IndexSchemaView } from '../../hooks/use-index-schema'
+import type { MapIndex } from '../../hooks/use-map-indexes'
 import { useMapPlaces } from '../../hooks/use-map-places'
 import {
   formatCorner,
@@ -12,7 +13,7 @@ import {
   shapeFilter,
   validPoint,
 } from '../../lib/geo-shapes'
-import { useActiveIndex, useIndexWorkspace } from '../../workspace'
+import { useIndexWorkspace } from '../../workspace'
 import { IndexSelector } from '../IndexSelector'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -23,7 +24,6 @@ type ShapeKind = MapShape['kind']
 
 const DEFAULT_CENTRE: GeoPoint = { lat: 5.6037, lon: -0.187 }
 const DEFAULT_DISTANCE_KM = '500'
-const LABEL_CANDIDATES = ['name', 'title']
 
 function ShapeButton({
   kind,
@@ -51,9 +51,23 @@ function ShapeButton({
   )
 }
 
-export function MapView({ schema }: { schema: IndexSchemaView }) {
-  const { activeIndexName } = useIndexWorkspace()
-  const activeIndex = useActiveIndex()
+export function MapView() {
+  const { activeIndexName, mapIndexes } = useIndexWorkspace()
+  const index = mapIndexes.find(item => item.name === activeIndexName) ?? mapIndexes[0]
+  if (!index) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8">
+        <Link to="/" className="underline">
+          Load World Places to open the map.
+        </Link>
+      </div>
+    )
+  }
+  return <IndexMap key={index.name} index={index} indexes={mapIndexes} />
+}
+
+function IndexMap({ index, indexes }: { index: MapIndex; indexes: MapIndex[] }) {
+  const { name: activeIndexName, geoField, labelField } = index
   const [kind, setKind] = useState<ShapeKind>('radius')
   const [centreLat, setCentreLat] = useState(String(DEFAULT_CENTRE.lat))
   const [centreLon, setCentreLon] = useState(String(DEFAULT_CENTRE.lon))
@@ -69,12 +83,6 @@ export function MapView({ schema }: { schema: IndexSchemaView }) {
   }, [])
   const position = useCurrentPosition(handlePositionFound)
 
-  const geoField = useMemo(() => schema.leaves.find(leaf => leaf.type === 'geopoint')?.path ?? null, [schema.leaves])
-  const labelField = useMemo(() => {
-    const paths = new Set(schema.leaves.map(leaf => leaf.path))
-    return LABEL_CANDIDATES.find(candidate => paths.has(candidate)) ?? null
-  }, [schema.leaves])
-
   const corners = useMemo(() => parseCorners(cornersText), [cornersText])
   const shape = useMemo<MapShape>(() => {
     if (kind === 'radius') {
@@ -83,7 +91,7 @@ export function MapView({ schema }: { schema: IndexSchemaView }) {
     return { kind, corners: typeof corners === 'string' ? [] : corners }
   }, [kind, centreLat, centreLon, distance, corners])
 
-  const filter = useMemo(() => (geoField === null ? null : shapeFilter(geoField, shape)), [geoField, shape])
+  const filter = useMemo(() => shapeFilter(geoField, shape), [geoField, shape])
   const deferredFilter = useDeferredValue(filter)
 
   const all = useMapPlaces(activeIndexName, geoField, labelField, null, true)
@@ -130,39 +138,28 @@ export function MapView({ schema }: { schema: IndexSchemaView }) {
     setCornersText('')
   }, [])
 
-  if (activeIndexName === null) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight">Map</h1>
-        <p className="text-sm text-muted-foreground">Load World Places from the Datasets tab to search by location.</p>
-      </div>
-    )
-  }
-
   const problem =
-    geoField === null
-      ? 'This index declares no geopoint field. Pick the places index above.'
-      : filter !== null
-        ? null
-        : kind === 'polygon'
-          ? typeof corners === 'string'
-            ? corners
-            : 'Add at least three corners.'
-          : validPoint(Number(centreLat), Number(centreLon))
-            ? `Give a distance above 0 and up to ${MAX_RADIUS_KM.toLocaleString()} km.`
-            : 'Give the centre a latitude from -90 to 90 and a longitude from -180 to 180.'
+    filter !== null
+      ? null
+      : kind === 'polygon'
+        ? typeof corners === 'string'
+          ? corners
+          : 'Add at least three corners.'
+        : validPoint(Number(centreLat), Number(centreLon))
+          ? `Give a distance above 0 and up to ${MAX_RADIUS_KM.toLocaleString()} km.`
+          : 'Give the centre a latitude from -90 to 90 and a longitude from -180 to 180.'
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <div className="mb-6">
         <h1 className="mb-1 text-3xl font-bold tracking-tight">Map</h1>
         <p className="text-sm text-muted-foreground">
-          Find the places in <span className="font-mono font-medium text-foreground">{activeIndex?.name}</span> within a
+          Find the places in <span className="font-mono font-medium text-foreground">{activeIndexName}</span> within a
           distance of a point or inside a polygon. The engine runs the geo filter, and the map draws its answer.
         </p>
       </div>
 
-      <IndexSelector />
+      <IndexSelector indexes={indexes} selected={activeIndexName} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <ShapeButton kind="radius" active={kind === 'radius'} onSelect={setKind} />

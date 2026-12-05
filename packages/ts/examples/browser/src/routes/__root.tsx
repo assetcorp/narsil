@@ -23,6 +23,8 @@ const AVAILABLE_TABS = ['datasets', 'search', 'relevance', 'benchmark', 'inspect
 
 const NO_QUERY_EXTRAS = { groupTotalField: null }
 
+const readStats = (name: string, signal: AbortSignal) => narsilWorker.call('getStats', [name], signal)
+
 const SEARCH_RUNNERS: SearchRunners = {
   query: (indexName, params, signal) => narsilWorker.call('query', [indexName, params, NO_QUERY_EXTRAS], signal),
   suggest: (indexName, params, signal) => narsilWorker.call('suggest', [indexName, params], signal),
@@ -74,7 +76,7 @@ function RootLayout() {
     () => ({ data: indexes.data, isLoading: indexes.isLoading, error: indexes.error, refresh: indexes.refresh }),
     [indexes.data, indexes.isLoading, indexes.error, indexes.refresh],
   )
-  const workspace = useWorkspace(source)
+  const workspace = useWorkspace(source, readStats)
 
   const navigate = useNavigate()
   const handleNavigate = useCallback((to: string) => navigate({ to }), [navigate])

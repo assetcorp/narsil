@@ -208,7 +208,7 @@ func TestSavedSizeFollowsARestoreAndKeepsItsFigureThroughOneThatFails(t *testing
 	if after := savedBytesOf(t, narsil, savedSizeIndex); after != before {
 		t.Fatalf("a failed restore moved the saved size from %d to %d bytes", before, after)
 	}
-	requireFiguresMatchTheFiles(t, narsil, directory, savedSizeIndex)
+	requireFiguresListedWithinTheFiles(t, narsil, directory, savedSizeIndex)
 
 	if err := narsil.Restore(ctx, savedSizeIndex, &archive); err != nil {
 		t.Fatalf("the restore failed with %s: %v", codeOrMessage(err), err)

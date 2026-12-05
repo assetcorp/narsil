@@ -24,25 +24,6 @@ export interface IndexLoadPlan {
 }
 
 /**
- * The server rejects inserting a document whose ID already exists, and the
- * bundled corpora contain occasional repeated rows (movies-100000.json ships
- * two IDs twice), so repeated IDs collapse to their first occurrence.
- */
-export function dedupeDocumentsById(docs: Record<string, unknown>[]): Record<string, unknown>[] {
-  const seen = new Set<string | number>()
-  const unique: Record<string, unknown>[] = []
-  for (const doc of docs) {
-    const id = doc.id
-    if (typeof id === 'string' || typeof id === 'number') {
-      if (seen.has(id)) continue
-      seen.add(id)
-    }
-    unique.push(doc)
-  }
-  return unique
-}
-
-/**
  * Cuts the article lead for the embedding input, breaking on a word boundary
  * so the vector never ends mid-word.
  */

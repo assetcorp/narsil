@@ -79,7 +79,8 @@ function HomePage() {
     [indexes, setActiveIndexName, navigate],
   )
 
-  const isLoaded = (datasetId: DatasetId): boolean => indexes.some(index => index.datasetId === datasetId)
+  const isLoaded = (datasetId: DatasetId): boolean =>
+    indexes.some(index => index.datasetId === datasetId && (datasetId === 'custom' || index.documentCount > 0))
 
   const isBusy = (datasetId: DatasetId): boolean => {
     const progress = loader.progressByDataset.get(datasetId)

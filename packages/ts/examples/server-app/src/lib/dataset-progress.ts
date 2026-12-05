@@ -17,6 +17,9 @@ export function taskProgress(task: TaskRecord): DatasetLoadProgress {
     return { datasetId, phase: 'error', error: 'The load was stopped' }
   }
   if (task.status === 'succeeded') {
+    if (task.result && task.result.failed > 0) {
+      return { datasetId, phase: 'error', error: task.result.errors[0]?.message ?? 'The import rejected documents.' }
+    }
     return { datasetId, phase: 'complete', indexedDocs: task.result?.indexed }
   }
   return {
