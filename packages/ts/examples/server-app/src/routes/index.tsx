@@ -127,7 +127,9 @@ function HomePage() {
             <DatasetCard
               key={dataset.id}
               ds={dataset}
-              loaded={indexes.some(index => index.datasetId === dataset.id)}
+              loaded={indexes.some(
+                index => index.datasetId === dataset.id && (dataset.id === 'custom' || index.documentCount > 0),
+              )}
               loading={isBusy(dataset.id)}
               restoring={isLoading}
               progress={progressFor(dataset.id)}

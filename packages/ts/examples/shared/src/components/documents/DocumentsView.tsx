@@ -1,4 +1,5 @@
 import type { ListedDocument, ListResult } from '@delali/narsil'
+import { Link } from '@tanstack/react-router'
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import { Pencil } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -191,6 +192,11 @@ export function DocumentsView({ browser, schema, list, isLoading, isFetching, er
       {error === undefined && list !== undefined && documents.length === 0 ? (
         <div className="py-12 text-center text-sm text-muted-foreground">
           {isFiltered ? 'No document matches these conditions.' : 'This index holds no documents yet.'}
+          {!isFiltered && activeIndex?.datasetId === 'scifact' && activeIndex.documentCount === 0 ? (
+            <Link to="/" className="ml-1 underline">
+              Load SciFact from Datasets.
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

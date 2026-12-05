@@ -117,6 +117,10 @@
       "import": "./src/lib/concurrency.ts",
       "types": "./src/lib/concurrency.ts"
     },
+    "./lib/dataset-documents": {
+      "import": "./src/lib/dataset-documents.ts",
+      "types": "./src/lib/dataset-documents.ts"
+    },
     "./lib/display-fields": {
       "import": "./src/lib/display-fields.ts",
       "types": "./src/lib/display-fields.ts"
