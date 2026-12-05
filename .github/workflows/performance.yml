@@ -14,8 +14,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      performance: ${{ steps.areas.outputs.performance }}
+      rust_performance: ${{ steps.areas.outputs.rust_performance }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: List the areas that this change touches
+        id: areas
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: .github/workflows/performance.yml
+        run: node .github/scripts/changed-areas.js
+
   performance:
     name: Performance checks
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.performance == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
@@ -146,6 +174,8 @@ jobs:
 
   rust-performance:
     name: Rust engine performance checks
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.rust_performance == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
