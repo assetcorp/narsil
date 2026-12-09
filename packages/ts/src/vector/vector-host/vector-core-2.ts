@@ -89,7 +89,6 @@ export let graphNeedsRebuild: VectorCore2Names['graphNeedsRebuild']
 export let growBufferTo: VectorCore2Names['growBufferTo']
 export let grownByteLength: VectorCore2Names['grownByteLength']
 export let handOverBuildTurns: VectorCore2Names['handOverBuildTurns']
-export let holdAdmission: VectorCore2Names['holdAdmission']
 export let holdWritesAndBackgroundWork: VectorCore2Names['holdWritesAndBackgroundWork']
 export let insertNode: VectorCore2Names['insertNode']
 export let isDead: VectorCore2Names['isDead']
@@ -118,11 +117,8 @@ export let planCheckpoint: VectorCore2Names['planCheckpoint']
 export let publishSequence: VectorCore2Names['publishSequence']
 export let recalibrateFromStore: VectorCore2Names['recalibrateFromStore']
 export let recordCheckpoint: VectorCore2Names['recordCheckpoint']
-export let releaseLocksHeldBy: VectorCore2Names['releaseLocksHeldBy']
-export let releasePinsHeldBy: VectorCore2Names['releasePinsHeldBy']
 export let releaseReplacedVectors: VectorCore2Names['releaseReplacedVectors']
 export let requireBytesWithinLimit: VectorCore2Names['requireBytesWithinLimit']
-export let requireUsableVectorOptions: VectorCore2Names['requireUsableVectorOptions']
 export let requireWholeNeighbourLists: VectorCore2Names['requireWholeNeighbourLists']
 export let resetStoreHeader: VectorCore2Names['resetStoreHeader']
 export let retiredAtOf: VectorCore2Names['retiredAtOf']
@@ -153,6 +149,29 @@ export let writeSequenceWords: VectorCore2Names['writeSequenceWords']
 export let yieldBackgroundTurn: VectorCore2Names['yieldBackgroundTurn']
 export let yieldBuildTurn: VectorCore2Names['yieldBuildTurn']
 
+let boundHoldAdmission: VectorCore2Names['holdAdmission']
+let boundReleaseLocksHeldBy: VectorCore2Names['releaseLocksHeldBy']
+let boundReleasePinsHeldBy: VectorCore2Names['releasePinsHeldBy']
+let boundRequireUsableVectorOptions: VectorCore2Names['requireUsableVectorOptions']
+
+export function holdAdmission(
+  ...args: Parameters<VectorCore2Names['holdAdmission']>
+): ReturnType<VectorCore2Names['holdAdmission']> {
+  return boundHoldAdmission(...args)
+}
+
+export function releaseLocksHeldBy(...args: Parameters<VectorCore2Names['releaseLocksHeldBy']>): void {
+  boundReleaseLocksHeldBy(...args)
+}
+
+export function releasePinsHeldBy(...args: Parameters<VectorCore2Names['releasePinsHeldBy']>): void {
+  boundReleasePinsHeldBy(...args)
+}
+
+export function requireUsableVectorOptions(...args: Parameters<VectorCore2Names['requireUsableVectorOptions']>): void {
+  boundRequireUsableVectorOptions(...args)
+}
+
 export function bindVectorCore2Names(vectorCore: VectorCore2Names): void {
   ;({
     coverOrdinal,
@@ -166,7 +185,7 @@ export function bindVectorCore2Names(vectorCore: VectorCore2Names): void {
     growBufferTo,
     grownByteLength,
     handOverBuildTurns,
-    holdAdmission,
+    holdAdmission: boundHoldAdmission,
     holdWritesAndBackgroundWork,
     insertNode,
     isDead,
@@ -195,11 +214,11 @@ export function bindVectorCore2Names(vectorCore: VectorCore2Names): void {
     publishSequence,
     recalibrateFromStore,
     recordCheckpoint,
-    releaseLocksHeldBy,
-    releasePinsHeldBy,
+    releaseLocksHeldBy: boundReleaseLocksHeldBy,
+    releasePinsHeldBy: boundReleasePinsHeldBy,
     releaseReplacedVectors,
     requireBytesWithinLimit,
-    requireUsableVectorOptions,
+    requireUsableVectorOptions: boundRequireUsableVectorOptions,
     requireWholeNeighbourLists,
     resetStoreHeader,
     retiredAtOf,

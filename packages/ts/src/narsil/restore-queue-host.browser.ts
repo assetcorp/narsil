@@ -30,9 +30,16 @@ export type RestoredHistory = InstanceType<SuggestionStoreNames['RestoredHistory
 export let attachedRuntimeOf: SuggestionStoreNames['attachedRuntimeOf']
 export let clearLeftoversOfName: SuggestionStoreNames['clearLeftoversOfName']
 export let installSuggestionHooks: SuggestionStoreNames['installSuggestionHooks']
-export let startQuerySuggestions: SuggestionStoreNames['startQuerySuggestions']
 export let unionOfBans: SuggestionStoreNames['unionOfBans']
 export let withState: SuggestionStoreNames['withState']
+
+let boundStartQuerySuggestions: SuggestionStoreNames['startQuerySuggestions']
+
+export function startQuerySuggestions(
+  ...args: Parameters<SuggestionStoreNames['startQuerySuggestions']>
+): ReturnType<SuggestionStoreNames['startQuerySuggestions']> {
+  return boundStartQuerySuggestions(...args)
+}
 
 export function bindRestoreQueueHost(host: EngineNames, suggestionStore: SuggestionStoreNames): void {
   ;({ ErrorCodes, NarsilError, emitEngineEvent, loadOptionalWrites, loadStorageCode, removeDocumentBatch } = host)
@@ -42,7 +49,7 @@ export function bindRestoreQueueHost(host: EngineNames, suggestionStore: Suggest
     attachedRuntimeOf,
     clearLeftoversOfName,
     installSuggestionHooks,
-    startQuerySuggestions,
+    startQuerySuggestions: boundStartQuerySuggestions,
     unionOfBans,
     withState,
   } = suggestionStore)

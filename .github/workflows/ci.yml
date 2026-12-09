@@ -566,7 +566,7 @@ jobs:
           name: narsil-ts-dist
           path: packages/ts/dist
 
-      - name: Restore vector indexes in each browser
+      - name: Restore vector indexes in each browser and query a page that Turbopack bundles
         run: pnpm nx run narsil-ts:test:browsers
         timeout-minutes: 10
 
