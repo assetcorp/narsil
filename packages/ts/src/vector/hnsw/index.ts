@@ -1,18 +1,26 @@
 import {
   COMPACTION_ABSOLUTE_THRESHOLD,
   COMPACTION_TOMBSTONE_RATIO,
+  DEFAULT_HNSW_M,
   ErrorCodes,
   NarsilError,
 } from '#platform/vector-core-host'
 import type { VectorEntry } from '../../types/internal'
 import type { VectorMetric } from '../brute-force'
+import { graphOrdinalCapacity } from '../field-capacity'
 import type { OsqQuantizer } from '../osq/types'
 import type { VectorStore } from '../vector-store'
 import { adjacencySlots, graphBytes, hasNode } from './adjacency'
 import { connectOffThread, connectOnThisThread } from './connect-in-turns'
 import { connectAfterBuild } from './connect-unreached'
 import { copyGraphHandles } from './copy'
-import { createSharedGraphHandles, GRAPH_RETIRED, GRAPH_UNLINKED_NODES, type SharedGraphHandles } from './handles'
+import {
+  createSharedGraphHandles,
+  GRAPH_RETIRED,
+  GRAPH_UNLINKED_NODES,
+  type SharedGraphHandles,
+  type SharedGraphShape,
+} from './handles'
 import { lockGraphExclusive, unlockGraphExclusive } from './locks'
 import {
   compactTombstones as compactTombstonesOp,
@@ -136,15 +144,14 @@ export function createHNSWIndex(
   quantizer?: OsqQuantizer,
   handles?: SharedGraphHandles,
 ): HNSWIndex {
-  const M = config?.m ?? 16
-  const shared =
-    handles ??
-    createSharedGraphHandles({
-      m: M,
-      mMax0: M * 2,
-      efConstruction: config?.efConstruction ?? 200,
-      metric: config?.metric ?? 'cosine',
-    })
+  const M = config?.m ?? DEFAULT_HNSW_M
+  const shape: SharedGraphShape = {
+    m: M,
+    mMax0: M * 2,
+    efConstruction: config?.efConstruction ?? 200,
+    metric: config?.metric ?? 'cosine',
+  }
+  const shared = handles ?? createSharedGraphHandles(shape, graphOrdinalCapacity(store, shape))
   const state: HNSWGraphState = openGraphState(shared, dimension, store, quantizer, 0)
   const docIdOf = (ord: number) => store.docIdForOrdinal(ord)
 

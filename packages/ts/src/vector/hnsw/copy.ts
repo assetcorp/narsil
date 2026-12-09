@@ -1,3 +1,4 @@
+import { graphOrdinalCapacity } from '../field-capacity'
 import { fixedView } from '../shared-buffers/growable'
 import {
   adjacencySlots,
@@ -34,7 +35,7 @@ const COPIED_HEADER_WORDS = [
 export function copyGraphHandles(state: HNSWGraphState): SharedGraphHandles {
   const source = state.adjacency
   rebindNodes(source)
-  const handles = createSharedGraphHandles(graphShapeOf(source.header))
+  const handles = createSharedGraphHandles(graphShapeOf(source.header), graphOrdinalCapacity(state.store, source))
   const target = openAdjacency(handles, source.m, source.mMax0)
   const slots = adjacencySlots(source)
   const used = upperUsed(source)

@@ -1,5 +1,6 @@
 import { expandSynonyms } from '#platform/synonym-expansion'
 import { ErrorCodes, NarsilError } from '../../errors'
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeSynonymTable } from '../../vector/native/types/synonyms'
 import { SYNONYM_EXPANSION_CACHE_ENTRIES, SYNONYMS_ADDED_PER_QUERY } from './constants'
 
@@ -42,7 +43,7 @@ export function synonymSelection(
       const synonyms: string[] = []
       for (let at = offsets[group]; at < offsets[group + 1]; at++) {
         const rank = selected[at]
-        synonyms.push(decoder.decode(table.tokens.subarray(table.offsets[rank], table.offsets[rank + 1])))
+        synonyms.push(decodeText(decoder, table.tokens.subarray(table.offsets[rank], table.offsets[rank + 1])))
       }
       groups.set(tokens[queries[group]], Object.freeze(synonyms))
     }

@@ -35,6 +35,7 @@ export {
   MIN_RANK_CONSTANT,
   RESULT_WINDOW,
 } from '../../search/constants'
+export { decodeText } from '../../serialization/shared-text'
 export { WORKER_YOUNG_GENERATION_MB } from '../../workers/constants'
 export { resolveWorkerEntry } from '../../workers/entry-point'
 export { noteThreadSlotGone, noteThreadSlotLive } from '../../workers/thread-slot'
@@ -51,6 +52,7 @@ export {
   VECTOR_SEARCH_LOAD_TIMEOUT_MS,
   VECTOR_SEARCH_TIMEOUT_MS,
 } from '../constants'
+export { fieldOrdinalCapacity } from '../field-capacity'
 export { createHNSWIndex } from '../hnsw'
 export { GRAPH_RETIRED } from '../hnsw/handles'
 export { shuffleInPlace, shuffleStep } from '../hnsw/insertion-order'

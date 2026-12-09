@@ -1,5 +1,6 @@
 import { mergeKeywords } from '#platform/segment-merges'
 import { ErrorCodes, NarsilError } from '../../errors'
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeFrozenStrings } from '../../vector/native/types/frozen-segments'
 import type { NativeKeywordMergeInput, NativeKeywordMergeOutput } from '../../vector/native/types/segment-merge'
 import { SegmentRefusal } from '../segment-writes/status'
@@ -32,7 +33,7 @@ function allocate(sizes: Uint32Array, documents: number, fields: number): Native
 }
 
 export function mergeTextAt(table: NativeFrozenStrings, at: number): string {
-  return decoder.decode(table.text.subarray(table.offsets[at], table.offsets[at + 1]))
+  return decodeText(decoder, table.text.subarray(table.offsets[at], table.offsets[at + 1]))
 }
 
 export function mergeKeywordSources(

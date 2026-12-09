@@ -36,6 +36,7 @@ export interface HeldReplacement {
 
 export interface ColdVectorHold {
   readonly field: ColdVectorField
+  readonly maxOrdinals: number
   readonly loaded: Promise<void>
   readonly written: Map<string, HeldVector>
   readonly removedNumbers: Set<number>
@@ -62,6 +63,7 @@ export function beginColdHold(
 ): ColdVectorHold {
   const hold: ColdVectorHold = {
     field,
+    maxOrdinals: state.store.maxOrdinals,
     loaded,
     loadWanted,
     written: new Map(),

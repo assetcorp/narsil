@@ -1,3 +1,4 @@
+import { decodeText } from '#platform/storage-host'
 import { openPagedSegmentScan } from '../../paged/segment-scan'
 import { isPagedSegmentFile } from '../../paged/verify'
 import { REWRITE_ABOVE_REMOVED_DOCUMENT_SHARE } from '../constants'
@@ -45,7 +46,7 @@ async function readSegmentIds(store: CheckpointStore, ref: SegmentRef): Promise<
   const table = contents.arrays.idTable
   const ids: string[] = new Array(contents.arrays.documentCount)
   for (let ordinal = 0; ordinal < ids.length; ordinal++) {
-    ids[ordinal] = decoder.decode(table.blob.subarray(table.offsets[ordinal], table.offsets[ordinal + 1]))
+    ids[ordinal] = decodeText(decoder, table.blob.subarray(table.offsets[ordinal], table.offsets[ordinal + 1]))
   }
   return { ids, tombstones: contents.tombstones }
 }

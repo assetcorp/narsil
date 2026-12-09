@@ -1,16 +1,20 @@
 import { ErrorCodes, NarsilError } from '#platform/vector-core-host'
 import { reserveVectorRegion } from '#platform/vector-memory-limits'
 
+export function reservationRefused(maxBytes: number, err: unknown): Error {
+  if (err instanceof NarsilError) return err
+  return new NarsilError(
+    ErrorCodes.PARTITION_CAPACITY_EXCEEDED,
+    `The device could not reserve ${maxBytes} bytes of address space for a vector structure. Remove vector fields or indexes that the app no longer needs.`,
+    { bytes: maxBytes, cause: err instanceof Error ? err.message : String(err) },
+  )
+}
+
 function reserve(maxBytes: number): ArrayBuffer | null {
   try {
     return reserveVectorRegion(maxBytes)
   } catch (err) {
-    if (err instanceof NarsilError) throw err
-    throw new NarsilError(
-      ErrorCodes.PARTITION_CAPACITY_EXCEEDED,
-      `The device could not reserve ${maxBytes} bytes of address space for a vector structure. Remove vector fields or indexes that the app no longer needs.`,
-      { bytes: maxBytes, cause: err instanceof Error ? err.message : String(err) },
-    )
+    throw reservationRefused(maxBytes, err)
   }
 }
 

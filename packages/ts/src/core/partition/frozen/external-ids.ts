@@ -1,3 +1,4 @@
+import { decodeText } from '../../../serialization/shared-text'
 import { compareCodePoints } from '../../ordering'
 import { codePointOrder, compareBytes, encodeLookupKey, encodeStringBlob } from './string-blob'
 
@@ -33,7 +34,7 @@ export function wrapExternalIdTable(data: ExternalIdTableData): ExternalIdTable 
   function idAt(ordinal: number): string {
     let id = decoded[ordinal]
     if (id === undefined) {
-      id = decoder.decode(blob.subarray(offsets[ordinal], offsets[ordinal + 1]))
+      id = decodeText(decoder, blob.subarray(offsets[ordinal], offsets[ordinal + 1]))
       decoded[ordinal] = id
       decodedOrdinals.set(id, ordinal)
     }

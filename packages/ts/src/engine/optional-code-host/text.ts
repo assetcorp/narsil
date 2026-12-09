@@ -12,12 +12,14 @@ import { combinePostingLists } from '../../core/synonyms/combined-postings'
 import { lookupExact, lookupPrefix } from '../../core/term-table/portable'
 import { liveFrequency, termCount, termText } from '../../core/term-table/read'
 import { tokenize } from '../../core/tokenizer'
+import { decodeText, unsharedBytes } from '../../serialization/shared-text'
 
 export function textHostPart() {
   return {
     captureFrozen,
     captureSegment,
     combinePostingLists,
+    decodeText,
     expansionSource,
     foldedSpellingSinks,
     fuzzyPrefixOf,
@@ -36,6 +38,7 @@ export function textHostPart() {
     termCount,
     termText,
     tokenize,
+    unsharedBytes,
     withUnpairedSurrogatesReplaced,
   }
 }

@@ -135,6 +135,7 @@ export interface SharedVectorStoreHandles {
     layout: VectorBlockLayout;
     layoutRevision: number;
     magnitudes: GrowableBuffer;
+    maxOrdinals: number;
     partitions: GrowableBuffer;
     pins: BigInt64Array;
     present: GrowableBuffer;

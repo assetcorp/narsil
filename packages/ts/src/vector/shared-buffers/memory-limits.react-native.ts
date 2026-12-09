@@ -12,6 +12,7 @@ export const VECTOR_MEMORY_LIMITS: VectorMemoryLimits = {
   maxOrdinals: MAX_VECTOR_ORDINALS_ON_A_PHONE,
   maxDocIdTableBytes: MAX_DOC_ID_TABLE_BYTES_ON_A_PHONE,
   blockBytes: VECTOR_BLOCK_BYTES_ON_A_PHONE,
+  fullCapacityMaxM: Number.POSITIVE_INFINITY,
 }
 
 export function reserveVectorRegion(bytes: number): ArrayBuffer | null {

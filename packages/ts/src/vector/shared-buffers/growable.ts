@@ -1,6 +1,6 @@
 import { ErrorCodes, NarsilError } from '#platform/vector-core-host'
 import { allocateFixedRegion } from '#platform/vector-memory-limits'
-import { createRegionBuffer } from './region'
+import { createRegionBuffer, reservationRefused } from './region'
 
 /**
  * This buffer grows in place, so a typed array built over it without an
@@ -17,13 +17,21 @@ export function sharedMemoryAvailable(): boolean {
 
 const resizableBuffersAvailable = typeof (ArrayBuffer.prototype as { resize?: unknown }).resize === 'function'
 
-export function createGrowableBuffer(initialBytes: number, maxBytes: number): GrowableBuffer {
-  const initial = Math.min(initialBytes, maxBytes)
+function reserveGrowableBuffer(initial: number, maxBytes: number): GrowableBuffer {
   if (sharedMemoryAvailable()) {
     return new SharedArrayBuffer(initial, { maxByteLength: maxBytes })
   }
   const region = resizableBuffersAvailable ? null : createRegionBuffer(initial, maxBytes)
   return region ?? new ArrayBuffer(initial, { maxByteLength: maxBytes })
+}
+
+export function createGrowableBuffer(initialBytes: number, maxBytes: number): GrowableBuffer {
+  const initial = Math.min(initialBytes, maxBytes)
+  try {
+    return reserveGrowableBuffer(initial, maxBytes)
+  } catch (err) {
+    throw reservationRefused(maxBytes, err)
+  }
 }
 
 export function createFixedBuffer(bytes: number): GrowableBuffer {

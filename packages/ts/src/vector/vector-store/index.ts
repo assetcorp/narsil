@@ -1,6 +1,7 @@
 import {
   createDocIdMap,
   ErrorCodes,
+  fieldOrdinalCapacity,
   IN_MEMORY,
   NarsilError,
   STORE_LIVE_COUNT,
@@ -70,8 +71,9 @@ export type {
 export function createVectorStore(options?: VectorStoreOptions): VectorStore {
   const codeBits: OsqBits | null = options?.codeBits ?? null
   const blockBytes = Math.min(options?.blockBytes ?? VECTOR_MEMORY_LIMITS.blockBytes, VECTOR_MEMORY_LIMITS.blockBytes)
+  const maxOrdinals = fieldOrdinalCapacity(options?.graphM)
   const state: StoreState = {
-    open: options?.dimension === undefined ? null : openHandles(options.dimension, codeBits, blockBytes),
+    open: options?.dimension === undefined ? null : openHandles(options.dimension, codeBits, blockBytes, maxOrdinals),
     docToOrd: createDocIdMap<number>(),
     ordToDoc: [],
     replacedOrdinals: new Set<number>(),
@@ -109,7 +111,7 @@ export function createVectorStore(options?: VectorStoreOptions): VectorStore {
   }
 
   function openFor(dimension: number): OpenStore {
-    state.open ??= openHandles(dimension, codeBits, blockBytes)
+    state.open ??= openHandles(dimension, codeBits, blockBytes, maxOrdinals)
     return state.open
   }
 
@@ -119,6 +121,8 @@ export function createVectorStore(options?: VectorStoreOptions): VectorStore {
     get size() {
       return state.liveCount
     },
+
+    maxOrdinals,
 
     get slots() {
       return ordToDoc.length

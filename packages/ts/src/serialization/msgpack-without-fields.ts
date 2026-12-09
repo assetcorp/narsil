@@ -1,4 +1,4 @@
-import { decode, headerAt, MAP_TAGS } from '#platform/segment-codec-host'
+import { decode, decodeText, headerAt, MAP_TAGS } from '#platform/segment-codec-host'
 
 import type { ValueHeader } from './msgpack-header'
 
@@ -32,7 +32,7 @@ function stringKeyAt(bytes: Uint8Array, view: DataView, offset: number): { key: 
   const end = offset + header.headerBytes + header.bodyBytes
   if (!isString || end > bytes.length) return null
   try {
-    return { key: keyDecoder.decode(bytes.subarray(offset + header.headerBytes, end)), end }
+    return { key: decodeText(keyDecoder, bytes.subarray(offset + header.headerBytes, end)), end }
   } catch {
     return null
   }

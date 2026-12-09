@@ -1,3 +1,4 @@
+import { decodeText } from '../../../serialization/shared-text'
 import { compareCodePoints } from '../../ordering'
 import { encodeStringBlob } from '../frozen/string-blob'
 import type { FrozenTokenTable } from '../frozen/token-table'
@@ -93,7 +94,7 @@ export function countTableSpellings(
 ): void {
   const { spellings, spellingOffsets, spellingTokens, spellingCounts } = table
   for (let entry = 0; entry < spellingTokens.length; entry++) {
-    const spelling = decoder.decode(spellings.subarray(spellingOffsets[entry], spellingOffsets[entry + 1]))
+    const spelling = decodeText(decoder, spellings.subarray(spellingOffsets[entry], spellingOffsets[entry + 1]))
     countSpelling(
       counts,
       tokenTable.tokenAt(spellingTokens[entry]),

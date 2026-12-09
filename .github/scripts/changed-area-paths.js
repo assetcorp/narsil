@@ -231,6 +231,11 @@ const PATHS_BY_LANGUAGE_AREA = {
   vector_recall: {
     paths: ['packages/ts/src/vector/', 'packages/ts/src/__tests__/vector/recall.test.ts'],
   },
+  browser_vectors: {
+    paths: ['packages/ts/src/', 'packages/ts/wasm/', ...BUILD_CONFIG_FILES],
+    except: FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE,
+    keptInsideExcept: ['packages/ts/src/__tests__/e2e/browser-vector-restore/'],
+  },
   performance: {
     paths: [
       'packages/ts/src/',

@@ -1,3 +1,4 @@
+import { decodeText } from '../../../serialization/shared-text'
 import type { NativeTermDictionary } from '../../../vector/native/types/terms'
 import { codePointOrder, compareBytes, encodeLookupKey, encodeStringBlob } from './string-blob'
 
@@ -104,7 +105,7 @@ export function wrapFrozenTokenTable(data: FrozenTokenTableData): FrozenTokenTab
     tokenAt(sortedIndex: number): string {
       let token = decodedTokens[sortedIndex]
       if (token === undefined) {
-        token = decoder.decode(blob.subarray(offsets[sortedIndex], offsets[sortedIndex + 1]))
+        token = decodeText(decoder, blob.subarray(offsets[sortedIndex], offsets[sortedIndex + 1]))
         decodedTokens[sortedIndex] = token
       }
       return token

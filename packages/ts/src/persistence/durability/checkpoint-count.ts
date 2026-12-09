@@ -1,3 +1,4 @@
+import { decodeText } from '#platform/storage-host'
 import { countsAsLatestHolder, openPagedSegmentScan } from '../paged/segment-scan'
 import { isPagedSegmentFile } from '../paged/verify'
 import { countSnapshotBundleDocuments as countBundle, decodeSnapshotBundle } from './earlier-layout/bundle'
@@ -45,7 +46,7 @@ async function countCurrentLayout(store: CheckpointStore, manifest: SegmentManif
       for (const docId of contents.tombstones) live.delete(docId)
       const ids = contents.arrays.idTable
       for (let ordinal = 0; ordinal < contents.arrays.documentCount; ordinal++) {
-        live.add(decoder.decode(ids.blob.subarray(ids.offsets[ordinal], ids.offsets[ordinal + 1])))
+        live.add(decodeText(decoder, ids.blob.subarray(ids.offsets[ordinal], ids.offsets[ordinal + 1])))
       }
     }
     total += live.size

@@ -8,6 +8,7 @@ export {
   DOCUMENT_REPLY_ENVELOPE_DEPTH,
   MAX_DOCUMENT_ENCODING_DEPTH,
 } from './constants'
+export { unsharedBytes } from './shared-text'
 
 type EngineNames = Pick<
   OptionalCodeHost,
@@ -18,6 +19,7 @@ type EngineNames = Pick<
   | 'getNestedValue'
   | 'MAX_DOCUMENT_ENCODING_DEPTH'
   | 'NarsilError'
+  | 'unsharedBytes'
 >
 
 export function bindMsgpackHost(_host: EngineNames): void {}

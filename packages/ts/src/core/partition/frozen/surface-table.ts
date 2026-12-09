@@ -1,3 +1,4 @@
+import { decodeText } from '../../../serialization/shared-text'
 import type { SerializedSurfaceForms } from '../../../types/internal'
 import { encodeStringBlob } from './string-blob'
 
@@ -25,8 +26,8 @@ export function encodeSurfaceTable(forms: SerializedSurfaceForms): SurfaceTableD
 export function decodeSurfaceTable(table: SurfaceTableData): SerializedSurfaceForms {
   const forms: SerializedSurfaceForms = Object.create(null)
   for (let i = 0; i < table.counts.length; i++) {
-    const surface = decoder.decode(table.blob.subarray(table.offsets[2 * i], table.offsets[2 * i + 1]))
-    const token = decoder.decode(table.blob.subarray(table.offsets[2 * i + 1], table.offsets[2 * i + 2]))
+    const surface = decodeText(decoder, table.blob.subarray(table.offsets[2 * i], table.offsets[2 * i + 1]))
+    const token = decodeText(decoder, table.blob.subarray(table.offsets[2 * i + 1], table.offsets[2 * i + 2]))
     forms[surface] = [table.counts[i], token]
   }
   return forms

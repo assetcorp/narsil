@@ -100,19 +100,24 @@ function pagesFor(bytes: number): number {
   return Math.ceil(bytes / WASM_PAGE_BYTES)
 }
 
-function createSharedMemory(pages: number): WebAssembly.Memory | null {
+function createSharedMemory(pages: number, maximumPages: number): WebAssembly.Memory | null {
   if (!sharedMemoryAvailable() || typeof WebAssembly === 'undefined') return null
   try {
-    const memory = new WebAssembly.Memory({ initial: pages, maximum: MAX_WASM_PAGES, shared: true })
+    const memory = new WebAssembly.Memory({ initial: pages, maximum: maximumPages, shared: true })
     return createSharedArenaSimd(memory) === null ? null : memory
   } catch {
     return null
   }
 }
 
+function blockMaximumPages(layout: BlockGeometry, initialPages: number): number {
+  return Math.min(MAX_WASM_PAGES, Math.max(initialPages, pagesFor(fullBlockBytes(layout))))
+}
+
 export function createVectorBlock<Layout extends BlockGeometry>(layout: Layout): VectorBlockHandle<Layout> {
   const initialBytes = initialBlockBytes(layout)
-  const shared = createSharedMemory(pagesFor(initialBytes))
+  const initialPages = pagesFor(initialBytes)
+  const shared = createSharedMemory(initialPages, blockMaximumPages(layout, initialPages))
   if (shared !== null) return { layout, storage: { kind: 'shared-memory', memory: shared } }
 
   const simd = createArenaSimd()
