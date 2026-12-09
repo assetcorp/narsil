@@ -81,7 +81,7 @@ if (offenders.length > 0) {
   )
   for (const { file, late } of offenders) console.error(`  ${file}: ${late.join(', ')}`)
   console.error(
-    'Turbopack records such an export as the value that the binding holds while the module loads, so every reader of the export receives undefined.',
+    'Turbopack records an export that object destructuring fills as the value that the binding holds while the module loads, so every reader of that export receives undefined. The check refuses every destructuring shape, because another bundler release can treat the others the same way.',
   )
   console.error(
     'Export a function declaration that calls the bound value, or stop exporting the binding from the module that a bundler loads.',

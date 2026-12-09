@@ -215,10 +215,19 @@ describe('a Next.js page that Turbopack bundles', () => {
     const { port } = server.address() as AddressInfo
     browser = await chromium.launch()
     const page = await browser.newPage()
-    await page.goto(`http://127.0.0.1:${port}/`)
-    await page.waitForFunction(() => (document.getElementById('outcome')?.textContent ?? '') !== '', null, {
-      timeout: 120_000,
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
+    page.on('console', message => {
+      if (message.type() === 'error') pageErrors.push(message.text())
     })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    try {
+      await page.waitForFunction(() => (document.getElementById('outcome')?.textContent ?? '') !== '', null, {
+        timeout: 120_000,
+      })
+    } catch (error) {
+      throw new Error(`the page wrote no outcome; its errors were: ${JSON.stringify(pageErrors)}`, { cause: error })
+    }
     outcome = JSON.parse((await page.textContent('#outcome')) ?? '') as PageOutcome
   })
 
