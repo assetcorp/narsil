@@ -19,7 +19,6 @@ import {
   sequenceWritesOf,
   slotByteOffset,
   unplacedChunkCount,
-  VECTOR_MEMORY_LIMITS,
 } from '#platform/vector-host'
 import type { OrdinalFilter } from '../ordinal-filter'
 import type { OsqBits } from '../osq/quantize'
@@ -44,8 +43,13 @@ export interface OpenStore {
 
 export type OrdinalDocuments = ReadonlyArray<string | undefined>
 
-export function openHandles(dimension: number, codeBits: OsqBits | null, blockBytes: number): OpenStore {
-  const handles = createSharedVectorStoreHandles(dimension, codeBits, blockBytes)
+export function openHandles(
+  dimension: number,
+  codeBits: OsqBits | null,
+  blockBytes: number,
+  maxOrdinals: number,
+): OpenStore {
+  const handles = createSharedVectorStoreHandles(dimension, codeBits, blockBytes, maxOrdinals)
   return {
     handles,
     view: openSharedVectorStore(handles, 0),
@@ -140,8 +144,7 @@ function ensureFloatSlot(store: OpenStore, ordinal: number): void {
 const LONGEST_UTF8_BYTES_OF_A_UTF16_UNIT = 3
 const encoder = new TextEncoder()
 
-export function requireOrdinalWithinLimit(ordinal: number): void {
-  const maxOrdinals = VECTOR_MEMORY_LIMITS.maxOrdinals
+export function requireOrdinalWithinLimit(ordinal: number, maxOrdinals: number): void {
   if (ordinal < maxOrdinals) return
   throw new NarsilError(
     ErrorCodes.PARTITION_CAPACITY_EXCEEDED,
@@ -152,14 +155,14 @@ export function requireOrdinalWithinLimit(ordinal: number): void {
 
 export function requireRoomForSlot(store: OpenStore, docId: string): void {
   const { header, docIdBytes } = store.handles
-  requireOrdinalWithinLimit(Atomics.load(header, STORE_SLOTS))
+  requireOrdinalWithinLimit(Atomics.load(header, STORE_SLOTS), store.handles.maxOrdinals)
   const heldBytes = Atomics.load(header, STORE_DOC_ID_BYTES)
   if (heldBytes + docId.length * LONGEST_UTF8_BYTES_OF_A_UTF16_UNIT <= docIdBytes.maxByteLength) return
   requireBytesWithinLimit(heldBytes + encoder.encode(docId).length, docIdBytes.maxByteLength)
 }
 
 export function ensureOrdinal(store: OpenStore, ordinal: number, cold: boolean): void {
-  requireOrdinalWithinLimit(ordinal)
+  requireOrdinalWithinLimit(ordinal, store.handles.maxOrdinals)
   const { handles } = store
   growBufferTo(handles.magnitudes, (ordinal + 1) * 8)
   growBufferTo(handles.present, ordinal + 1)
@@ -187,7 +190,7 @@ function bufferGrowthBytes(buffer: GrowableBuffer, bytes: number): number {
 export function growthBytesFor(store: OpenStore, vectors: number): number {
   const { handles } = store
   const slots = Atomics.load(handles.header, STORE_SLOTS)
-  const last = Math.min(slots + vectors, VECTOR_MEMORY_LIMITS.maxOrdinals) - 1
+  const last = Math.min(slots + vectors, handles.maxOrdinals) - 1
   if (last < slots) return 0
   const idBytes = Atomics.load(handles.header, STORE_DOC_ID_BYTES)
   let bytes =

@@ -14,7 +14,7 @@ export function sameVector(held: Float32Array, vector: Float32Array): boolean {
 function claimsOfField(hold: ColdVectorHold, wanted: ColdFieldClaims): ColdFieldClaims {
   const atMost = hold.field.claimsAtMost
   const fits =
-    atMost.slots + wanted.slots <= VECTOR_MEMORY_LIMITS.maxOrdinals &&
+    atMost.slots + wanted.slots <= hold.maxOrdinals &&
     atMost.docIdBytes + wanted.docIdBytes <= VECTOR_MEMORY_LIMITS.maxDocIdTableBytes
   return fits ? atMost : hold.field.claims()
 }
@@ -23,7 +23,7 @@ export function requireRoomInHold(hold: ColdVectorHold, docId: string): ColdFiel
   const { reserved } = hold
   const wanted = { slots: reserved.slots + 1, docIdBytes: reserved.docIdBytes + encoder.encode(docId).length }
   const loaded = claimsOfField(hold, wanted)
-  requireOrdinalWithinLimit(loaded.slots + reserved.slots)
+  requireOrdinalWithinLimit(loaded.slots + reserved.slots, hold.maxOrdinals)
   requireBytesWithinLimit(loaded.docIdBytes + wanted.docIdBytes, VECTOR_MEMORY_LIMITS.maxDocIdTableBytes)
   return wanted
 }

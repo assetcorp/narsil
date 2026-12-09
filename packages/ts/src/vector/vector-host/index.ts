@@ -52,6 +52,7 @@ export {
   VECTOR_SEARCH_LOAD_TIMEOUT_MS,
   VECTOR_SEARCH_TIMEOUT_MS,
 } from '../constants'
+export { fieldOrdinalCapacity } from '../field-capacity'
 export { createHNSWIndex } from '../hnsw'
 export { GRAPH_RETIRED } from '../hnsw/handles'
 export { shuffleInPlace, shuffleStep } from '../hnsw/insertion-order'

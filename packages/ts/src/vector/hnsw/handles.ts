@@ -1,5 +1,4 @@
 import { INITIAL_UPPER_SLOTS, VECTOR_SCRATCH_SLOTS, VECTOR_STORE_INITIAL_CAPACITY } from '#platform/vector-core-host'
-import { VECTOR_MEMORY_LIMITS } from '#platform/vector-memory-limits'
 import type { VectorMetric } from '../brute-force'
 import { createFixedBuffer, createGrowableBuffer, type GrowableBuffer } from '../shared-buffers/growable'
 
@@ -76,11 +75,24 @@ export interface SharedGraphShape {
   metric: VectorMetric
 }
 
-function perOrdinal(bytesPerOrdinal: number, initialOrdinals: number): GrowableBuffer {
-  return createGrowableBuffer(initialOrdinals * bytesPerOrdinal, VECTOR_MEMORY_LIMITS.maxOrdinals * bytesPerOrdinal)
+function graphTableBytesPerOrdinal(m: number, mMax0: number) {
+  return {
+    nodeLevels: 1,
+    level0: (mMax0 + 2) * 4,
+    upperBase: 4,
+    upper: (m + 2) * 4,
+    locks: 4,
+    tombstones: 1,
+    incoming: 4,
+    nearestLinkDue: 1,
+  }
 }
 
-export function createSharedGraphHandles(shape: SharedGraphShape): SharedGraphHandles {
+export function graphBytesPerOrdinal(m: number, mMax0: number): number {
+  return Object.values(graphTableBytesPerOrdinal(m, mMax0)).reduce((sum, bytes) => sum + bytes, 0)
+}
+
+export function createSharedGraphHandles(shape: SharedGraphShape, maxOrdinals: number): SharedGraphHandles {
   const header = new Int32Array(createFixedBuffer(GRAPH_HEADER_WORDS * 4), 0, GRAPH_HEADER_WORDS)
   header[GRAPH_ENTRY_POINT] = -1
   header[GRAPH_TOP_LAYER] = -1
@@ -88,20 +100,21 @@ export function createSharedGraphHandles(shape: SharedGraphShape): SharedGraphHa
   header[GRAPH_MMAX0] = shape.mMax0
   header[GRAPH_EF_CONSTRUCTION] = shape.efConstruction
   header[GRAPH_METRIC] = Math.max(0, METRIC_CODES.indexOf(shape.metric))
-  const level0Stride = shape.mMax0 + 2
-  const upperStride = shape.m + 2
+  const sizes = graphTableBytesPerOrdinal(shape.m, shape.mMax0)
+  const table = (bytes: number, initialOrdinals: number) =>
+    createGrowableBuffer(initialOrdinals * bytes, maxOrdinals * bytes)
   const heldWords = VECTOR_SCRATCH_SLOTS * HELD_WORDS_PER_THREAD
 
   const handles: SharedGraphHandles = {
     header,
-    nodeLevels: perOrdinal(1, VECTOR_STORE_INITIAL_CAPACITY),
-    level0: perOrdinal(level0Stride * 4, VECTOR_STORE_INITIAL_CAPACITY),
-    upperBase: perOrdinal(4, VECTOR_STORE_INITIAL_CAPACITY),
-    upper: perOrdinal(upperStride * 4, INITIAL_UPPER_SLOTS),
-    locks: perOrdinal(4, VECTOR_STORE_INITIAL_CAPACITY),
-    tombstones: perOrdinal(1, VECTOR_STORE_INITIAL_CAPACITY),
-    incoming: perOrdinal(4, VECTOR_STORE_INITIAL_CAPACITY),
-    nearestLinkDue: perOrdinal(1, VECTOR_STORE_INITIAL_CAPACITY),
+    nodeLevels: table(sizes.nodeLevels, VECTOR_STORE_INITIAL_CAPACITY),
+    level0: table(sizes.level0, VECTOR_STORE_INITIAL_CAPACITY),
+    upperBase: table(sizes.upperBase, VECTOR_STORE_INITIAL_CAPACITY),
+    upper: table(sizes.upper, INITIAL_UPPER_SLOTS),
+    locks: table(sizes.locks, VECTOR_STORE_INITIAL_CAPACITY),
+    tombstones: table(sizes.tombstones, VECTOR_STORE_INITIAL_CAPACITY),
+    incoming: table(sizes.incoming, VECTOR_STORE_INITIAL_CAPACITY),
+    nearestLinkDue: table(sizes.nearestLinkDue, VECTOR_STORE_INITIAL_CAPACITY),
     heldLocks: new Int32Array(createFixedBuffer(heldWords * 4), 0, heldWords),
   }
   publishGraphCapacity(handles)

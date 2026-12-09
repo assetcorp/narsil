@@ -1,4 +1,5 @@
 import {
+  DEFAULT_HNSW_M,
   MAX_DOC_ID_TABLE_BYTES_IN_A_BROWSER,
   MAX_VECTOR_ORDINALS_IN_A_BROWSER,
   VECTOR_BLOCK_BYTES_IN_A_BROWSER,
@@ -16,6 +17,9 @@ export const VECTOR_MEMORY_LIMITS: VectorMemoryLimits = {
   },
   get blockBytes() {
     return VECTOR_BLOCK_BYTES_IN_A_BROWSER
+  },
+  get fullCapacityMaxM() {
+    return DEFAULT_HNSW_M
   },
 }
 

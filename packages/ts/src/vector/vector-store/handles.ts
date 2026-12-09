@@ -55,6 +55,8 @@ export function resetStoreHeader(header: Int32Array): void {
 export interface SharedVectorStoreHandles {
   /** Every vector of the field has this many components. */
   dimension: number
+  /** The field holds at most this many vectors, deleted ones included, which is the number its per-vector tables reserve room for. */
+  maxOrdinals: number
   /** Each level of a document code holds this many bits, and null where the field keeps no codes. */
   codeBits: OsqBits | null
   /** Every float block of the field follows this layout. */
@@ -125,15 +127,33 @@ export function unplacedChunkCount(ordinals: number): number {
   return Math.floor(ordinals / UNPLACED_FLAG_CHUNK_ORDINALS) + 1
 }
 
-function perOrdinal(bytesPerOrdinal: number): GrowableBuffer {
-  return createGrowableBuffer(
-    VECTOR_STORE_INITIAL_CAPACITY * bytesPerOrdinal,
-    (VECTOR_MEMORY_LIMITS.maxOrdinals + 1) * bytesPerOrdinal,
-  )
+const STORE_TABLE_BYTES_PER_ORDINAL = {
+  magnitudes: 8,
+  present: 1,
+  unplaced: 1,
+  removed: 1,
+  partitions: 4,
+  docIdOffsets: 4,
+  codePresent: 1,
+  diskFile: 4,
+  diskOffset: 4,
+  bornAt: SEQUENCE_BYTES,
+  retiredAt: SEQUENCE_BYTES,
+}
+const UNPLACED_CHUNK_BYTES = 4
+
+const STORE_BYTES_PER_ORDINAL = Object.values(STORE_TABLE_BYTES_PER_ORDINAL).reduce((sum, bytes) => sum + bytes, 0)
+
+export function storeReservedBytes(maxOrdinals: number): number {
+  return (maxOrdinals + 1) * STORE_BYTES_PER_ORDINAL + unplacedChunkCount(maxOrdinals) * UNPLACED_CHUNK_BYTES
 }
 
-function inMemoryTable(): GrowableBuffer {
-  const buffer = perOrdinal(4)
+function perOrdinal(bytesPerOrdinal: number, maxOrdinals: number): GrowableBuffer {
+  return createGrowableBuffer(VECTOR_STORE_INITIAL_CAPACITY * bytesPerOrdinal, (maxOrdinals + 1) * bytesPerOrdinal)
+}
+
+function inMemoryTable(maxOrdinals: number): GrowableBuffer {
+  const buffer = perOrdinal(STORE_TABLE_BYTES_PER_ORDINAL.diskFile, maxOrdinals)
   new Int32Array(buffer, 0, buffer.byteLength / 4).fill(IN_MEMORY)
   return buffer
 }
@@ -141,10 +161,14 @@ function inMemoryTable(): GrowableBuffer {
 export function createSharedVectorStoreHandles(
   dimension: number,
   codeBits: OsqBits | null,
-  blockBytes: number = VECTOR_MEMORY_LIMITS.blockBytes,
+  blockBytes: number,
+  maxOrdinals: number,
 ): SharedVectorStoreHandles {
+  const table = (bytes: number) => perOrdinal(bytes, maxOrdinals)
+  const sizes = STORE_TABLE_BYTES_PER_ORDINAL
   return {
     dimension,
+    maxOrdinals,
     codeBits,
     layout: computeVectorBlockLayout(dimension, blockBytes),
     codeLayout: codeBits === null ? null : computeCodeBlockLayout(dimension, codeBits),
@@ -153,20 +177,20 @@ export function createSharedVectorStoreHandles(
     blocks: [],
     codeBlocks: [],
     vectorFiles: [],
-    magnitudes: perOrdinal(8),
-    present: perOrdinal(1),
-    unplaced: perOrdinal(1),
-    unplacedChunks: createGrowableBuffer(4, unplacedChunkCount(VECTOR_MEMORY_LIMITS.maxOrdinals) * 4),
-    removed: perOrdinal(1),
-    partitions: perOrdinal(4),
+    magnitudes: table(sizes.magnitudes),
+    present: table(sizes.present),
+    unplaced: table(sizes.unplaced),
+    unplacedChunks: createGrowableBuffer(UNPLACED_CHUNK_BYTES, unplacedChunkCount(maxOrdinals) * UNPLACED_CHUNK_BYTES),
+    removed: table(sizes.removed),
+    partitions: table(sizes.partitions),
     docIdBytes: createGrowableBuffer(VECTOR_STORE_INITIAL_CAPACITY * 16, VECTOR_MEMORY_LIMITS.maxDocIdTableBytes),
-    docIdOffsets: perOrdinal(4),
-    codePresent: perOrdinal(1),
-    diskFile: inMemoryTable(),
-    diskOffset: perOrdinal(4),
+    docIdOffsets: table(sizes.docIdOffsets),
+    codePresent: table(sizes.codePresent),
+    diskFile: inMemoryTable(maxOrdinals),
+    diskOffset: table(sizes.diskOffset),
     centroid: fixedFloat32(dimension),
-    bornAt: perOrdinal(SEQUENCE_BYTES),
-    retiredAt: perOrdinal(SEQUENCE_BYTES),
+    bornAt: table(sizes.bornAt),
+    retiredAt: table(sizes.retiredAt),
     pins: new BigInt64Array(createFixedBuffer(VECTOR_SCRATCH_SLOTS * SEQUENCE_BYTES), 0, VECTOR_SCRATCH_SLOTS),
   }
 }

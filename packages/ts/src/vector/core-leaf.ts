@@ -18,6 +18,7 @@ export {
   UI_THREAD_HOP_BEFORE_TURN_WITHIN_MS,
   UI_THREAD_TURN_BUDGET_MS,
 } from '../runtime/constants'
+export { fieldOrdinalCapacity } from './field-capacity'
 export { createHNSWIndex } from './hnsw'
 export { GRAPH_RETIRED } from './hnsw/handles'
 export { shuffleInPlace, shuffleStep } from './hnsw/insertion-order'

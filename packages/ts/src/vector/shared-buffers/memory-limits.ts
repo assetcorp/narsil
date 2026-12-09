@@ -4,6 +4,7 @@ export interface VectorMemoryLimits {
   maxOrdinals: number
   maxDocIdTableBytes: number
   blockBytes: number
+  fullCapacityMaxM: number
 }
 
 export const VECTOR_MEMORY_LIMITS: VectorMemoryLimits = {
@@ -16,6 +17,7 @@ export const VECTOR_MEMORY_LIMITS: VectorMemoryLimits = {
   get blockBytes() {
     return VECTOR_BLOCK_MAX_BYTES
   },
+  fullCapacityMaxM: Number.POSITIVE_INFINITY,
 }
 
 export function reserveVectorRegion(_bytes: number): ArrayBuffer | null {

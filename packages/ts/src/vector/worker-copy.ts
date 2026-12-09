@@ -66,7 +66,11 @@ function restoreQuantizer(snapshot: WorkerCopySnapshot, store: VectorStore): Osq
 }
 
 export function restoreWorkerCopy(snapshot: WorkerCopySnapshot): WorkerCopy {
-  const store = createVectorStore({ dimension: snapshot.dimension, codeBits: osqBitsOf(snapshot.quantization) })
+  const store = createVectorStore({
+    dimension: snapshot.dimension,
+    codeBits: osqBitsOf(snapshot.quantization),
+    graphM: snapshot.graph.m,
+  })
   store.restoreSnapshot(snapshot.store)
 
   const tombstones = new Set(snapshot.tombstones)

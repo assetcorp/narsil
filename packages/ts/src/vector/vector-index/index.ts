@@ -128,6 +128,7 @@ export function createVectorIndex(
   const store = createVectorStore({
     dimension,
     codeBits,
+    graphM: hnswConfig?.m,
     ...(storage === 'disk' ? { blockBytes: DISK_STORAGE_BLOCK_BYTES } : {}),
   })
 

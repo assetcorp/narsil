@@ -22,6 +22,10 @@ const LONGEST_DOCUMENT_ID = 512
 const BROWSER_DOCUMENT_ID_BYTES = 67_108_864
 const OVERSIZED_DOCUMENTS = Math.floor(BROWSER_DOCUMENT_ID_BYTES / LONGEST_DOCUMENT_ID) + 1
 const OVERSIZED_BATCH = 10_000
+const BROWSER_VECTOR_CAP = 1_048_576
+const DEFAULT_M = 16
+const WIDEST_M = 512
+const STORE_BYTES_PER_VECTOR = 8 + 1 + 1 + 1 + 4 + 4 + 1 + 4 + 4 + 8 + 8
 const WORDS = ['tent', 'river', 'olive', 'lamp', 'stone', 'cedar', 'harbour', 'meadow']
 const PROBED_WORD = 'harbour'
 const CONTENT_TYPES: Record<string, string> = {
@@ -72,6 +76,15 @@ globalThis.restoreInPage = async plan => {
     }
     afterRefusal = await nearestTo(narsil, first, plan.probes[0])
   }
+  const capacity = []
+  for (const name of plan.capacityChecks) {
+    try {
+      await narsil.restore(name, await fetchBytes(name))
+      capacity.push({ name, restored: await narsil.countDocuments(name), code: null })
+    } catch (err) {
+      capacity.push({ name, restored: null, code: String(err?.code) })
+    }
+  }
   return {
     isolated: globalThis.crossOriginIsolated === true,
     restored: await narsil.countDocuments(first),
@@ -79,6 +92,7 @@ globalThis.restoreInPage = async plan => {
     keywordIds: keyword.hits.map(hit => hit.id).sort(),
     refusal,
     afterRefusal,
+    capacity,
   }
 }
 `
@@ -107,6 +121,7 @@ interface PageReport {
   keywordIds: string[]
   refusal: { code: string } | null
   afterRefusal: string | null
+  capacity: Array<{ name: string; restored: number | null; code: string | null }>
 }
 
 interface PagePlan {
@@ -114,6 +129,7 @@ interface PagePlan {
   probes: Probe[]
   word: string
   oversized: string | null
+  capacityChecks: string[]
 }
 
 interface RestoringPage {
@@ -154,10 +170,31 @@ async function bytesOf(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
   return bytes
 }
 
-async function catalogueSnapshot(documents: Catalogued[]): Promise<Uint8Array> {
+function browserFieldReservedBytes(vectors: number, m: number): number {
+  const storeBytes = (vectors + 1) * STORE_BYTES_PER_VECTOR + (Math.floor(vectors / 1024) + 1) * 4
+  const graphBytesPerVector = 1 + (2 * m + 2) * 4 + 4 + (m + 2) * 4 + 4 + 1 + 4 + 1
+  return storeBytes + vectors * graphBytesPerVector
+}
+
+function browserVectorCap(m: number): number {
+  const budget = browserFieldReservedBytes(BROWSER_VECTOR_CAP, DEFAULT_M)
+  let fits = 0
+  let tooMany = BROWSER_VECTOR_CAP + 1
+  while (tooMany - fits > 1) {
+    const middle = Math.floor((fits + tooMany) / 2)
+    if (browserFieldReservedBytes(middle, m) <= budget) fits = middle
+    else tooMany = middle
+  }
+  return fits
+}
+
+async function catalogueSnapshot(documents: Catalogued[], m = DEFAULT_M): Promise<Uint8Array> {
   const narsil = await createNarsil({ workers: { enabled: false } })
   try {
-    await narsil.createIndex('catalogue', { schema: { title: 'string', embedding: `vector[${DIMENSION}]` } })
+    await narsil.createIndex('catalogue', {
+      schema: { title: 'string', embedding: `vector[${DIMENSION}]` },
+      vectorPromotion: { hnswConfig: { m } },
+    })
     await narsil.insertBatch('catalogue', documents)
     await narsil.optimizeVectors('catalogue')
     return await bytesOf(await narsil.snapshot('catalogue'))
@@ -183,6 +220,26 @@ async function oversizedSnapshot(): Promise<Uint8Array> {
       await narsil.insertBatch('oversized', batch)
     }
     return await bytesOf(await narsil.snapshot('oversized'))
+  } finally {
+    await narsil.shutdown()
+  }
+}
+
+async function wideGraphSnapshot(vectors: number): Promise<Uint8Array> {
+  const narsil = await createNarsil({ workers: { enabled: false } })
+  try {
+    await narsil.createIndex('wide', {
+      schema: { embedding: 'vector[2]' },
+      vectorPromotion: { threshold: vectors + 1, hnswConfig: { m: WIDEST_M } },
+    })
+    const random = seededRandom(11)
+    for (let start = 0; start < vectors; start += OVERSIZED_BATCH) {
+      const end = Math.min(vectors, start + OVERSIZED_BATCH)
+      const batch: Array<{ id: string; embedding: number[] }> = []
+      for (let i = start; i < end; i++) batch.push({ id: `wide-${i}`, embedding: [random(), random()] })
+      await narsil.insertBatch('wide', batch)
+    }
+    return await bytesOf(await narsil.snapshot('wide'))
   } finally {
     await narsil.shutdown()
   }
@@ -257,6 +314,7 @@ describe('a vector index snapshot restored in a browser page', () => {
     .filter(document => document.title.split(' ').includes(PROBED_WORD))
     .map(document => document.id)
     .sort()
+  const wideCap = browserVectorCap(WIDEST_M)
   const snapshots = new Map<string, Uint8Array>()
   const browsers = new Map<string, Browser>()
   let server: Server | null = null
@@ -265,6 +323,9 @@ describe('a vector index snapshot restored in a browser page', () => {
   beforeAll(async () => {
     snapshots.set('catalogue', await catalogueSnapshot(documents))
     snapshots.set('oversized', await oversizedSnapshot())
+    snapshots.set('wide-catalogue', await catalogueSnapshot(documents, WIDEST_M))
+    snapshots.set('wide-at-capacity', await wideGraphSnapshot(wideCap))
+    snapshots.set('wide-over-capacity', await wideGraphSnapshot(wideCap + 1))
     server = await startServer(snapshots)
     origin = `http://localhost:${(server.address() as AddressInfo).port}`
     for (const [name, type] of BROWSERS) browsers.set(name, await type.launch())
@@ -296,6 +357,7 @@ describe('a vector index snapshot restored in a browser page', () => {
         probes,
         word: PROBED_WORD,
         oversized: null,
+        capacityChecks: [],
       })
       expect(report.isolated).toBe(isolated)
       expect(report.restored).toBe(DOCUMENTS)
@@ -313,6 +375,7 @@ describe('a vector index snapshot restored in a browser page', () => {
         probes: probed,
         word: PROBED_WORD,
         oversized: null,
+        capacityChecks: [],
       })
       const expected = probed.map(probe => ({ wanted: probe.id, found: probe.id }))
       expect(report.nearest).toEqual(Array.from({ length: INDEXES_IN_ONE_PAGE }, () => expected).flat())
@@ -324,9 +387,31 @@ describe('a vector index snapshot restored in a browser page', () => {
         probes: probes.slice(0, 1),
         word: PROBED_WORD,
         oversized: 'oversized',
+        capacityChecks: [],
       })
       expect(report.refusal).toEqual({ code: ErrorCodes.PARTITION_CAPACITY_EXCEEDED })
       expect(report.afterRefusal).toBe(probes[0].id)
+    })
+
+    it.each([
+      false,
+      true,
+    ])(`restores ${INDEXES_IN_ONE_PAGE} indexes with m ${WIDEST_M} and refuses one vector past the cap with isolation %s`, async isolated => {
+      const probed = probes.slice(0, 2)
+      const report = await runPlan(browserName, isolated, {
+        snapshots: Array.from({ length: INDEXES_IN_ONE_PAGE }, () => 'wide-catalogue'),
+        probes: probed,
+        word: PROBED_WORD,
+        oversized: null,
+        capacityChecks: ['wide-at-capacity', 'wide-over-capacity'],
+      })
+      const expected = probed.map(probe => ({ wanted: probe.id, found: probe.id }))
+      expect(report.isolated).toBe(isolated)
+      expect(report.nearest).toEqual(Array.from({ length: INDEXES_IN_ONE_PAGE }, () => expected).flat())
+      expect(report.capacity).toEqual([
+        { name: 'wide-at-capacity', restored: wideCap, code: null },
+        { name: 'wide-over-capacity', restored: null, code: ErrorCodes.PARTITION_CAPACITY_EXCEEDED },
+      ])
     })
   })
 })

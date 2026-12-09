@@ -60,6 +60,8 @@ export interface VectorStoreOptions {
   codeBits?: OsqBits | null
   /** One float block may reach this many bytes, which a field kept on disk sets low so that the store releases a block soon after a checkpoint. */
   blockBytes?: number
+  /** The field's graph keeps this many neighbours per node on an upper layer, which sets how many vectors the field can reserve room for. */
+  graphM?: number
 }
 
 export interface DiskLocation {
@@ -69,6 +71,8 @@ export interface DiskLocation {
 
 export interface VectorStore extends VectorBuildReader {
   readonly size: number
+  /** The field holds at most this many vectors, deleted ones included, until it is rebuilt. */
+  readonly maxOrdinals: number
   /** Each level of a document code holds this many bits, and null where the store keeps no codes. */
   readonly codeBits: OsqBits | null
   /** This reads true once every stored vector names the partition it belongs to. */

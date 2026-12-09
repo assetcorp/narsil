@@ -70,6 +70,7 @@ type VectorCore1Names = Pick<
   | 'createOsqQuantizer'
   | 'createSharedVectorStoreHandles'
   | 'createVectorBlock'
+  | 'fieldOrdinalCapacity'
   | 'createVectorFileReader'
   | 'defaultQuantizationFor'
   | 'deserialize'
@@ -145,6 +146,7 @@ export let createOrdinalFilter: VectorCore1Names['createOrdinalFilter']
 export let createOsqQuantizer: VectorCore1Names['createOsqQuantizer']
 export let createSharedVectorStoreHandles: VectorCore1Names['createSharedVectorStoreHandles']
 export let createVectorBlock: VectorCore1Names['createVectorBlock']
+export let fieldOrdinalCapacity: VectorCore1Names['fieldOrdinalCapacity']
 export let createVectorFileReader: VectorCore1Names['createVectorFileReader']
 export let defaultQuantizationFor: VectorCore1Names['defaultQuantizationFor']
 export let deserialize: VectorCore1Names['deserialize']
@@ -221,6 +223,7 @@ export function bindVectorCore1Names(vectorCore: VectorCore1Names): void {
     createOsqQuantizer,
     createSharedVectorStoreHandles,
     createVectorBlock,
+    fieldOrdinalCapacity,
     createVectorFileReader,
     defaultQuantizationFor,
     deserialize,
