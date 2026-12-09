@@ -1,3 +1,13 @@
+## 0.4.9 (2026-12-09)
+
+### 🩹 Fixes
+
+- **ts:** export real functions from lazy browser chunks so Turbopack bundles can call them ([0b9033aa](https://github.com/assetcorp/narsil/commit/0b9033aa))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.4.8 (2026-12-09)
 
 ### 🩹 Fixes
