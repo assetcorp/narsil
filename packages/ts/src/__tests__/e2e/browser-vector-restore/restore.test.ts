@@ -303,9 +303,12 @@ describe('a vector index snapshot restored in a browser page', () => {
       expect(report.keywordIds).toEqual(expectedKeywordIds)
     })
 
-    it(`restores ${INDEXES_IN_ONE_PAGE} vector indexes into one page and searches each`, async () => {
+    it.each([
+      false,
+      true,
+    ])(`restores ${INDEXES_IN_ONE_PAGE} vector indexes into one page and searches each with isolation %s`, async isolated => {
       const probed = probes.slice(0, 2)
-      const report = await runPlan(browserName, false, {
+      const report = await runPlan(browserName, isolated, {
         snapshots: Array.from({ length: INDEXES_IN_ONE_PAGE }, () => 'catalogue'),
         probes: probed,
         word: PROBED_WORD,
