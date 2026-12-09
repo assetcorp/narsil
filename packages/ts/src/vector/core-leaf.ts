@@ -7,7 +7,7 @@ export {
   turnsAreBudgeted,
   yieldBackgroundTurn,
 } from '#platform/shared-turns'
-export * from '#platform/vector-core-host'
+export { bindVectorCoreHost } from '#platform/vector-core-host'
 export { createVectorFileReader } from '#platform/vector-file'
 export { VECTOR_MEMORY_LIMITS } from '#platform/vector-memory-limits'
 export {

@@ -98,7 +98,6 @@ export let getLanguage: EngineNames['getLanguage']
 export let getNestedValue: EngineNames['getNestedValue']
 export let getVectorFieldPaths: EngineNames['getVectorFieldPaths']
 export let indexChangeOutsideExternalWaits: EngineNames['indexChangeOutsideExternalWaits']
-export let insertDocument: EngineNames['insertDocument']
 export let insertDocumentVectors: EngineNames['insertDocumentVectors']
 export let isCompositePartition: EngineNames['isCompositePartition']
 export let isSyncEpoch: EngineNames['isSyncEpoch']
@@ -140,6 +139,14 @@ export let yieldTurn: EngineNames['yieldTurn']
 export let createSharedFrozenSegment: SegmentCodecNames['createSharedFrozenSegment']
 export let reconstructSchemaFromMetadata: SegmentCodecNames['reconstructSchemaFromMetadata']
 
+let boundInsertDocument: EngineNames['insertDocument']
+
+export function insertDocument(
+  ...args: Parameters<EngineNames['insertDocument']>
+): ReturnType<EngineNames['insertDocument']> {
+  return boundInsertDocument(...args)
+}
+
 export function bindOptionalWritesHost(host: EngineNames & FrozenRemovalNames, segmentCodec: SegmentCodecNames): void {
   bindFrozenKernelHost(host)
   host.bindFrozenRemovalKernel({
@@ -173,7 +180,7 @@ export function bindOptionalWritesHost(host: EngineNames & FrozenRemovalNames, s
     getNestedValue,
     getVectorFieldPaths,
     indexChangeOutsideExternalWaits,
-    insertDocument,
+    insertDocument: boundInsertDocument,
     insertDocumentVectors,
     isCompositePartition,
     isSyncEpoch,

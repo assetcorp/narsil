@@ -11,7 +11,6 @@ type VectorCoreNames = Pick<
   | 'computeCodeBlockLayout'
   | 'countDead'
   | 'createFixedBuffer'
-  | 'createHNSWIndex'
   | 'createOsqScratch'
   | 'createVectorFileReader'
   | 'deadBytesFor'
@@ -51,7 +50,6 @@ export let collectAndReturnPages: VectorCoreNames['collectAndReturnPages']
 export let computeCodeBlockLayout: VectorCoreNames['computeCodeBlockLayout']
 export let countDead: VectorCoreNames['countDead']
 export let createFixedBuffer: VectorCoreNames['createFixedBuffer']
-export let createHNSWIndex: VectorCoreNames['createHNSWIndex']
 export let createOsqScratch: VectorCoreNames['createOsqScratch']
 export let createVectorFileReader: VectorCoreNames['createVectorFileReader']
 export let deadBytesFor: VectorCoreNames['deadBytesFor']
@@ -92,7 +90,6 @@ export function bindVectorCoreNames(vectorCore: VectorCoreNames): void {
     computeCodeBlockLayout,
     countDead,
     createFixedBuffer,
-    createHNSWIndex,
     createOsqScratch,
     createVectorFileReader,
     deadBytesFor,

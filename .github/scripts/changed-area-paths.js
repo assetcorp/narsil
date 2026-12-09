@@ -234,7 +234,10 @@ const PATHS_BY_LANGUAGE_AREA = {
   browser_vectors: {
     paths: ['packages/ts/src/', 'packages/ts/wasm/', ...BUILD_CONFIG_FILES],
     except: FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE,
-    keptInsideExcept: ['packages/ts/src/__tests__/e2e/browser-vector-restore/'],
+    keptInsideExcept: [
+      'packages/ts/src/__tests__/e2e/browser-vector-restore/',
+      'packages/ts/src/__tests__/e2e/turbopack-bundle/',
+    ],
   },
   performance: {
     paths: [

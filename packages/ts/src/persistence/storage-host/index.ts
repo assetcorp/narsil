@@ -150,7 +150,6 @@ export { decodeMapWithoutFields, endOfValue } from '../../serialization/msgpack-
 export { decodeText } from '../../serialization/shared-text'
 export { restoreVectorFields, setNestedValue } from '../../serialization/vector-field-bytes'
 export { isSyncEpoch, newSyncEpoch } from '../../sync/epoch'
-export { createHNSWIndex } from '../../vector/hnsw'
 export { MAX_LAYER_CAP, MAX_M, MIN_M } from '../../vector/hnsw/constants'
 export { toDistance, toScore } from '../../vector/hnsw/shared'
 export { nativeSearchCoreIsEnabled } from '../../vector/native/backend'
