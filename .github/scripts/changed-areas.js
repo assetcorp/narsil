@@ -118,9 +118,13 @@ const typescriptAreasOf = path => {
 const matchesAnyPath = (path, entries) =>
   entries.some(entry => (entry.endsWith('/') ? path.startsWith(entry) : path === entry))
 
-const touchesLanguageArea = (path, { paths, except = [], compiledMarkdown = [], markdownInputs = [] }) => {
+const touchesLanguageArea = (
+  path,
+  { paths, except = [], keptInsideExcept = [], compiledMarkdown = [], markdownInputs = [] },
+) => {
   if (path.endsWith('.md')) return compiledMarkdown.includes(path) || matchesAnyPath(path, markdownInputs)
-  return matchesAnyPath(path, paths) && !matchesAnyPath(path, except)
+  if (!matchesAnyPath(path, paths)) return false
+  return !matchesAnyPath(path, except) || matchesAnyPath(path, keptInsideExcept)
 }
 
 const areasOf = path => [
