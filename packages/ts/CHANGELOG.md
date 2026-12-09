@@ -1,3 +1,16 @@
+## 0.4.8 (2026-12-09)
+
+### 🩹 Fixes
+
+- **ts:** shrink a browser vector field's cap as hnsw m grows so its reservation fits one budget ([5c7e6be0](https://github.com/assetcorp/narsil/commit/5c7e6be0))
+- **ts:** cap a vector block's shared WebAssembly memory at the block's full size ([895a27aa](https://github.com/assetcorp/narsil/commit/895a27aa))
+- **ts:** restore vector index snapshots in every browser ([0fe2293e](https://github.com/assetcorp/narsil/commit/0fe2293e))
+- **demo:** page large saved indexes and open the map for geographic indexes ([a506bed4](https://github.com/assetcorp/narsil/commit/a506bed4))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.4.7 (2026-12-04)
 
 ### 🚀 Features
