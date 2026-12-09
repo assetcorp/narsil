@@ -2,6 +2,7 @@ import {
   bytesToVectors,
   decode,
   decodeStoredDocument,
+  decodeText,
   decodeVectorFilePayload,
   EXPORT_CHUNK_BYTES,
   isDead,
@@ -72,7 +73,7 @@ const decoder = new TextDecoder()
 
 function idAt(contents: KeywordSegmentContents, ordinal: number): string {
   const ids = contents.arrays.idTable
-  return decoder.decode(ids.blob.subarray(ids.offsets[ordinal], ids.offsets[ordinal + 1]))
+  return decodeText(decoder, ids.blob.subarray(ids.offsets[ordinal], ids.offsets[ordinal + 1]))
 }
 
 async function winnersOf(

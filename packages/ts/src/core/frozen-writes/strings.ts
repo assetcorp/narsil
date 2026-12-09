@@ -1,3 +1,4 @@
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeFrozenStrings } from '../../vector/native/types/frozen-segments'
 import { compareBytes, encodeLookupKey } from '../partition/frozen/string-blob'
 
@@ -8,7 +9,7 @@ export function textAt(table: NativeFrozenStrings, offset: number): string | nul
   const end = table.offsets[offset + 1]
   if (start > end || end > table.text.length) return null
   try {
-    const text = decoder.decode(table.text.subarray(start, end))
+    const text = decodeText(decoder, table.text.subarray(start, end))
     return text.length > 0x40000000 ? null : text
   } catch {
     return null

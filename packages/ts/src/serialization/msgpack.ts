@@ -1,5 +1,5 @@
 import { ExtensionCodec, Decoder as MessagePackDecoder } from '@msgpack/msgpack'
-import { BYTE_ORDER_MARK_WALK_BYTES_PER_HEADER } from '#platform/msgpack-host'
+import { BYTE_ORDER_MARK_WALK_BYTES_PER_HEADER, unsharedBytes } from '#platform/msgpack-host'
 import { headerAt } from './msgpack-header'
 
 const textDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
@@ -127,7 +127,8 @@ function losslessDecoder(): { decoder: MessagePackDecoder; extensions: WeakSet<o
 export class Decoder {
   private readonly ordinary = new MessagePackDecoder()
 
-  decode(bytes: Uint8Array): unknown {
+  decode(input: Uint8Array): unknown {
+    const bytes = unsharedBytes(input)
     if (!mayHoldByteOrderMark(bytes) || holdsOnlyPlainStrings(bytes, true)) return this.ordinary.decode(bytes)
     const { strings, end, affected } = stringRegions(bytes, 0)
     if (end !== bytes.length) throw new RangeError('Extra bytes after a MessagePack value')
@@ -136,7 +137,8 @@ export class Decoder {
     return restoreStrings(decoder.decode(bytes), bytes, strings, extensions)
   }
 
-  *decodeMulti(bytes: Uint8Array): Generator<unknown, void, unknown> {
+  *decodeMulti(input: Uint8Array): Generator<unknown, void, unknown> {
+    const bytes = unsharedBytes(input)
     if (!mayHoldByteOrderMark(bytes) || holdsOnlyPlainStrings(bytes, false)) {
       yield* this.ordinary.decodeMulti(bytes)
       return

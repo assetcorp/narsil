@@ -25,6 +25,7 @@ type EngineNames = Pick<
   | 'bindSearchSignal'
   | 'compareCodePoints'
   | 'createDocIdMap'
+  | 'decodeText'
   | 'detectRuntime'
   | 'isNarsilError'
   | 'noteThreadSlotGone'
@@ -62,6 +63,7 @@ export let WORKER_YOUNG_GENERATION_MB: EngineNames['WORKER_YOUNG_GENERATION_MB']
 export let bindSearchSignal: EngineNames['bindSearchSignal']
 export let compareCodePoints: EngineNames['compareCodePoints']
 export let createDocIdMap: EngineNames['createDocIdMap']
+export let decodeText: EngineNames['decodeText']
 export let detectRuntime: EngineNames['detectRuntime']
 export let isNarsilError: EngineNames['isNarsilError']
 export let noteThreadSlotGone: EngineNames['noteThreadSlotGone']
@@ -99,6 +101,7 @@ export function bindEngineNames(host: EngineNames): void {
     bindSearchSignal,
     compareCodePoints,
     createDocIdMap,
+    decodeText,
     detectRuntime,
     isNarsilError,
     noteThreadSlotGone,

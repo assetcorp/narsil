@@ -2,6 +2,7 @@ import type { VectorFileReader } from '#platform/vector-file'
 import {
   arenaFloat32Distance,
   createVectorFileReader,
+  decodeText,
   detachNativeStore,
   ErrorCodes,
   fixedView,
@@ -262,7 +263,7 @@ export function openSharedVectorStore(initial: SharedVectorStoreHandles, threadS
       const end = docIdOffsets[ordinal + 1]
       if (end <= start) return undefined
       if (end > docIdBytes.length) rebind()
-      return decoder.decode(docIdBytes.subarray(start, end))
+      return decodeText(decoder, docIdBytes.subarray(start, end))
     },
 
     partitionAt(ordinal) {

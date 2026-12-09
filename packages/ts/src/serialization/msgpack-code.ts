@@ -7,6 +7,7 @@ import {
   MAX_DOCUMENT_ENCODING_DEPTH,
 } from './constants'
 import type * as MessagePackLeaf from './msgpack-leaf'
+import { unsharedBytes } from './shared-text'
 
 export type MessagePackCode = typeof MessagePackLeaf
 
@@ -25,6 +26,7 @@ export function loadMessagePack(): Promise<MessagePackCode> {
         getNestedValue,
         MAX_DOCUMENT_ENCODING_DEPTH,
         NarsilError,
+        unsharedBytes,
       })
       loaded = code
       return code

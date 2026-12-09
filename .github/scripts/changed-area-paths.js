@@ -231,6 +231,18 @@ const PATHS_BY_LANGUAGE_AREA = {
   vector_recall: {
     paths: ['packages/ts/src/vector/', 'packages/ts/src/__tests__/vector/recall.test.ts'],
   },
+  browser_vectors: {
+    paths: [
+      'packages/ts/src/vector/',
+      'packages/ts/src/core/',
+      'packages/ts/src/serialization/',
+      'packages/ts/src/persistence/',
+      'packages/ts/src/engine/optional-code-host/',
+      'packages/ts/src/__tests__/e2e/browser-vector-restore/',
+      'packages/ts/package.json',
+      'packages/ts/tsup.config.ts',
+    ],
+  },
   performance: {
     paths: [
       'packages/ts/src/',

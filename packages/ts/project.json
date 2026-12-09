@@ -205,6 +205,13 @@
         "cwd": "packages/ts"
       }
     },
+    "test:browsers": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run test:browsers",
+        "cwd": "packages/ts"
+      }
+    },
     "test:id-table-limit": {
       "executor": "nx:run-commands",
       "options": {

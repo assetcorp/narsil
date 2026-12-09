@@ -1,4 +1,4 @@
-import { compareCodePoints } from '#platform/storage-host'
+import { compareCodePoints, decodeText } from '#platform/storage-host'
 import type { ExternalIdTable } from '../../core/partition/frozen/external-ids'
 import type { PagedSegmentSnapshot } from '../../core/partition/frozen/paged-snapshot'
 import { loadFailed } from './format'
@@ -29,7 +29,7 @@ export function createPagedIdTable(
     if (to < from || to > ids.length || (ordinal === 0 && from !== 0) || (ordinal + 1 === count && to !== ids.length))
       loadFailed(`The ID of document ${ordinal} of "${key}" leaves its list`, { ordinal })
     try {
-      return decoder.decode(ids.bytesAt(from, to - from))
+      return decodeText(decoder, ids.bytesAt(from, to - from))
     } catch {
       return loadFailed(`The ID of document ${ordinal} of "${key}" is not valid UTF-8`, { ordinal })
     }

@@ -10,6 +10,7 @@ type EngineNames = Pick<
   | 'cloneProjected'
   | 'createPartitionIndex'
   | 'decodeSurfaceTable'
+  | 'decodeText'
   | 'documentWithOwnBuffers'
   | 'getNestedValue'
   | 'loadStorageCode'
@@ -34,6 +35,7 @@ export let assembleFrozenSegment: EngineNames['assembleFrozenSegment']
 export let cloneProjected: EngineNames['cloneProjected']
 export let createPartitionIndex: EngineNames['createPartitionIndex']
 export let decodeSurfaceTable: EngineNames['decodeSurfaceTable']
+export let decodeText: EngineNames['decodeText']
 export let documentWithOwnBuffers: EngineNames['documentWithOwnBuffers']
 export let getNestedValue: EngineNames['getNestedValue']
 export let loadStorageCode: EngineNames['loadStorageCode']
@@ -63,6 +65,7 @@ export function bindSegmentCodecHost(host: EngineNames, msgpack: MsgpackNames): 
     cloneProjected,
     createPartitionIndex,
     decodeSurfaceTable,
+    decodeText,
     documentWithOwnBuffers,
     getNestedValue,
     loadStorageCode,

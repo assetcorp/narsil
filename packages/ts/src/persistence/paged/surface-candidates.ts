@@ -1,3 +1,4 @@
+import { decodeText } from '#platform/storage-host'
 import type { SurfaceTableReader } from '../../core/partition/frozen/surface-slot'
 import type { SurfaceTableData } from '../../core/partition/frozen/surface-table'
 import type { SurfaceFormCandidate } from '../../core/surface-registry'
@@ -18,8 +19,8 @@ function surfaceCandidatesInTable(table: SurfaceTableData, prefix: string): Surf
     while (at < wanted.length && blob[start + at] === wanted[at]) at += 1
     if (at < wanted.length || counts[entry] === 0) continue
     found.push({
-      surface: surfaceDecoder.decode(blob.subarray(start, tokenStart)),
-      token: surfaceDecoder.decode(blob.subarray(tokenStart, offsets[2 * entry + 2])),
+      surface: decodeText(surfaceDecoder, blob.subarray(start, tokenStart)),
+      token: decodeText(surfaceDecoder, blob.subarray(tokenStart, offsets[2 * entry + 2])),
       occurrences: counts[entry],
     })
   }
@@ -74,7 +75,7 @@ function surfaceFormInTable(
   const tokenStart = table.offsets[2 * entry + 1]
   return {
     surface,
-    token: surfaceDecoder.decode(table.blob.subarray(tokenStart, table.offsets[2 * entry + 2])),
+    token: decodeText(surfaceDecoder, table.blob.subarray(tokenStart, table.offsets[2 * entry + 2])),
     occurrences: table.counts[entry],
   }
 }

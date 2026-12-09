@@ -35,6 +35,7 @@ export {
   MIN_RANK_CONSTANT,
   RESULT_WINDOW,
 } from '../../search/constants'
+export { decodeText } from '../../serialization/shared-text'
 export { WORKER_YOUNG_GENERATION_MB } from '../../workers/constants'
 export { resolveWorkerEntry } from '../../workers/entry-point'
 export { noteThreadSlotGone, noteThreadSlotLive } from '../../workers/thread-slot'

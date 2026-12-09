@@ -1,3 +1,4 @@
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeFrozenStrings } from '../../vector/native/types/frozen-segments'
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -8,7 +9,7 @@ export function mergeText(table: NativeFrozenStrings, at: number): string | null
   const end = table.offsets[at + 1]
   if (start >= end || end > table.text.length) return null
   try {
-    const text = decoder.decode(table.text.subarray(start, end))
+    const text = decodeText(decoder, table.text.subarray(start, end))
     return text.length > MAX_MERGE_TEXT_UNITS ? null : text
   } catch {
     return null
@@ -35,5 +36,5 @@ export function compareMergeBytes(left: Uint8Array, right: Uint8Array): number {
 }
 
 export function decodeMergeText(bytes: Uint8Array): string {
-  return decoder.decode(bytes)
+  return decodeText(decoder, bytes)
 }

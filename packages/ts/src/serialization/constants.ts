@@ -5,5 +5,6 @@ export const MAX_DOCUMENT_ENCODING_DEPTH = 100
 export const DOCUMENT_REPLY_ENVELOPE_DEPTH = 4
 export const BYTE_ORDER_MARK_WALK_BYTES_PER_HEADER = 256
 export const DOCUMENT_ENCODER_RETAINED_BUFFER_BYTES = 1_048_576
+export const SHARED_TEXT_SCRATCH_BYTES = 65_536
 
 export const VALID_HNSW_METRICS = new Set(['cosine', 'dotProduct', 'euclidean'])

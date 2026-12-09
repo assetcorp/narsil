@@ -76,6 +76,7 @@ const CI_AREAS_THAT_LOAD_THE_ENGINE = [
   'clients',
   'cluster',
   'vector_recall',
+  'browser_vectors',
 ]
 
 const git = args => execFileSync('git', args, { encoding: 'utf8' })

@@ -1,3 +1,4 @@
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeTermDictionary, NativeTermTable } from '../../vector/native/types/terms'
 import { typedRegion } from '../stored-values/regions'
 import { storedText } from '../stored-values/text'
@@ -109,7 +110,7 @@ export function termText(dictionary: NativeTermDictionary, ordinal: number): str
   const end = dictionary.offsets[ordinal + 1]
   if (start > end || end > dictionary.tokens.length) return null
   try {
-    const text = decoder.decode(dictionary.tokens.subarray(start, end))
+    const text = decodeText(decoder, dictionary.tokens.subarray(start, end))
     return text.length > 0x40000000 ? null : text
   } catch {
     return null

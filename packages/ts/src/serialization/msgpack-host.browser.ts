@@ -9,6 +9,7 @@ type EngineNames = Pick<
   | 'getNestedValue'
   | 'MAX_DOCUMENT_ENCODING_DEPTH'
   | 'NarsilError'
+  | 'unsharedBytes'
 >
 
 export let BYTE_ORDER_MARK_WALK_BYTES_PER_HEADER: EngineNames['BYTE_ORDER_MARK_WALK_BYTES_PER_HEADER']
@@ -19,6 +20,7 @@ export let getNestedValue: EngineNames['getNestedValue']
 export let MAX_DOCUMENT_ENCODING_DEPTH: EngineNames['MAX_DOCUMENT_ENCODING_DEPTH']
 export let NarsilError: EngineNames['NarsilError']
 export type NarsilError = InstanceType<EngineNames['NarsilError']>
+export let unsharedBytes: EngineNames['unsharedBytes']
 
 export function bindMsgpackHost(host: EngineNames): void {
   ;({
@@ -29,5 +31,6 @@ export function bindMsgpackHost(host: EngineNames): void {
     getNestedValue,
     MAX_DOCUMENT_ENCODING_DEPTH,
     NarsilError,
+    unsharedBytes,
   } = host)
 }

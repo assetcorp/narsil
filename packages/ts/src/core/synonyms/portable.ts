@@ -1,3 +1,4 @@
+import { decodeText } from '../../serialization/shared-text'
 import type { NativeSynonymCore, NativeSynonymTable } from '../../vector/native/types/synonyms'
 import { encodeLookupKey } from '../partition/frozen/string-blob'
 import { regionsOverlap } from '../regions'
@@ -17,7 +18,7 @@ function rankOf(table: NativeSynonymTable, text: string): number {
     const start = table.offsets[middle]
     const end = table.offsets[middle + 1]
     try {
-      decoder.decode(table.tokens.subarray(start, end))
+      decodeText(decoder, table.tokens.subarray(start, end))
     } catch {
       return -2
     }

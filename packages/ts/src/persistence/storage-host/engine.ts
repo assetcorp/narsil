@@ -45,6 +45,7 @@ type EngineNames = Pick<
   | 'createPartitionRouter'
   | 'createPublicationGate'
   | 'decodeSurfaceTable'
+  | 'decodeText'
   | 'detectRuntime'
   | 'emitEngineEvent'
   | 'emitSyncChange'
@@ -167,6 +168,7 @@ export let createPartitionManager: EngineNames['createPartitionManager']
 export let createPartitionRouter: EngineNames['createPartitionRouter']
 export let createPublicationGate: EngineNames['createPublicationGate']
 export let decodeSurfaceTable: EngineNames['decodeSurfaceTable']
+export let decodeText: EngineNames['decodeText']
 export let detectRuntime: EngineNames['detectRuntime']
 export let emitEngineEvent: EngineNames['emitEngineEvent']
 export let emitSyncChange: EngineNames['emitSyncChange']
@@ -286,6 +288,7 @@ export function bindEngineNames(host: EngineNames): void {
     createPartitionRouter,
     createPublicationGate,
     decodeSurfaceTable,
+    decodeText,
     detectRuntime,
     emitEngineEvent,
     emitSyncChange,

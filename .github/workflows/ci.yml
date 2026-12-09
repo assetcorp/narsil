@@ -41,6 +41,7 @@ jobs:
       rust_container: ${{ steps.areas.outputs.rust_container }}
       cluster: ${{ steps.areas.outputs.cluster }}
       vector_recall: ${{ steps.areas.outputs.vector_recall }}
+      browser_vectors: ${{ steps.areas.outputs.browser_vectors }}
       engine: ${{ steps.areas.outputs.engine }}
 
     steps:
@@ -530,6 +531,43 @@ jobs:
 
       - name: Run vector recall tests
         run: pnpm nx run narsil-ts:test:recall
+        timeout-minutes: 10
+
+  browser-vectors:
+    name: Browser Vector Restore Tests
+    needs: [changes, engine]
+    if: ${{ !cancelled() && needs.engine.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.browser_vectors == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium, Firefox, and WebKit
+        working-directory: packages/ts
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: Download the code that the pages load
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: narsil-ts-dist
+          path: packages/ts/dist
+
+      - name: Restore vector indexes in each browser
+        run: pnpm nx run narsil-ts:test:browsers
         timeout-minutes: 10
 
   container-program:
