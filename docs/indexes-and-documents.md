@@ -61,8 +61,27 @@ The engine applies these limits when you create an index or write a document:
 | `vectorPromotion.hnswConfig.m` | A whole number from 2 to 512 | `CONFIG_INVALID` |
 | The length of a document ID | From 1 to 512 UTF-16 code units, which is the `length` of a JavaScript string | `DOC_VALIDATION_FAILED` |
 | The size of a new index's configuration as MessagePack, stop word lists and field names included | 16,777,216 bytes (16 MiB) | `CONFIG_INVALID` |
+| The vectors in one vector field, deleted ones included, until the engine rebuilds the field | 16,777,216 on Node.js, Bun, and Deno, which includes the HTTP server; 1,048,576 in React Native; in a browser, 1,048,576 while `hnswConfig.m` is 16 or less, and fewer as `m` grows, as [Vector limits in a browser](#vector-limits-in-a-browser) shows | `PARTITION_CAPACITY_EXCEEDED` |
+| The UTF-8 bytes of the document IDs in one vector field | 1,073,741,824 (1 GiB) on Node.js, Bun, and Deno; 67,108,864 (64 MiB) in React Native and in a browser | `PARTITION_CAPACITY_EXCEEDED` |
 
 The engine applies the first two limits and the configuration limit only to new indexes and new writes, so an index that you saved with release 0.3 keeps every larger document, every vector field of up to 65,535 dimensions, and a configuration of any size, which a single engine and a cluster can both search. When an import creates an index from an export of such an index, it applies the limits of a new index, so it refuses a larger configuration or a wider vector field. Every import refuses a document above 16 MiB, because it writes each document as a new write. See [Indexes from an earlier release](persistence-and-durability.md#indexes-from-an-earlier-release).
+
+The engine applies the two vector field limits to every write and to every restore, so `restore` refuses a snapshot whose field holds more vectors or longer IDs than the platform allows.
+
+#### Vector limits in a browser
+
+A browser reserves address space for each vector field before the field holds anything, sized for the most vectors that the field can hold, and WebKit takes every reservation from one budget, which is 16 GB on iOS. The graph takes most of that reservation, and its share grows with `m`, because each vector keeps room for `2m` neighbours on the base layer and `m` on the layers above it. In a browser, the engine caps each field at the most vectors whose reservation fits in what a field with an `m` of 16 reserves for 1,048,576 vectors, which is 279,973,936 bytes before the document IDs:
+
+| `hnswConfig.m` | Vectors in one field |
+| --- | --- |
+| 16 or less | 1,048,576 |
+| 32 | 609,959 |
+| 64 | 332,114 |
+| 128 | 173,788 |
+| 256 | 88,965 |
+| 512 | 45,019 |
+
+The vectors themselves take memory as you write them, on top of that reservation.
 
 ### IndexConfig
 
