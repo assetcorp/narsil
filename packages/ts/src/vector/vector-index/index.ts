@@ -124,7 +124,6 @@ export function createVectorIndex(
   const hnswConfig: HNSWConfig | undefined = config?.hnswConfig
     ? { ...config.hnswConfig, m: rawHnswM !== undefined ? Math.max(rawHnswM, 2) : undefined }
     : undefined
-  const dimensionScale = dimension / 256
   const store = createVectorStore({
     dimension,
     codeBits,
@@ -136,7 +135,7 @@ export function createVectorIndex(
     indexName,
     fieldName,
     dimension,
-    dimensionScale,
+    dimensionScale: dimension / 256,
     promotionThreshold,
     filterThreshold,
     quantizationMode,
