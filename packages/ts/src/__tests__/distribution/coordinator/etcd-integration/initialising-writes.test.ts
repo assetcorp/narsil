@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { ClusterNode } from '../../../../distribution/cluster-node/types'
+import type { PartitionAssignment } from '../../../../distribution/coordinator/types'
 import type { AnyDocument } from '../../../../types/schema'
 import {
   type EtcdContainerHandle,
@@ -243,7 +244,11 @@ describe('writes to a partition that is INITIALISING', () => {
     return { linked, controller, router }
   }
 
-  async function servedOnRouter(router: LinkedMember, description: string): Promise<void> {
+  async function deliveredToRouter(
+    router: LinkedMember,
+    accepts: (assignment: PartitionAssignment) => boolean,
+    description: string,
+  ): Promise<void> {
     await eventually(
       async () => {
         const watches = router.allocationWatches().filter(watch => !watch.stopped)
@@ -251,12 +256,16 @@ describe('writes to a partition that is INITIALISING', () => {
         for (const watch of watches) {
           const held = [...(watch.delivered.get(INDEX)?.assignments.values() ?? [])]
           expect(held.length).toBeGreaterThan(0)
-          expect(held.map(assignment => assignment.state)).toEqual(held.map(() => 'ACTIVE'))
+          expect(held.every(accepts), JSON.stringify(held)).toBe(true)
         }
       },
       SETTLED_WITHIN_MS,
       description,
     )
+  }
+
+  async function servedOnRouter(router: LinkedMember, description: string): Promise<void> {
+    await deliveredToRouter(router, assignment => assignment.state === 'ACTIVE', description)
   }
 
   async function stoppedAndUnassigned(linked: LinkedCluster, holder: LinkedMember): Promise<void> {
@@ -287,12 +296,10 @@ describe('writes to a partition that is INITIALISING', () => {
 
     controller.peerLink.cut()
     const promoted = await linked.start('depot-holder', ['data', 'coordinator'])
-    await linked.waitForPartitions(
-      INDEX,
-      assignment => assignment.state === 'INITIALISING' && assignment.primary === 'depot-holder',
-      SETTLED_WITHIN_MS,
-      'the last holder was never promoted',
-    )
+    const promotedHere = (assignment: PartitionAssignment) =>
+      assignment.state === 'INITIALISING' && assignment.primary === 'depot-holder'
+    await linked.waitForPartitions(INDEX, promotedHere, SETTLED_WITHIN_MS, 'the last holder was never promoted')
+    await deliveredToRouter(router, promotedHere, "the router's allocation watches never delivered the promotion")
     return { linked, controller, router, promoted }
   }
 
@@ -399,6 +406,58 @@ describe('writes to a partition that is INITIALISING', () => {
     )
     await servedOnRouter(router, "the router's allocation watches never delivered the served partition")
     await expectTitles(router.node, titlesBeforeWrites())
+  }, 180_000)
+
+  it('applies writes sent through a router whose allocation watch still shows the partition unassigned', async () => {
+    const { linked, router } = await startCluster()
+    const holder = await linked.start('depot-holder', ['data', 'coordinator'])
+    await router.node.createIndex(INDEX, CONFIG, { partitionCount: 1, replicationFactor: 0 })
+    await linked.waitForPartitions(
+      INDEX,
+      assignment => assignment.state === 'ACTIVE',
+      SETTLED_WITHIN_MS,
+      'the index never became active',
+    )
+    await stoppedAndUnassigned(linked, holder)
+    const unassigned = (assignment: PartitionAssignment) => assignment.state === 'UNASSIGNED'
+    await deliveredToRouter(router, unassigned, "the router's allocation watches never delivered the lost holder")
+
+    router.coordinatorLink.cut()
+    const returned = await linked.start('depot-holder', ['data', 'coordinator'])
+    await linked.waitForPartitions(
+      INDEX,
+      assignment => assignment.state === 'ACTIVE' && assignment.primary === 'depot-holder',
+      SETTLED_WITHIN_MS,
+      'the returning holder never served the partition',
+    )
+    router.coordinatorLink.restore()
+    const watched = router.allocationWatches().filter(watch => !watch.stopped)
+    const stale = watched.flatMap(watch => [...(watch.delivered.get(INDEX)?.assignments.values() ?? [])])
+    expect(stale.length).toBeGreaterThan(0)
+    expect(stale.every(unassigned), 'the router heard of the returning holder before the writes').toBe(true)
+
+    const answers = await Promise.all([
+      singleAnswer('insert', router.node.insert(INDEX, { title: 'cedar shelf' }, 'shelf')),
+      batchAnswer(
+        'insert batch',
+        router.node.insertBatch(INDEX, [
+          { id: 'bench', title: 'oak bench' },
+          { id: 'stool', title: 'pine stool' },
+        ]),
+      ),
+    ])
+    expect(answers).toEqual([
+      { write: 'insert', refusals: [] },
+      { write: 'insert batch', refusals: [], acknowledged: ['bench', 'stool'] },
+    ])
+    const stored = await returned.node.getMultiple(INDEX, ['shelf', 'bench', 'stool'])
+    expect(new Map([...stored].map(([id, document]) => [id, document.title]))).toEqual(
+      new Map([
+        ['shelf', 'cedar shelf'],
+        ['bench', 'oak bench'],
+        ['stool', 'pine stool'],
+      ]),
+    )
   }, 180_000)
 
   it('takes a write on every node straight after createIndex on a healthy cluster', async () => {
