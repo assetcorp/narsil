@@ -23,7 +23,7 @@ The engine keeps its slow work off the JS thread so that the app can keep drawin
 
 ## What the app needs
 
-The package carries native code, built from the C search core for iOS and for the `arm64-v8a`, `armeabi-v7a`, and `x86_64` Android architectures, so it works only in an app build that includes that code. A 32-bit Arm device, such as an Android TV whose system runs only 32-bit apps, loads the `armeabi-v7a` library and runs the same engine as a 64-bit phone, although each vector field holds fewer vectors there, as [Vector limits in a 32-bit Android app](indexes-and-documents.md#vector-limits-in-a-32-bit-android-app) shows. Expo Go lacks the native code, and the package carries no library for a 32-bit x86 Android device, so in both cases `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING`. The app needs React Native's New Architecture and `react-native-nitro-modules`, which lets JavaScript call the native code.
+The package includes native code, which the app build compiles from the C search core for iOS and for the `arm64-v8a`, `armeabi-v7a`, and `x86_64` Android architectures. Search therefore works only in an app build that includes that code. On a 32-bit Arm device, such as an Android TV that accepts only 32-bit apps, Android loads the `armeabi-v7a` library, and the engine searches as it does on a 64-bit phone. Each vector field can hold fewer vectors on such a device, as [Vector limits in a 32-bit Android app](indexes-and-documents.md#vector-limits-in-a-32-bit-android-app) shows. `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go, which lacks the native code, and on a 32-bit x86 Android device, because the package has no library for that architecture. The app must use React Native's New Architecture and install `react-native-nitro-modules`, through which JavaScript calls the native code.
 
 ## Set up an Expo app
 
@@ -33,7 +33,7 @@ The package carries native code, built from the C search core for iOS and for th
    npx expo install @delali/narsil @delali/narsil-react-native react-native-nitro-modules
    ```
 
-2. Add the config plugin to `app.json`, which limits the Android build to `arm64-v8a`, `armeabi-v7a`, and `x86_64`. The package carries no 32-bit x86 library, so without the plugin, an app that carries an `x86` folder from another package can install on an x86 device where search cannot start:
+2. Add the config plugin to `app.json`. The plugin limits the Android build to `arm64-v8a`, `armeabi-v7a`, and `x86_64`, because the package has no 32-bit x86 library. When another package adds `x86` libraries to an app without the plugin, Android can install that app on an x86 device, where search cannot start:
 
    ```json skip
    {

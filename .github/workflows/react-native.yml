@@ -68,16 +68,16 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon assembleRelease
 
-      - name: Check that every ABI carries Narsil and every 64-bit library loads on 16 KB pages
+      - name: Check that every ABI folder has libNarsilReactNative.so and every 64-bit library loads on 16 KB pages
         working-directory: packages/react-native/examples/${{ matrix.app }}/android
         run: |
           libraries="$RUNNER_TEMP/apk-libraries"
           unzip -o -q app/build/outputs/apk/release/app-release.apk 'lib/*' -d "$libraries"
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            [ -f "$libraries/lib/$abi/libNarsilReactNative.so" ] || { echo "The APK carries no libNarsilReactNative.so for $abi" && exit 1; }
+            [ -f "$libraries/lib/$abi/libNarsilReactNative.so" ] || { echo "The APK has no libNarsilReactNative.so for $abi" && exit 1; }
           done
           for folder in "$libraries"/lib/*/; do
-            [ -f "${folder}libNarsilReactNative.so" ] || { echo "The APK carries $(basename "$folder") libraries without libNarsilReactNative.so" && exit 1; }
+            [ -f "${folder}libNarsilReactNative.so" ] || { echo "The APK has $(basename "$folder") libraries but no libNarsilReactNative.so for $(basename "$folder")" && exit 1; }
           done
           readelf -h "$libraries/lib/armeabi-v7a/libNarsilReactNative.so" | grep -Eq 'Class:[[:space:]]+ELF32'
           readelf -h "$libraries/lib/armeabi-v7a/libNarsilReactNative.so" | grep -Eq 'Machine:[[:space:]]+ARM$'

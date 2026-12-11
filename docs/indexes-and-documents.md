@@ -85,7 +85,9 @@ The vectors themselves take memory as you write them, on top of that reservation
 
 #### Vector limits in a 32-bit Android app
 
-An Android app that loads the `armeabi-v7a` library can address 4 GiB at most, so the engine reserves the space for every vector field from the same 4 GiB that holds the app's code and data. At the 64-bit limit, a field with an `m` of 512 needs a single reservation of 4,303,355,904 bytes for its base layer, which is more than a 32-bit process can address. The engine therefore caps each field in a 32-bit app at the most vectors whose reservation fits in what a field with an `m` of 16 reserves for 262,144 vectors, which is 69,993,520 bytes before the document IDs:
+An Android app that loads the `armeabi-v7a` library can address 4 GiB at most, and the app's code and data take part of that space. The engine reserves address space for each vector field from what remains. At the 64-bit limit of 1,048,576 vectors, the base layer of a field with an `m` of 512 takes 4,303,355,904 bytes in one reservation, which is more than the whole app can address.
+
+In a 32-bit app, the engine therefore reserves no more for any field than it reserves for 262,144 vectors at an `m` of 16, which is 69,993,520 bytes before the document IDs. Since the engine stores more links for each vector as `m` grows, fewer vectors fit in that space:
 
 | `hnswConfig.m` | Vectors in one field |
 | --- | --- |
@@ -96,7 +98,7 @@ An Android app that loads the `armeabi-v7a` library can address 4 GiB at most, s
 | 256 | 22,241 |
 | 512 | 11,254 |
 
-The engine reserves more address space for the vectors themselves, on top of that reservation. Once a field holds its first vector, the engine reserves a block of up to 16 MiB for the field's vectors, or of up to 16.25 MiB for a field wider than 64,524 dimensions, which only an index from release 0.3 can have. In a quantised field, the engine reserves a second block of up to 16 MiB for the codes of those vectors. Whenever one of these blocks fills, the engine reserves another block of the same kind.
+The engine reserves separate address space for the vectors themselves. Once a field holds its first vector, the engine reserves a block of up to 16 MiB for the field's vectors. For a field wider than 64,524 dimensions, the engine reserves a block of up to 16.25 MiB, and only an index from release 0.3 can hold a field that wide. In a quantised field, the engine reserves a second block of up to 16 MiB for the codes of those vectors. When a block is full, the engine reserves another block of the same size.
 
 ### IndexConfig
 

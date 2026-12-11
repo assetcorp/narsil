@@ -408,7 +408,7 @@ describe('writes to a partition that is INITIALISING', () => {
     await expectTitles(router.node, titlesBeforeWrites())
   }, 180_000)
 
-  it('applies writes sent through a router whose allocation watch still shows the partition unassigned', async () => {
+  it('applies writes sent through a router whose allocation watch shows the partition unassigned', async () => {
     const { linked, router } = await startCluster()
     const holder = await linked.start('depot-holder', ['data', 'coordinator'])
     await router.node.createIndex(INDEX, CONFIG, { partitionCount: 1, replicationFactor: 0 })
@@ -434,7 +434,10 @@ describe('writes to a partition that is INITIALISING', () => {
     const watched = router.allocationWatches().filter(watch => !watch.stopped)
     const stale = watched.flatMap(watch => [...(watch.delivered.get(INDEX)?.assignments.values() ?? [])])
     expect(stale.length).toBeGreaterThan(0)
-    expect(stale.every(unassigned), 'the router heard of the returning holder before the writes').toBe(true)
+    expect(
+      stale.every(unassigned),
+      "the router's allocation watch delivered the returning holder before the writes",
+    ).toBe(true)
 
     const answers = await Promise.all([
       singleAnswer('insert', router.node.insert(INDEX, { title: 'cedar shelf' }, 'shelf')),

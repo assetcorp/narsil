@@ -15,7 +15,7 @@ class NarsilReactNativePackage : BaseReactPackage() {
             try {
                 NarsilReactNativeOnLoad.initializeNative()
             } catch (unsupportedAbi: UnsatisfiedLinkError) {
-                android.util.Log.e("NarsilReactNative", "Narsil carries native libraries for arm64-v8a, armeabi-v7a, and x86_64 alone, so it cannot load on this device", unsupportedAbi)
+                android.util.Log.e("NarsilReactNative", "Narsil has native libraries for arm64-v8a, armeabi-v7a, and x86_64, and this device supports none of them", unsupportedAbi)
             }
         }
     }
