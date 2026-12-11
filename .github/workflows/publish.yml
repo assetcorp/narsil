@@ -389,11 +389,20 @@ jobs:
       RELEASES_NARSIL_TS: ${{ inputs.package == '@delali/narsil' || inputs.package == 'all' }}
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        if: ${{ !inputs.dry-run }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ inputs.dry-run && github.token || secrets.RELEASE_PAT }}
+          token: ${{ inputs.dry-run && github.token || steps.release-app-token.outputs.token }}
 
       - name: Require each suite that this release needs to pass in this run or on main on the same inputs
         env:
@@ -462,7 +471,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           LOCAL_VERSION: ${{ inputs.dry-run || inputs.dist-tag == 'next' }}
-          GITHUB_TOKEN: ${{ inputs.dry-run && github.token || secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ inputs.dry-run && github.token || steps.release-app-token.outputs.token }}
         run: |
           if [[ "$LOCAL_VERSION" == true ]]; then
             pnpm nx release version "$VERSION" --projects="$RELEASE_PROJECTS" --git-commit=false --git-tag=false --stage-changes=false
@@ -668,11 +677,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the client checks to pass in this run or on main on the same inputs
         env:
@@ -727,7 +744,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects=narsil-python --skip-publish
 
       - name: Build the package
@@ -753,11 +770,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the client checks to pass in this run or on main on the same inputs
         env:
@@ -807,11 +832,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the client checks to pass in this run or on main on the same inputs
         env:
@@ -906,11 +939,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the Go engine checks to pass in this run or on main on the same inputs
         env:
@@ -976,11 +1017,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the crate checks to pass in this run or on main on the same inputs
         env:
@@ -1034,7 +1083,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects=narsil-rust --skip-publish
 
       - name: Copy the C sources of the core into the crate
@@ -1089,11 +1138,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the server checks to pass in this run or on main on the same inputs
         env:
@@ -1147,7 +1204,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects=narsil-rust-server --skip-publish
 
       - name: Package the crate and build it from the package alone
@@ -1195,11 +1252,19 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the cluster crate checks to pass in this run or on main on the same inputs
         env:
@@ -1256,7 +1321,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects=narsil-rust-cluster --skip-publish
 
       - name: Package the crate and build it from the package alone
@@ -1304,11 +1369,19 @@ jobs:
       ref: ${{ steps.released.outputs.ref }}
 
     steps:
+      - name: Create the release app token
+        id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PAT }}
+          token: ${{ steps.release-app-token.outputs.token }}
 
       - name: Require the package checks to pass in this run or on main on the same inputs
         env:
@@ -1358,7 +1431,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN_FLAG: ${{ inputs.dry-run && '--dry-run' || '' }}
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GITHUB_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: pnpm nx release "$VERSION" $DRY_RUN_FLAG --projects=narsil-python-engine --skip-publish
 
       - name: Record the commit that the wheels build from
