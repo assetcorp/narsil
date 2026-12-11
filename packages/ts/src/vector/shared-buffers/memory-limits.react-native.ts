@@ -5,6 +5,7 @@ import {
   MAX_VECTOR_ORDINALS_IN_A_32_BIT_APP,
   MAX_VECTOR_ORDINALS_ON_A_PHONE,
   SIXTY_FOUR_BIT_ADDRESS_BITS,
+  VECTOR_BLOCK_BYTES_IN_A_32_BIT_APP,
   VECTOR_BLOCK_BYTES_ON_A_PHONE,
 } from '../constants'
 import { DEFAULT_HNSW_M } from '../hnsw/constants'
@@ -29,7 +30,9 @@ export const VECTOR_MEMORY_LIMITS: VectorMemoryLimits = {
   get maxDocIdTableBytes() {
     return inA32BitApp() ? MAX_DOC_ID_TABLE_BYTES_IN_A_32_BIT_APP : MAX_DOC_ID_TABLE_BYTES_ON_A_PHONE
   },
-  blockBytes: VECTOR_BLOCK_BYTES_ON_A_PHONE,
+  get blockBytes() {
+    return inA32BitApp() ? VECTOR_BLOCK_BYTES_IN_A_32_BIT_APP : VECTOR_BLOCK_BYTES_ON_A_PHONE
+  },
   get fullCapacityMaxM() {
     return inA32BitApp() ? DEFAULT_HNSW_M : Number.POSITIVE_INFINITY
   },
