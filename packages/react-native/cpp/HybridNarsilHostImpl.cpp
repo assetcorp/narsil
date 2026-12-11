@@ -105,7 +105,7 @@ std::shared_ptr<ArrayBuffer> HybridNarsilHostImpl::inflateRaw(const std::shared_
                                                               double byteOffset, double byteLength,
                                                               double rawByteLength) {
   uint8_t* bytes = bytesWithin(source, byteOffset, byteLength, "The bytes to decompress");
-  size_t limit = requireByteCount(rawByteLength, "The decompressed length");
+  size_t limit = byteLimitOf(rawByteLength, "The decompressed length");
   return inflateBytes(bytes, static_cast<size_t>(byteLength), CompressionFormat::RawDeflate, limit);
 }
 
@@ -119,7 +119,7 @@ std::shared_ptr<ArrayBuffer> HybridNarsilHostImpl::gunzip(const std::shared_ptr<
                                                           double byteOffset, double byteLength,
                                                           double maxByteLength) {
   uint8_t* bytes = bytesWithin(source, byteOffset, byteLength, "The bytes to decompress");
-  size_t limit = requireByteCount(maxByteLength, "The decompressed length limit");
+  size_t limit = byteLimitOf(maxByteLength, "The decompressed length limit");
   return inflateBytes(bytes, static_cast<size_t>(byteLength), CompressionFormat::Gzip, limit);
 }
 

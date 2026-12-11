@@ -2,16 +2,16 @@ const { createRunOncePlugin, withGradleProperties } = require('expo/config-plugi
 const packageJson = require('./package.json')
 
 const ARCHITECTURES_PROPERTY = 'reactNativeArchitectures'
-const SIXTY_FOUR_BIT_ARCHITECTURES = 'arm64-v8a,x86_64'
+const NARSIL_ARCHITECTURES = 'arm64-v8a,armeabi-v7a,x86_64'
 
-function withSixtyFourBitAndroid(config) {
+function withNarsilArchitectures(config) {
   return withGradleProperties(config, modified => {
     const properties = modified.modResults
     const existing = properties.find(item => item.type === 'property' && item.key === ARCHITECTURES_PROPERTY)
     if (existing === undefined) {
-      properties.push({ type: 'property', key: ARCHITECTURES_PROPERTY, value: SIXTY_FOUR_BIT_ARCHITECTURES })
+      properties.push({ type: 'property', key: ARCHITECTURES_PROPERTY, value: NARSIL_ARCHITECTURES })
     } else {
-      existing.value = SIXTY_FOUR_BIT_ARCHITECTURES
+      existing.value = NARSIL_ARCHITECTURES
     }
     return modified
   })
@@ -19,7 +19,7 @@ function withSixtyFourBitAndroid(config) {
 
 function withNarsil(config, options = {}) {
   if (options.keep32BitAndroid === true) return config
-  return withSixtyFourBitAndroid(config)
+  return withNarsilArchitectures(config)
 }
 
 module.exports = createRunOncePlugin(withNarsil, packageJson.name, packageJson.version)

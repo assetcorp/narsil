@@ -20,6 +20,7 @@ add_library(${PACKAGE_NAME} SHARED
 )
 
 set_source_files_properties(${CORE_SOURCES} PROPERTIES COMPILE_OPTIONS "-std=c11;-ffp-contract=off;-O2")
+target_compile_definitions(${PACKAGE_NAME} PRIVATE _FILE_OFFSET_BITS=64)
 
 include(${CMAKE_SOURCE_DIR}/../nitrogen/generated/android/NarsilReactNative+autolinking.cmake)
 

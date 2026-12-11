@@ -8,7 +8,7 @@
 npm install @delali/narsil @delali/narsil-react-native react-native-nitro-modules
 ```
 
-The package carries native code, so it needs a development build with React Native's New Architecture. Expo Go has no such build, and the package compiles for 64-bit Android alone, so `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go and on a 32-bit Android phone.
+The package carries native code, so it needs a development build with React Native's New Architecture. Expo Go has no such build, and on Android the package compiles for `arm64-v8a`, `armeabi-v7a`, and `x86_64` alone, so `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go and on a 32-bit x86 Android device.
 
 ## Use it
 
@@ -31,7 +31,7 @@ The engine works on the app's JS runtime and takes the same settings as on Node.
 
 ## Set up the app
 
-An Expo app adds the config plugin to `app.json`, which limits the Android build to 64-bit architectures, and then makes a development build:
+An Expo app adds the config plugin to `app.json`, which limits the Android build to the three architectures that the package compiles for, and then makes a development build:
 
 ```json skip
 {
@@ -41,7 +41,7 @@ An Expo app adds the config plugin to `app.json`, which limits the Android build
 }
 ```
 
-An app without Expo sets `reactNativeArchitectures=arm64-v8a,x86_64` in `android/gradle.properties` and runs `pod install` before it rebuilds. Neither kind of app needs a change to its Babel or Metro settings.
+An app without Expo sets `reactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64` in `android/gradle.properties` and runs `pod install` before it rebuilds. Neither kind of app needs a change to its Babel or Metro settings.
 
 An app can also run the engine on a separate [Worklets](https://docs.swmansion.com/react-native-worklets/) runtime through `@delali/narsil-react-native/worklets`, which needs `react-native-worklets` and the Bundle Mode settings in Babel and Metro. The [React Native guide](https://github.com/assetcorp/narsil/blob/main/docs/react-native.md) gives those settings, and it covers where the index lives, snapshots, memory, and errors.
 

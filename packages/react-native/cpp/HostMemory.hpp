@@ -43,7 +43,9 @@ std::shared_ptr<ArrayBuffer> reserveRegion(double bytes);
 std::shared_ptr<ArrayBuffer> allocateZeroed(double bytes);
 bool isHostOwned(const std::shared_ptr<ArrayBuffer>& buffer);
 
-size_t requireByteCount(double value, const char* what);
+uint64_t requireByteCount(double value, const char* what);
+size_t addressableBytes(uint64_t bytes, const char* operation);
+size_t byteLimitOf(double value, const char* what);
 uint8_t* bytesWithin(const std::shared_ptr<ArrayBuffer>& buffer, double byteOffset, double byteLength,
                      const char* what);
 

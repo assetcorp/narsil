@@ -19,6 +19,10 @@ constexpr mode_t PRIVATE_FILE_MODE = 0600;
 constexpr mode_t PRIVATE_DIRECTORY_MODE = 0700;
 constexpr double CURRENT_POSITION = -1;
 
+static_assert(sizeof(off_t) == sizeof(int64_t), "File positions past 2 GiB need a 64-bit off_t");
+
+off_t filePositionOf(double value, const char* what) { return static_cast<off_t>(requireByteCount(value, what)); }
+
 int openFlagsOf(const std::string& flags) {
   if (flags == "r") return O_RDONLY;
   if (flags == "r+") return O_RDWR;
@@ -96,7 +100,7 @@ double HybridNarsilFilesImpl::read(double descriptor, const std::shared_ptr<Arra
   do {
     count = position == CURRENT_POSITION
                 ? ::read(file, bytes, length)
-                : pread(file, bytes, length, static_cast<off_t>(requireByteCount(position, "A read position")));
+                : pread(file, bytes, length, filePositionOf(position, "A read position"));
   } while (count < 0 && errno == EINTR);
   if (count < 0) throwSystemError(errno, "read the file", "");
   return static_cast<double>(count);
@@ -112,7 +116,7 @@ double HybridNarsilFilesImpl::write(double descriptor, const std::shared_ptr<Arr
   do {
     count = position == CURRENT_POSITION
                 ? ::write(file, bytes, length)
-                : pwrite(file, bytes, length, static_cast<off_t>(requireByteCount(position, "A write position")));
+                : pwrite(file, bytes, length, filePositionOf(position, "A write position"));
   } while (count < 0 && errno == EINTR);
   if (count < 0) throwSystemError(errno, "write the file", "");
   return static_cast<double>(count);
@@ -123,9 +127,9 @@ void HybridNarsilFilesImpl::sync(double descriptor) { syncDescriptor(descriptorO
 std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>>
 HybridNarsilFilesImpl::readAsync(double descriptor, double byteLength, double position) {
   int file = descriptorOf(descriptor);
-  size_t length = requireByteCount(byteLength, "A read length");
+  size_t length = addressableBytes(requireByteCount(byteLength, "A read length"), "read the file");
   bool atCurrentPosition = position == CURRENT_POSITION;
-  off_t offset = atCurrentPosition ? 0 : static_cast<off_t>(requireByteCount(position, "A read position"));
+  off_t offset = atCurrentPosition ? 0 : filePositionOf(position, "A read position");
   return Promise<std::shared_ptr<ArrayBuffer>>::async([file, length, atCurrentPosition, offset]() {
     std::vector<uint8_t> bytes(length);
     ssize_t count = 0;
@@ -148,7 +152,7 @@ std::shared_ptr<Promise<double>> HybridNarsilFilesImpl::writeAsync(double descri
   uint8_t* start = bytesWithin(source, byteOffset, byteLength, "The write source");
   size_t length = static_cast<size_t>(byteLength);
   bool atCurrentPosition = position == CURRENT_POSITION;
-  off_t offset = atCurrentPosition ? 0 : static_cast<off_t>(requireByteCount(position, "A write position"));
+  off_t offset = atCurrentPosition ? 0 : filePositionOf(position, "A write position");
   auto bytes = std::make_shared<std::vector<uint8_t>>(start, start + length);
   return Promise<double>::async([file, bytes, atCurrentPosition, offset]() {
     if (bytes->empty()) return 0.0;
@@ -168,7 +172,7 @@ std::shared_ptr<Promise<void>> HybridNarsilFilesImpl::syncAsync(double descripto
 }
 
 void HybridNarsilFilesImpl::truncate(double descriptor, double byteLength) {
-  off_t length = static_cast<off_t>(requireByteCount(byteLength, "A file length"));
+  off_t length = filePositionOf(byteLength, "A file length");
   if (ftruncate(descriptorOf(descriptor), length) != 0) throwSystemError(errno, "truncate the file", "");
 }
 

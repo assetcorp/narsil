@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const APP_NAME = 'NarsilBare'
 const TEMPLATE_NAME = 'HelloWorld'
-const ANDROID_ARCHITECTURES = 'arm64-v8a,x86_64'
+const ANDROID_ARCHITECTURES = 'arm64-v8a,armeabi-v7a,x86_64'
 const BINARY_EXTENSIONS = new Set(['.jar', '.keystore', '.png', '.jpg', '.jpeg', '.webp', '.ttf', '.otf'])
 const DOTFILE_PREFIX = '_'
 const TEMPLATE_BUNDLE_IDENTIFIER = '"org.reactjs.native.example.$(PRODUCT_NAME:rfc1034identifier)"'

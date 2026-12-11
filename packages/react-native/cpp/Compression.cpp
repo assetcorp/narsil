@@ -24,6 +24,11 @@ int windowBitsOf(CompressionFormat format) {
 
 uInt stepOf(size_t remaining) { return static_cast<uInt>(std::min(remaining, LARGEST_ZLIB_STEP)); }
 
+size_t doubledUpTo(size_t current, size_t limit) {
+  size_t doubled = current > SIZE_MAX / 2 ? SIZE_MAX : current * 2;
+  return std::min(limit, doubled);
+}
+
 class DeflateStream {
 public:
   explicit DeflateStream(CompressionFormat format) {
@@ -56,7 +61,10 @@ std::shared_ptr<ArrayBuffer> compressBytes(const uint8_t* source, size_t length,
   int status = Z_OK;
   while (status != Z_STREAM_END) {
     size_t remainingInput = length - consumed;
-    if (output.size() == produced) output.resize(output.size() * 2);
+    if (output.size() == produced) {
+      if (output.size() == SIZE_MAX) throwSystemError(ENOMEM, "compress", "");
+      output.resize(doubledUpTo(output.size(), SIZE_MAX));
+    }
     stream.next_in = const_cast<Bytef*>(source + consumed);
     stream.avail_in = stepOf(remainingInput);
     stream.next_out = output.data() + produced;
@@ -77,13 +85,14 @@ std::shared_ptr<ArrayBuffer> inflateBytes(const uint8_t* source, size_t length, 
                                           size_t maxLength) {
   InflateStream inflater(format);
   z_stream& stream = inflater.stream;
-  size_t capacityLimit = maxLength + 1;
-  std::vector<uint8_t> output(std::min(capacityLimit, std::max(FIRST_INFLATE_CAPACITY, length * 4)));
+  size_t capacityLimit = maxLength < SIZE_MAX ? maxLength + 1 : SIZE_MAX;
+  size_t expected = length > SIZE_MAX / 4 ? length : length * 4;
+  std::vector<uint8_t> output(std::min(capacityLimit, std::max(FIRST_INFLATE_CAPACITY, expected)));
   size_t consumed = 0;
   size_t produced = 0;
   for (;;) {
     if (produced > maxLength) throwSystemError(EFBIG, "decompress past " + std::to_string(maxLength) + " bytes", "");
-    if (produced == output.size()) output.resize(std::min(capacityLimit, output.size() * 2));
+    if (produced == output.size()) output.resize(doubledUpTo(output.size(), capacityLimit));
     stream.next_in = const_cast<Bytef*>(source + consumed);
     stream.avail_in = stepOf(length - consumed);
     stream.next_out = output.data() + produced;

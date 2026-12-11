@@ -70,19 +70,34 @@ void throwSystemError(int number, const std::string& operation, const std::strin
 
 void throwInvalid(const std::string& message) { throw std::invalid_argument("[EINVAL] " + message); }
 
-size_t requireByteCount(double value, const char* what) {
+uint64_t requireByteCount(double value, const char* what) {
   if (!std::isfinite(value) || value < 0 || value > LARGEST_EXACT_BYTE_COUNT || std::floor(value) != value) {
     throwInvalid(std::string(what) + " must be a whole number of bytes from 0 up");
   }
-  return static_cast<size_t>(value);
+  return static_cast<uint64_t>(value);
+}
+
+size_t addressableBytes(uint64_t bytes, const char* operation) {
+  if constexpr (sizeof(size_t) < sizeof(uint64_t)) {
+    if (bytes > SIZE_MAX) throwSystemError(ENOMEM, operation, std::to_string(bytes) + " bytes");
+  }
+  return static_cast<size_t>(bytes);
+}
+
+size_t byteLimitOf(double value, const char* what) {
+  uint64_t bytes = requireByteCount(value, what);
+  if constexpr (sizeof(size_t) < sizeof(uint64_t)) {
+    if (bytes > SIZE_MAX) return SIZE_MAX;
+  }
+  return static_cast<size_t>(bytes);
 }
 
 uint8_t* bytesWithin(const std::shared_ptr<ArrayBuffer>& buffer, double byteOffset, double byteLength,
                      const char* what) {
   if (buffer == nullptr) throwInvalid(std::string(what) + " has no buffer");
-  size_t offset = requireByteCount(byteOffset, what);
-  size_t length = requireByteCount(byteLength, what);
-  size_t held = buffer->size();
+  uint64_t offset = requireByteCount(byteOffset, what);
+  uint64_t length = requireByteCount(byteLength, what);
+  uint64_t held = buffer->size();
   if (offset > held || length > held - offset) {
     throwInvalid(std::string(what) + " reaches past the end of its buffer");
   }
@@ -91,11 +106,11 @@ uint8_t* bytesWithin(const std::shared_ptr<ArrayBuffer>& buffer, double byteOffs
     if (length == 0) return nullptr;
     throwInvalid(std::string(what) + " has a detached buffer");
   }
-  return base + offset;
+  return base + static_cast<size_t>(offset);
 }
 
 std::shared_ptr<ArrayBuffer> reserveRegion(double bytes) {
-  size_t size = requireByteCount(bytes, "A reservation");
+  size_t size = addressableBytes(requireByteCount(bytes, "A reservation"), "reserve memory");
   if (size == 0) throwInvalid("A reservation needs at least one byte");
   size_t page = pageBytes();
   if (size > SIZE_MAX - page) throwSystemError(ENOMEM, "reserve memory", std::to_string(size) + " bytes");
@@ -110,7 +125,7 @@ std::shared_ptr<ArrayBuffer> reserveRegion(double bytes) {
 }
 
 std::shared_ptr<ArrayBuffer> allocateZeroed(double bytes) {
-  size_t size = requireByteCount(bytes, "An allocation");
+  size_t size = addressableBytes(requireByteCount(bytes, "An allocation"), "allocate memory");
   void* data = std::calloc(size == 0 ? 1 : size, 1);
   if (data == nullptr) throwSystemError(ENOMEM, "allocate memory", std::to_string(size) + " bytes");
   return std::make_shared<AllocatedBuffer>(static_cast<uint8_t*>(data), size);

@@ -139,6 +139,7 @@ static narsil_status reserve_entries(narsil_fold_table *table) {
   if (table->count < table->capacity) { return NARSIL_OK; }
   if (table->capacity > UINT32_MAX / 2) { return NARSIL_OUT_OF_MEMORY; }
   size_t capacity = table->capacity == 0 ? FIRST_FOLD_ENTRIES : table->capacity * 2;
+  if (capacity > SIZE_MAX / sizeof *table->entries) { return NARSIL_OUT_OF_MEMORY; }
   fold_entry *entries = core_reallocate(table->entries, capacity * sizeof *entries);
   if (entries == NULL) { return NARSIL_OUT_OF_MEMORY; }
   table->entries = entries;
