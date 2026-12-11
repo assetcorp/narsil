@@ -1,433 +1,433 @@
 {
-  "tokenizer": "5e729ddbd33c3adc",
+  "tokenizer": "59811a644fd67f95",
   "languages": {
     "albanian": {
       "revision": "f5ed178d87f381a1",
-      "fingerprint": "025594a99e5c32b1"
+      "fingerprint": "e106852694d25e99"
     },
     "amharic": {
       "revision": "dadba9a4cfa14ae5",
-      "fingerprint": "0233d9d7ea98cbb5"
+      "fingerprint": "1f1538c9c1dcde85"
     },
     "arabic": {
       "revision": "fbfef9df1a0961bb",
-      "fingerprint": "b62bae66cace6aa2"
+      "fingerprint": "c2ca07a04e524be2"
     },
     "armenian": {
       "revision": "959b56eee58eee24",
-      "fingerprint": "f7db67a9c49e7f92"
+      "fingerprint": "ac803b73d2b56ec7"
     },
     "azerbaijani": {
       "revision": "7d940d321c92b1bc",
-      "fingerprint": "d42afa1f79d8f5bf"
+      "fingerprint": "8df688550464ff28"
     },
     "bambara": {
       "revision": "fe78acf255dc1f20",
-      "fingerprint": "1da159afe30a401b"
+      "fingerprint": "62b73b3fc483d7d3"
     },
     "basque": {
       "revision": "76e6e8e71b7430cf",
-      "fingerprint": "6e1b75eb6069f154"
+      "fingerprint": "34557feb08b82024"
     },
     "belarusian": {
       "revision": "4f94dc40c8f2c980",
-      "fingerprint": "ea30e9e2968627ef"
+      "fingerprint": "692fef3adf0c7877"
     },
     "bengali": {
       "revision": "5005f9d91ab4bf59",
-      "fingerprint": "6b9fc723c1b2550b"
+      "fingerprint": "129eba5a7ebf3d8a"
     },
     "bosnian": {
       "revision": "a03929840cd3c58f",
-      "fingerprint": "854752c20a7d1394"
+      "fingerprint": "72d73b9878a005df"
     },
     "breton": {
       "revision": "9a36fc24976e3af3",
-      "fingerprint": "5c149e15fc902b64"
+      "fingerprint": "beec3c69afeef1dc"
     },
     "bulgarian": {
       "revision": "aaf7c9f65904070b",
-      "fingerprint": "06a2d915c4eef4f8"
+      "fingerprint": "7a10247213fa1aeb"
     },
     "burmese": {
       "revision": "6d4314997c67a9ef",
-      "fingerprint": "6dc09a5aa8367676"
+      "fingerprint": "f06d564f6d555238"
     },
     "catalan": {
       "revision": "1df58aa54ee5f361",
-      "fingerprint": "3dcdbce4e196ee4a"
+      "fingerprint": "d9132ac88dff2e6b"
     },
     "chinese": {
       "revision": "89237115f81358a3",
-      "fingerprint": "5d81b01c174556f4"
+      "fingerprint": "44f86d2232755300"
     },
     "croatian": {
       "revision": "4469c525bdbab3e6",
-      "fingerprint": "b16cfed0a4199450"
+      "fingerprint": "f1b3ee32bbe8526c"
     },
     "czech": {
       "revision": "8eeb8bf70197eec3",
-      "fingerprint": "b26c5d7aec1d955c"
+      "fingerprint": "aed0d06525125c7e"
     },
     "dagbani": {
       "revision": "a295484940874a18",
-      "fingerprint": "a295484940874a18"
+      "fingerprint": "ff77192fe08b450f"
     },
     "danish": {
       "revision": "788cf50eae64a8cf",
-      "fingerprint": "1c73605076ed2ee6"
+      "fingerprint": "5c08fc516d3e9db8"
     },
     "dutch": {
       "revision": "6f9fbfa12fb5a081",
-      "fingerprint": "7df01732849ff73c"
+      "fingerprint": "11d505cff2b4732e"
     },
     "english": {
       "revision": "4026533016c7f4b1",
-      "fingerprint": "7d3d20c72f36ad89"
+      "fingerprint": "bee41e80d1c88318"
     },
     "esperanto": {
       "revision": "a28083cf1bdc3226",
-      "fingerprint": "73a6906ae98beb5c"
+      "fingerprint": "fc0265696fc4eaad"
     },
     "estonian": {
       "revision": "6a2085f05adf952c",
-      "fingerprint": "9bc1e2eb5a9bfe23"
+      "fingerprint": "caccb6f72ac9e82b"
     },
     "ewe": {
       "revision": "572aab18a2c420da",
-      "fingerprint": "572aab18a2c420da"
+      "fingerprint": "5f5a29b129db833f"
     },
     "faroese": {
       "revision": "a0010c6b81c493c0",
-      "fingerprint": "f34da8df9e9831c7"
+      "fingerprint": "bad878067f9be146"
     },
     "fijian": {
       "revision": "73a6f8021f0ad65b",
-      "fingerprint": "b7662beeff54b55c"
+      "fingerprint": "8b7a2ce517fe7cb9"
     },
     "finnish": {
       "revision": "e32c5074c1f2d306",
-      "fingerprint": "4988fcaeea592355"
+      "fingerprint": "a81497e6ca20b2df"
     },
     "french": {
       "revision": "1ebaef5a76307dca",
-      "fingerprint": "c9e08ff5a891813a"
+      "fingerprint": "4f4f3c93b932beba"
     },
     "ga": {
       "revision": "3dac0134e6df2551",
-      "fingerprint": "eec5c9d3eaeb32e7"
+      "fingerprint": "0519338f8d51df3f"
     },
     "galician": {
       "revision": "7dd076af3faad3b8",
-      "fingerprint": "8190d65303b49c65"
+      "fingerprint": "2dad4781df33b856"
     },
     "georgian": {
       "revision": "7912f2dbed17cee5",
-      "fingerprint": "27f16f0d74cbfd2b"
+      "fingerprint": "d506bf8afae09fc7"
     },
     "german": {
       "revision": "ddac031ccc75e16b",
-      "fingerprint": "ddac031ccc75e16b"
+      "fingerprint": "618ab6314eb3808a"
     },
     "greek": {
       "revision": "da4de4dbdfb62cf7",
-      "fingerprint": "f766cead461768ee"
+      "fingerprint": "561bed0e795fddba"
     },
     "guarani": {
       "revision": "2064957c85b42aa7",
-      "fingerprint": "2064957c85b42aa7"
+      "fingerprint": "a59b774b496f562c"
     },
     "gujarati": {
       "revision": "3696d2726a76163d",
-      "fingerprint": "2ef5269dc9749ed6"
+      "fingerprint": "32238874b2d49823"
     },
     "haitian-creole": {
       "revision": "b79a72a0d507f3d9",
-      "fingerprint": "b4d10fa72a427ccc"
+      "fingerprint": "c311158087658cb0"
     },
     "hausa": {
       "revision": "3a1d5338bfc9905f",
-      "fingerprint": "b084a68c5c6c7456"
+      "fingerprint": "1d2b9fadb6908b5b"
     },
     "hawaiian": {
       "revision": "bf9a6e8608ddce2e",
-      "fingerprint": "38e9edd274c9cf22"
+      "fingerprint": "5c1e5c9d7f941711"
     },
     "hebrew": {
       "revision": "7366dc7775e61207",
-      "fingerprint": "7366dc7775e61207"
+      "fingerprint": "4051466405af3d62"
     },
     "hindi": {
       "revision": "a36ce049da1857e6",
-      "fingerprint": "355390d5d61cf60f"
+      "fingerprint": "a68f5f8cf0171949"
     },
     "hungarian": {
       "revision": "a1f907db453fc104",
-      "fingerprint": "1024428b88bdd26c"
+      "fingerprint": "9162d33438a74bdb"
     },
     "icelandic": {
       "revision": "29a7a100e13f1575",
-      "fingerprint": "9d907e0b1cdae58a"
+      "fingerprint": "970017bde50ea2df"
     },
     "igbo": {
       "revision": "ff1fc4561383dcfa",
-      "fingerprint": "99cced5ae95e4eaa"
+      "fingerprint": "3de511b296a3f940"
     },
     "indonesian": {
       "revision": "d0422db4396008e2",
-      "fingerprint": "6248486110d68b26"
+      "fingerprint": "e7e746ceade4d9a4"
     },
     "irish": {
       "revision": "1b2a0a857911a952",
-      "fingerprint": "518f0d285aed784c"
+      "fingerprint": "023983d2d50210e2"
     },
     "italian": {
       "revision": "bf542a29da83ebef",
-      "fingerprint": "ee5b144242ed6da1"
+      "fingerprint": "97a74c5da666fb8f"
     },
     "japanese": {
       "revision": "6284c6756a13cd91",
-      "fingerprint": "12317555837c884a"
+      "fingerprint": "33ec78c63e0a0f9f"
     },
     "kannada": {
       "revision": "4ddaff0089f809f6",
-      "fingerprint": "a7e7891746368569"
+      "fingerprint": "3949891522ce0294"
     },
     "kazakh": {
       "revision": "1e8f7f2f6d8a9054",
-      "fingerprint": "51cabc2d15f4fc72"
+      "fingerprint": "741edc5197c44f06"
     },
     "khmer": {
       "revision": "c101705bc8bedc1a",
-      "fingerprint": "9098fc575e10b157"
+      "fingerprint": "644fe99b168b46cd"
     },
     "kinyarwanda": {
       "revision": "7d794e98de3fab1e",
-      "fingerprint": "b7e03ff33e20714c"
+      "fingerprint": "14429bd9f9faeb91"
     },
     "kirundi": {
       "revision": "094c1c160f688890",
-      "fingerprint": "3be927f1074cb036"
+      "fingerprint": "fe240f27857a95ea"
     },
     "korean": {
       "revision": "c1a95b1ffdb9e751",
-      "fingerprint": "daefeaffdc13f056"
+      "fingerprint": "140f7f169c2100cc"
     },
     "kurmanji": {
       "revision": "c8f0967982325ffa",
-      "fingerprint": "fd0df7f0982faf58"
+      "fingerprint": "d5ff932336dfd372"
     },
     "kyrgyz": {
       "revision": "a0bf732c00c7356f",
-      "fingerprint": "3b065422d67fbde9"
+      "fingerprint": "f3544c5e7221d5e7"
     },
     "lao": {
       "revision": "b0741c0490fc12dc",
-      "fingerprint": "5b4bc7913622d155"
+      "fingerprint": "f4f4564692b0a2fd"
     },
     "latin": {
       "revision": "742d28d082ca56cc",
-      "fingerprint": "abcbf3443f823bd7"
+      "fingerprint": "0c27d56cec5af1e4"
     },
     "latvian": {
       "revision": "9d35b82d4702ee27",
-      "fingerprint": "31337fa8c0bbf9f8"
+      "fingerprint": "4538b21b75cfec24"
     },
     "lingala": {
       "revision": "58b7be7a07b7c8b3",
-      "fingerprint": "8170ab727b166839"
+      "fingerprint": "c6608d5f806987db"
     },
     "lithuanian": {
       "revision": "7e4ac0a5b0f05f9e",
-      "fingerprint": "50328ad37337078a"
+      "fingerprint": "bc0958c6f2f52c96"
     },
     "luxembourgish": {
       "revision": "e5ff9307b58fa8b9",
-      "fingerprint": "0f1ab0b4060aed75"
+      "fingerprint": "2892649c53555343"
     },
     "macedonian": {
       "revision": "a599daec87750812",
-      "fingerprint": "dd080bfb85faecbb"
+      "fingerprint": "365578ed7a3c88fe"
     },
     "malagasy": {
       "revision": "91521fd818cf787e",
-      "fingerprint": "68965c104b3b8030"
+      "fingerprint": "25061a03de712e5b"
     },
     "malay": {
       "revision": "4c2520f2b81560a0",
-      "fingerprint": "d421417e9f3f360a"
+      "fingerprint": "039a92e124cd8dcf"
     },
     "malayalam": {
       "revision": "9ac4da867668ed38",
-      "fingerprint": "ac81927c5b04f501"
+      "fingerprint": "c8601cea936d8d3b"
     },
     "maltese": {
       "revision": "35e65213fbceee1a",
-      "fingerprint": "1c88fbaa69f6577a"
+      "fingerprint": "3d536220f8a8b599"
     },
     "maori": {
       "revision": "3221fc276f0afc29",
-      "fingerprint": "c5611de982ae9ea4"
+      "fingerprint": "dcea542157064065"
     },
     "marathi": {
       "revision": "82a776f0c644e2b7",
-      "fingerprint": "692e414314c5d34f"
+      "fingerprint": "65d2d0208ad49835"
     },
     "nepali": {
       "revision": "20b57a6dde0aece8",
-      "fingerprint": "e861f45cd797f2ab"
+      "fingerprint": "b74d106afa7490da"
     },
     "norwegian": {
       "revision": "e69b5b2d259dde98",
-      "fingerprint": "499a88b4be5a745e"
+      "fingerprint": "28d8fdd5e15ee422"
     },
     "oromo": {
       "revision": "d11676f3b88b44b0",
-      "fingerprint": "0cf280851fb2ea50"
+      "fingerprint": "3b4fc6c3a0d560cd"
     },
     "persian": {
       "revision": "044707f16c709003",
-      "fingerprint": "044707f16c709003"
+      "fingerprint": "68574d298d9cc574"
     },
     "polish": {
       "revision": "8946a2753a049c54",
-      "fingerprint": "06d5d9a55368b01d"
+      "fingerprint": "c2c7426a84bd9f2d"
     },
     "portuguese": {
       "revision": "3cbe1faba2116a37",
-      "fingerprint": "d67e6ab81d1fae21"
+      "fingerprint": "e9fba8c4dadaea63"
     },
     "punjabi": {
       "revision": "d6095836d897124e",
-      "fingerprint": "2f666f0d7a1a2722"
+      "fingerprint": "3640ef9fa269c17a"
     },
     "romanian": {
       "revision": "88dd5b4d44fe0f0d",
-      "fingerprint": "88dd5b4d44fe0f0d"
+      "fingerprint": "7d8bcd9bc85d7eb4"
     },
     "russian": {
       "revision": "464c5e110a3c9fa2",
-      "fingerprint": "b6946a776515e35c"
+      "fingerprint": "077826e941b65b9c"
     },
     "samoan": {
       "revision": "1f291c3f0c6a8c91",
-      "fingerprint": "f9192fa7a1aa8ed1"
+      "fingerprint": "fd861ef8c67b1bb8"
     },
     "sanskrit": {
       "revision": "985634a663e342b3",
-      "fingerprint": "72e5a18dc45ebdd0"
+      "fingerprint": "dbe57a1360fd82f7"
     },
     "scottish-gaelic": {
       "revision": "7cd7a66ae07b9083",
-      "fingerprint": "3250bec603b85e64"
+      "fingerprint": "951da736e3cb18f2"
     },
     "serbian": {
       "revision": "eb9cc57e76637f37",
-      "fingerprint": "eb9cc57e76637f37"
+      "fingerprint": "c78644efff527ec9"
     },
     "shona": {
       "revision": "df8d6378905409cc",
-      "fingerprint": "88a5da9f3fa78dba"
+      "fingerprint": "3bc0527d25ac345d"
     },
     "sinhala": {
       "revision": "0c9b63ad82fbe76f",
-      "fingerprint": "0c9b63ad82fbe76f"
+      "fingerprint": "f334eb3391dcc35d"
     },
     "slovak": {
       "revision": "aff034a3a0c9871e",
-      "fingerprint": "b26c1ed51aad80fc"
+      "fingerprint": "baabe6be76b74042"
     },
     "slovenian": {
       "revision": "1796991dddc8df96",
-      "fingerprint": "cea3da93eff9d5ce"
+      "fingerprint": "271d5e29ad42212b"
     },
     "sorani": {
       "revision": "09230514eb51963e",
-      "fingerprint": "8b8c78370402c0ed"
+      "fingerprint": "fb337f15f6debf2e"
     },
     "spanish": {
       "revision": "a768b4e882e0fe85",
-      "fingerprint": "530f5062ccc7a6ec"
+      "fingerprint": "81e50dd218dd7aa1"
     },
     "swahili": {
       "revision": "5adc8f53d734fe10",
-      "fingerprint": "f53e6cd8b0e09ee1"
+      "fingerprint": "65709b855bed6e09"
     },
     "swedish": {
       "revision": "72794fa716362cb1",
-      "fingerprint": "4f6e8e01ceb33093"
+      "fingerprint": "efe1a01c42abb696"
     },
     "tagalog": {
       "revision": "313fbad1844b5935",
-      "fingerprint": "86f9b35fdc8dd144"
+      "fingerprint": "f71d76299fdf46be"
     },
     "tamil": {
       "revision": "ae1cd71e8e3183f1",
-      "fingerprint": "38a9426046897c50"
+      "fingerprint": "8f5d399a7d55f7a7"
     },
     "tatar": {
       "revision": "a643fe59228158cf",
-      "fingerprint": "30dbfe06d41dfdac"
+      "fingerprint": "620d2cc5801759b9"
     },
     "telugu": {
       "revision": "fa026c6739911eb7",
-      "fingerprint": "fa026c6739911eb7"
+      "fingerprint": "21082ea555dda705"
     },
     "thai": {
       "revision": "7904f26488b7d0ea",
-      "fingerprint": "96bab3ba44b9fe1c"
+      "fingerprint": "0e6b028cc9b5b070"
     },
     "tibetan": {
       "revision": "bf18eb83c6d102c1",
-      "fingerprint": "5c6e00db45046b96"
+      "fingerprint": "08bd8f0f27bacb85"
     },
     "tigrinya": {
       "revision": "22b8392a8cbaa29b",
-      "fingerprint": "dff7c9ab4b432416"
+      "fingerprint": "c0dc1c74245eebbb"
     },
     "tongan": {
       "revision": "032f8a6ca8928f68",
-      "fingerprint": "9edf8f82d270fe85"
+      "fingerprint": "d382fbbdd59e0ad8"
     },
     "turkish": {
       "revision": "4a76010658bb7325",
-      "fingerprint": "7935b632a721a11e"
+      "fingerprint": "da258a62d5e4a1d2"
     },
     "twi": {
       "revision": "549c06d9121111ae",
-      "fingerprint": "549c06d9121111ae"
+      "fingerprint": "e0d0bc708ca6401c"
     },
     "ukrainian": {
       "revision": "61fcb7b1c69c81a3",
-      "fingerprint": "e824df1755a5d0c8"
+      "fingerprint": "1886c8f07dfa3a97"
     },
     "urdu": {
       "revision": "626cf2a712addc01",
-      "fingerprint": "626cf2a712addc01"
+      "fingerprint": "e933ee268a50b153"
     },
     "vietnamese": {
       "revision": "349cbd420cb4d167",
-      "fingerprint": "29c420194575d379"
+      "fingerprint": "564727598d68eb3f"
     },
     "welsh": {
       "revision": "766e6aaa6c5294ef",
-      "fingerprint": "9dc31d399620bfb1"
+      "fingerprint": "dc6dadeca806a983"
     },
     "wolof": {
       "revision": "d4122053843b4469",
-      "fingerprint": "06f73e0b70a8a128"
+      "fingerprint": "9012d0abc0b7fd9c"
     },
     "xhosa": {
       "revision": "3c480a8edc0164f0",
-      "fingerprint": "be72fa1cb65a5bee"
+      "fingerprint": "03fc1ac15f93ca2f"
     },
     "yoruba": {
       "revision": "c8419ae97bcb6021",
-      "fingerprint": "c8419ae97bcb6021"
+      "fingerprint": "b07bd99ed9a6d49d"
     },
     "zulu": {
       "revision": "ff5bd473a33f37b4",
-      "fingerprint": "c7b37aedd3df8d51"
+      "fingerprint": "6e0012d1c5f5ad76"
     }
   }
 }
