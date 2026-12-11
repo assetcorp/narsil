@@ -194,6 +194,7 @@ static int reserve_connect_buffers(connect_buffers *buffers, const walk_context 
                                    const narsil_connect_request *request) {
   size_t held = context->slots == 0 ? 1 : context->slots;
   size_t nearby_count = request->nearby_count;
+  if (nearby_count >= SIZE_MAX) { return 0; }
   buffers->nearest_of = core_allocate_zeroed(held, sizeof *buffers->nearest_of);
   buffers->anchored_by = core_allocate_zeroed(held, sizeof *buffers->anchored_by);
   buffers->walk.reached = core_allocate_zeroed(held, sizeof *buffers->walk.reached);

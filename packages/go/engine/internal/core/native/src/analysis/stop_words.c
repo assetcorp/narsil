@@ -47,6 +47,7 @@ int narsil_stop_words_build(narsil_stop_words *set, const uint16_t *units, const
     if (offsets[word + 1] < offsets[word]) { return NARSIL_INVALID_ARGUMENT; }
   }
   size_t total = offsets[count];
+  if (total > SIZE_MAX / sizeof(uint16_t)) { return NARSIL_OUT_OF_MEMORY; }
   uint32_t slots = MIN_SLOTS;
   while (slots < count * 2U) { slots *= 2U; }
   set->units = core_allocate((total == 0 ? 1 : total) * sizeof(uint16_t));
