@@ -8,7 +8,7 @@
 npm install @delali/narsil @delali/narsil-react-native react-native-nitro-modules
 ```
 
-The package carries native code, so it needs a development build with React Native's New Architecture. Expo Go has no such build, and on Android the package compiles for `arm64-v8a`, `armeabi-v7a`, and `x86_64` alone, so `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go and on a 32-bit x86 Android device.
+The package carries native code, so it needs a development build with React Native's New Architecture. Expo Go has no such build. On Android, the package carries libraries for `arm64-v8a`, `armeabi-v7a`, and `x86_64` alone, so `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go and on a 32-bit x86 Android device.
 
 ## Use it
 
@@ -31,7 +31,7 @@ The engine works on the app's JS runtime and takes the same settings as on Node.
 
 ## Set up the app
 
-An Expo app adds the config plugin to `app.json`, which limits the Android build to the three architectures that the package compiles for, and then makes a development build:
+An Expo app adds the config plugin to `app.json`, which limits the Android build to the three architectures that the package supports, and then makes a development build:
 
 ```json skip
 {

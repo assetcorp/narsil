@@ -223,9 +223,9 @@ export interface ReactNativeHost {
   /**
    * Returns the width of a memory address in the app's process, which is 32 for an app that loads the
    * `armeabi-v7a` library and 64 on every other supported device. The engine keeps each vector field's
-   * reservations smaller in a 32-bit process, because the whole process then has 4 GiB of address space at most.
+   * reservations smaller in a 32-bit process, because such a process can address 4 GiB at most.
    *
-   * @returns The number of bits in an address, or `null` when the native module predates this call.
+   * @returns The number of bits in an address, or `null` for a native module built before this call existed.
    */
   addressBits?(): number | null
   /** Returns the absolute path of the app's private storage directory. */
