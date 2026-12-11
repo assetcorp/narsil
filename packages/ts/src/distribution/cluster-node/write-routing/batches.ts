@@ -6,7 +6,7 @@ import type { AllocationTable, PartitionAssignment } from '../../coordinator/typ
 import { requireWritableIndex } from '../memory/write-block'
 import { estimateDocumentsBytes, withAdmittedWrite } from '../memory/write-pressure'
 import { routableAllocation } from '../routable-allocation'
-import { liveWhereUnassigned, requireAssignedPrimary, resolvePartitionId } from './assignment'
+import { liveAllocationOf, requireAssignedPrimary, resolvePartitionId } from './assignment'
 import type { BatchOutcome, BatchWrite, WriteFailure } from './batch-write'
 import { type ForwardedOperation, forwardBatchToRemote } from './forward-to-primary'
 import {
@@ -96,14 +96,14 @@ async function routeWrites<V extends AnyDocument | null>(
   fallbackCode: NarsilErrorCode,
   window: AttemptWindow,
 ): Promise<BatchOutcome<V>> {
-  const watched = await requireRoutableTable(deps, indexName)
-  const { table, viewStale } = await liveWhereUnassigned(
-    watched,
-    indexName,
-    writes.map(write => write.docId),
-    deps,
-  )
-  const { localGroups, remoteGroups, failed } = routeBatchWrites(table, indexName, writes, deps.nodeId, viewStale)
+  let table = await requireRoutableTable(deps, indexName)
+  let routed = routeBatchWrites(table, indexName, writes, deps.nodeId, false)
+  if (routed.failed.length > 0) {
+    const checked = await liveAllocationOf(table, indexName, deps)
+    table = checked.table
+    routed = routeBatchWrites(table, indexName, writes, deps.nodeId, checked.viewStale)
+  }
+  const { localGroups, remoteGroups, failed } = routed
   const succeeded: BatchWrite<V>[] = []
 
   for (const [partitionId, group] of localGroups) {
