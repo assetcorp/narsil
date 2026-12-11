@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { SHUTDOWN_TIMEOUT_MS } from '../../workers/constants'
-import { getJson, startTestServer } from './helpers'
+import { getJson, requestThreadsServedFor, startTestServer } from './helpers'
 
 const distEntry = new URL('../../../dist/workers/entry.mjs', import.meta.url)
 const built = existsSync(distEntry)
@@ -11,7 +11,7 @@ describe.skipIf(!built)('a request thread that the engine asks to leave', () => 
     const srv = await startTestServer(undefined, { workers: { count: 2 } })
     const alive = await getJson(srv.base, '/livez')
     expect(alive.status).toBe(200)
-    expect(srv.server.requestThreadCount).toBe(2)
+    expect(srv.server.requestThreadCount).toBe(requestThreadsServedFor(2))
 
     const startedAt = performance.now()
     await srv.stop()

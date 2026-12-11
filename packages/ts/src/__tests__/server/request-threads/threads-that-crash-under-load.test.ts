@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { request } from 'node:http'
 import { BroadcastChannel, Worker } from 'node:worker_threads'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { postJson, scaledOut, startTestServer, type TestServer, waitFor } from '../helpers'
+import { postJson, requestThreadsServedFor, scaledOut, startTestServer, type TestServer, waitFor } from '../helpers'
 
 const COPY_THRESHOLD = 100
 const DOCUMENTS = 150
@@ -219,7 +219,10 @@ describe.skipIf(!built)('request threads that crash under HTTP load', () => {
   }
 
   async function threadsServeEveryRead(): Promise<void> {
-    await waitFor(async () => srv.server.requestThreadCount === REQUEST_THREADS, RECOVERY_TIMEOUT_MS)
+    await waitFor(
+      async () => srv.server.requestThreadCount === requestThreadsServedFor(REQUEST_THREADS),
+      RECOVERY_TIMEOUT_MS,
+    )
     await waitFor(() => scaledOut(srv.engine, INDEX), RECOVERY_TIMEOUT_MS)
     await waitFor(everyFreshConnectionAnswers, RECOVERY_TIMEOUT_MS)
   }

@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { BroadcastChannel } from 'node:worker_threads'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LONG_QUERY_THREADS } from '../../../engine/orchestration/constants'
-import { postJson, scaledOut, startTestServer, type TestServer, waitFor } from '../helpers'
+import { postJson, requestThreadsServedFor, scaledOut, startTestServer, type TestServer, waitFor } from '../helpers'
 
 const DOCUMENTS = 1_200
 const HELD_REQUESTS = 8
@@ -124,9 +124,10 @@ describe.skipIf(!built)('a request thread that crashes while requests wait on it
     })
     expect(written.status, JSON.stringify(written.body)).toBe(200)
     expect(written.body.failed).toEqual([])
-    await waitFor(async () => srv.server.requestThreadCount === REQUEST_THREADS, RECOVERY_TIMEOUT_MS)
+    const served = requestThreadsServedFor(REQUEST_THREADS)
+    await waitFor(async () => srv.server.requestThreadCount === served, RECOVERY_TIMEOUT_MS)
     await waitFor(() => scaledOut(srv.engine, INDEX), RECOVERY_TIMEOUT_MS)
-    await waitFor(async () => announced.length === REQUEST_THREADS + LONG_QUERY_THREADS, RECOVERY_TIMEOUT_MS)
+    await waitFor(async () => announced.length === served + LONG_QUERY_THREADS, RECOVERY_TIMEOUT_MS)
 
     const answers = Array.from({ length: HELD_REQUESTS }, () => countWhileHeld())
     await waitFor(async () => heldArrivals === HELD_REQUESTS, RECOVERY_TIMEOUT_MS)
