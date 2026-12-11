@@ -96,7 +96,7 @@ An Android app that loads the `armeabi-v7a` library has 4 GiB of address space a
 | 256 | 22,241 |
 | 512 | 11,254 |
 
-The vectors themselves take more address space on top of that reservation. Once a field holds its first vector, it reserves a block of up to 16 MiB for its vectors, and a quantised field reserves another block of up to 16 MiB for their codes. The field reserves another block each time one of them fills.
+The vectors themselves take more address space on top of that reservation. Once a field holds its first vector, it reserves a block of up to 16 MiB for its vectors, or up to 16.25 MiB in a field wider than 64,524 dimensions, which only an index from release 0.3 can have, and a quantised field reserves another block of up to 16 MiB for their codes. The field reserves another block each time one of them fills.
 
 ### IndexConfig
 
