@@ -8,6 +8,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -37,7 +38,12 @@ void HybridNarsilHostImpl::loadHybridMethods() {
     prototype.registerRawHybridMethod("installWorkletDispatcher", 0, &HybridNarsilHostImpl::installWorkletDispatcher);
     prototype.registerRawHybridMethod("threadPriority", 0, &HybridNarsilHostImpl::threadPriority);
     prototype.registerRawHybridMethod("adoptAppThreadPriority", 1, &HybridNarsilHostImpl::adoptAppThreadPriority);
+    prototype.registerRawHybridMethod("addressBits", 0, &HybridNarsilHostImpl::addressBits);
   });
+}
+
+jsi::Value HybridNarsilHostImpl::addressBits(jsi::Runtime&, const jsi::Value&, const jsi::Value*, size_t) {
+  return jsi::Value(static_cast<double>(sizeof(void*) * CHAR_BIT));
 }
 
 jsi::Value HybridNarsilHostImpl::installWorkletDispatcher(jsi::Runtime& runtime, const jsi::Value&, const jsi::Value*,

@@ -1918,6 +1918,7 @@ export interface ReactNativeFileStatus {
 //
 // @internal
 export interface ReactNativeHost {
+    addressBits?(): number | null;
     allocateMemory(bytes: number): ArrayBuffer;
     appStorageDirectory(): string;
     collectGarbage(): boolean;

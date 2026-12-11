@@ -23,7 +23,7 @@ The engine keeps its slow work off the JS thread so that the app can keep drawin
 
 ## What the app needs
 
-The package carries native code, which compiles the C search core for iOS and for the `arm64-v8a`, `armeabi-v7a`, and `x86_64` Android architectures, so it works only in an app build that includes that code. A 32-bit Arm device, such as an Android TV whose system runs 32-bit apps alone, loads the `armeabi-v7a` library and runs the same engine as a 64-bit phone. Expo Go has no build with the native code, and neither does a 32-bit x86 Android device, so in both cases `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING`. The app needs React Native's New Architecture and `react-native-nitro-modules`, which lets JavaScript call the native code.
+The package carries native code, which compiles the C search core for iOS and for the `arm64-v8a`, `armeabi-v7a`, and `x86_64` Android architectures, so it works only in an app build that includes that code. A 32-bit Arm device, such as an Android TV whose system runs 32-bit apps alone, loads the `armeabi-v7a` library and runs the same engine as a 64-bit phone, although each vector field holds fewer vectors there, as [Vector limits in a 32-bit Android app](indexes-and-documents.md#vector-limits-in-a-32-bit-android-app) shows. Expo Go has no build with the native code, and neither does a 32-bit x86 Android device, so in both cases `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING`. The app needs React Native's New Architecture and `react-native-nitro-modules`, which lets JavaScript call the native code.
 
 ## Set up an Expo app
 
