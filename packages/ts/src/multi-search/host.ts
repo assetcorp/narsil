@@ -3,6 +3,7 @@ export { generateId } from '../core/id-generator'
 export { mergeEntries } from '../core/merges/entries'
 export { compareCodePoints, exceedsCodePoints, sortModeOf } from '../core/ordering'
 export { compareScores } from '../core/ordering/scores'
+export { partitionDocumentFrequency } from '../core/partition/document-frequency'
 export { createPatternWorkMeter } from '../core/pattern-index/work-meter'
 export { resolveProjection } from '../core/projection'
 export { mergeBM25Levels } from '../core/scorer'
@@ -25,7 +26,7 @@ export { loadResolveVectorText } from '../engine/resolve-vector-text-code'
 export { clampLimit, clampOffset, now, validateIndexName } from '../engine/validation'
 export { ErrorCodes, isNarsilError, NarsilError } from '../errors'
 export { broadcastStatsFor, phraseReadinessOf, runEngineQuery } from '../narsil/reads'
-export { collectQueryTermStats, queryStatTokens } from '../partitioning/distributed-scoring'
+export { queryStatTokens } from '../partitioning/distributed-scoring'
 export { fanOutQuery } from '../partitioning/fan-out'
 export { partitionsIn } from '../partitioning/partition-selection'
 export { loadDigest } from '../persistence/digest-code'
@@ -47,7 +48,7 @@ export type SearchServices = [
   broadcastStatsFor: Host['broadcastStatsFor'],
   phraseReadinessOf: Host['phraseReadinessOf'],
   clampOffset: Host['clampOffset'],
-  collectQueryTermStats: Host['collectQueryTermStats'],
+  partitionDocumentFrequency: Host['partitionDocumentFrequency'],
   encodeScore: Host['encodeScore'],
   decodeScore: Host['decodeScore'],
   decodeCursorText: Host['decodeCursorText'],

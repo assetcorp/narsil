@@ -9,7 +9,7 @@ export let broadcastStatsFor: Bindings['broadcastStatsFor']
 export let phraseReadinessOf: Bindings['phraseReadinessOf']
 export let clampLimit: Bindings['clampLimit']
 export let clampOffset: Bindings['clampOffset']
-export let collectQueryTermStats: Bindings['collectQueryTermStats']
+export let partitionDocumentFrequency: Bindings['partitionDocumentFrequency']
 export let compareCodePoints: Bindings['compareCodePoints']
 export let compareScores: Bindings['compareScores']
 export let createPatternWorkMeter: Bindings['createPatternWorkMeter']
@@ -86,7 +86,7 @@ export function bindMultiSearchHost(
     broadcastStatsFor,
     phraseReadinessOf,
     clampOffset,
-    collectQueryTermStats,
+    partitionDocumentFrequency,
     encodeScore,
     decodeScore,
     decodeCursorText,

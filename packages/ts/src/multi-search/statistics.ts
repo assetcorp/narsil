@@ -1,11 +1,11 @@
 import { multiSearchCore } from '#platform/multi-search-core'
 import {
-  collectQueryTermStats,
   compareCodePoints,
   ErrorCodes,
   isWordIndexedFieldType,
   mergeBM25Levels,
   NarsilError,
+  partitionDocumentFrequency,
   partitionsIn,
   queryStatTokens,
 } from '#platform/multi-search-host'
@@ -92,15 +92,20 @@ export function statistics(targets: Target[], collected?: Map<Target, Counts[]>)
     })
     for (const token of reached) terms.add(token)
   }
-  requireBudget(terms.size * sources.length)
+  const partitions = sources.reduce((count, t) => count + (collected?.get(t)?.length ?? t.manager.partitionCount), 0)
+  requireBudget((terms.size + 1) * partitions)
   const tokens = [...terms]
   const fields = new Set<string>()
   const rows = sources.flatMap(t => {
-    const inputs = collected?.get(t) ?? [
-      collectQueryTermStats(t.manager, t.query.term ?? '', t.manager.language, analysis(t), undefined, {
-        tokens,
-      }),
-    ]
+    const inputs =
+      collected?.get(t) ??
+      partitionsIn(t.manager).map(partition => {
+        const { totalDocuments, totalFieldLengths } = partition.stats
+        const states = partition.readStates()
+        const docFrequencies: Record<string, number> = Object.create(null)
+        for (const token of tokens) docFrequencies[token] = partitionDocumentFrequency(states, token)
+        return { totalDocuments, totalFieldLengths, docFrequencies }
+      })
     return inputs.map(stats => {
       const lengths = new Map<string, number>()
       for (const [field, length] of Object.entries(stats.totalFieldLengths)) {
