@@ -36,6 +36,7 @@ export function loadFieldScoring(
   boost: Readonly<Record<string, number>> | undefined,
   averageFieldLengths: Readonly<Record<string, number>>,
   bm25: BM25Params | undefined,
+  common?: ReadonlyMap<string, string>,
 ): FieldScoring {
   const fieldNames = state.fieldNameTable.names
   const fieldCount = fieldNames.length
@@ -50,7 +51,7 @@ export function loadFieldScoring(
     k1s: perField === undefined ? NO_FIELD_VALUES : new Float64Array(fieldCount),
     bs: perField === undefined ? NO_FIELD_VALUES : new Float64Array(fieldCount),
     boundPairs: [k1, b],
-    nameRanks: fieldNameRanks(fieldNames),
+    nameRanks: fieldNameRanks(common ? fieldNames.map(field => common.get(field) ?? field) : fieldNames),
   }
   for (let fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++) {
     const fieldName = fieldNames[fieldIndex]

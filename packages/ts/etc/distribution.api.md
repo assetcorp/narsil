@@ -145,7 +145,7 @@ export interface ClusterNamespace {
 }
 
 // @public
-export interface ClusterNode extends ClusterNodeSearchSettings, ClusterNodeSyncSettings, ClusterNodeChanges, ClusterNodeLifecycle {
+export interface ClusterNode extends ClusterNodeSearchSettings, MultiSearchOperations, ClusterNodeSyncSettings, ClusterNodeChanges, ClusterNodeLifecycle {
     changeAnalysis(indexName: string, change: AnalysisChange): Promise<void>;
     checkpoint(indexName: string): Promise<void>;
     clear(indexName: string): Promise<void>;

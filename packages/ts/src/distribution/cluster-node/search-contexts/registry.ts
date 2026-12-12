@@ -7,11 +7,17 @@ interface SearchContext {
   coordinatorNodeId: string
   keepAliveMs: number
   expiresAt: number
+  release?: () => void
   documents: ReadonlyMap<string, DocumentSnapshot>
 }
 
 export interface SearchContextRegistry {
-  open(coordinatorNodeId: string, keepAliveMs: number, documents: ReadonlyMap<string, DocumentSnapshot>): string
+  open(
+    coordinatorNodeId: string,
+    keepAliveMs: number,
+    documents: ReadonlyMap<string, DocumentSnapshot>,
+    release?: () => void,
+  ): string
   read(contextId: string, docIds: readonly string[]): Map<string, DocumentSnapshot> | null
   release(contextId: string): void
   releaseCoordinator(coordinatorNodeId: string): void
@@ -27,10 +33,15 @@ export function createSearchContextRegistry(now: () => number = () => performanc
   const contexts = new Map<string, SearchContext>()
   let reaper: ReturnType<typeof setInterval> | null = null
 
+  function dispose(contextId: string): void {
+    const held = contexts.get(contextId)
+    contexts.delete(contextId)
+    held?.release?.()
+  }
   function reap(): void {
     const at = now()
     for (const [contextId, context] of contexts) {
-      if (context.expiresAt <= at) contexts.delete(contextId)
+      if (context.expiresAt <= at) dispose(contextId)
     }
     if (contexts.size === 0) stopReaper()
   }
@@ -48,9 +59,9 @@ export function createSearchContextRegistry(now: () => number = () => performanc
   }
 
   return {
-    open(coordinatorNodeId, keepAliveMs, documents) {
+    open(coordinatorNodeId, keepAliveMs, documents, release) {
       const contextId = generateId()
-      contexts.set(contextId, { coordinatorNodeId, keepAliveMs, expiresAt: now() + keepAliveMs, documents })
+      contexts.set(contextId, { coordinatorNodeId, keepAliveMs, expiresAt: now() + keepAliveMs, documents, release })
       startReaper()
       return contextId
     },
@@ -59,7 +70,7 @@ export function createSearchContextRegistry(now: () => number = () => performanc
       if (context === undefined) return null
       const at = now()
       if (context.expiresAt <= at) {
-        contexts.delete(contextId)
+        dispose(contextId)
         return null
       }
       context.expiresAt = at + context.keepAliveMs
@@ -71,18 +82,18 @@ export function createSearchContextRegistry(now: () => number = () => performanc
       return found
     },
     release(contextId) {
-      contexts.delete(contextId)
+      dispose(contextId)
       if (contexts.size === 0) stopReaper()
     },
     releaseCoordinator(coordinatorNodeId) {
       for (const [contextId, context] of contexts) {
-        if (context.coordinatorNodeId === coordinatorNodeId) contexts.delete(contextId)
+        if (context.coordinatorNodeId === coordinatorNodeId) dispose(contextId)
       }
       if (contexts.size === 0) stopReaper()
     },
     openCount: () => contexts.size,
     stop() {
-      contexts.clear()
+      for (const contextId of contexts.keys()) dispose(contextId)
       stopReaper()
     },
   }

@@ -244,6 +244,7 @@ export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
 
 // @public
 export const ErrorCodes: {
+    readonly TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS";
     readonly SCHEMA_INVALID_TYPE: "SCHEMA_INVALID_TYPE";
     readonly SCHEMA_DEPTH_EXCEEDED: "SCHEMA_DEPTH_EXCEEDED";
     readonly SCHEMA_INVALID_VECTOR_DIMENSION: "SCHEMA_INVALID_VECTOR_DIMENSION";
@@ -297,6 +298,9 @@ export const ErrorCodes: {
     readonly SEARCH_INVALID_CURSOR: "SEARCH_INVALID_CURSOR";
     readonly SEARCH_RESULT_WINDOW_EXCEEDED: "SEARCH_RESULT_WINDOW_EXCEEDED";
     readonly SEARCH_WORK_CAP_EXCEEDED: "SEARCH_WORK_CAP_EXCEEDED";
+    readonly SEARCH_TOTAL_OVERFLOW: "SEARCH_TOTAL_OVERFLOW";
+    readonly SEARCH_RESPONSE_TOO_LARGE: "SEARCH_RESPONSE_TOO_LARGE";
+    readonly MULTI_SEARCH_NOT_READY: "MULTI_SEARCH_NOT_READY";
     readonly SEARCH_STATE_MOVED: "SEARCH_STATE_MOVED";
     readonly SEARCH_INVALID_PHRASE: "SEARCH_INVALID_PHRASE";
     readonly SEARCH_PHRASE_NOT_READY: "SEARCH_PHRASE_NOT_READY";
@@ -542,6 +546,30 @@ export interface HybridConfig {
 }
 
 // @public
+export interface IndependentResult<T = AnyDocument> {
+    results: Array<{
+        index: string;
+        result: QueryResult<T>;
+    } | {
+        index: string;
+        error: {
+            code: string;
+            message: string;
+            details?: Record<string, unknown>;
+        };
+    }>;
+}
+
+// @public
+export interface IndependentSearch {
+    mode?: 'independent';
+    searches: Array<{
+        index: string;
+        query: QueryParams;
+    }>;
+}
+
+// @public
 export interface IndexConfig {
     bm25?: BM25Params;
     defaultScoring?: ScoringMode;
@@ -573,6 +601,11 @@ export interface IndexContext {
 export interface IndexedDBLocation {
     readonly databaseName: string;
     readonly storeName: string;
+}
+
+// @public
+export interface IndexedHit<T = AnyDocument> extends Hit<T> {
+    index: string;
 }
 
 // @public
@@ -720,7 +753,46 @@ export interface MemoryStats {
 }
 
 // @public
-export interface Narsil extends IndexLifecycleOperations, DocumentWriteOperations, SynonymOperations, AnalysisOperations, BM25Operations, SyncOperations, ChangesOperations, VectorMaintenanceOperations, AdapterRegistrationOperations {
+export type MergedResult<T = AnyDocument> = Omit<QueryResult<T>, 'hits' | 'groups'> & {
+    hits: IndexedHit<T>[];
+    groups?: Array<Omit<GroupResult, 'hits'> & {
+        hits: IndexedHit<T>[];
+    }>;
+};
+
+// @public
+export interface MergedSearch {
+    merge?: MergeOptions;
+    mode: 'merged';
+    searches: MergeTarget[];
+}
+
+// @public
+export type MergeOptions = Pick<QueryParams, 'sort' | 'facets' | 'group' | 'hybrid' | 'rerank' | 'includeScores' | 'limit' | 'offset' | 'searchAfter'> & {
+    ranking?: 'score' | 'rank';
+    k?: number;
+    pinned?: Array<NonNullable<QueryParams['pinned']>[number] & {
+        index: string;
+    }>;
+};
+
+// @public
+export interface MergeTarget {
+    fieldMap?: Record<string, string>;
+    index: string;
+    query: Omit<QueryParams, keyof MergeOptions>;
+    weight?: number;
+}
+
+// @public
+export interface MultiSearchOperations {
+    multiQuery<T = AnyDocument>(request: MergedSearch): Promise<MergedResult<T>>;
+    multiQuery<T = AnyDocument>(request: IndependentSearch): Promise<IndependentResult<T>>;
+    multiQuery<T = AnyDocument>(request: IndependentSearch | MergedSearch): Promise<IndependentResult<T> | MergedResult<T>>;
+}
+
+// @public
+export interface Narsil extends IndexLifecycleOperations, DocumentWriteOperations, SynonymOperations, AnalysisOperations, BM25Operations, SyncOperations, ChangesOperations, VectorMaintenanceOperations, AdapterRegistrationOperations, MultiSearchOperations {
     checkpoint(indexName: string): Promise<void>;
     clear(indexName: string): Promise<void>;
     countDocuments(indexName: string): Promise<number>;
@@ -767,6 +839,7 @@ export interface NarsilConfig {
     querySuggestions?: QuerySuggestionsConfig;
     rerankAdapters?: Record<string, RerankAdapter>;
     rerankTimeout?: number;
+    vectorSpaces?: Record<string, Record<string, string>>;
     workers?: WorkerConfig;
 }
 
@@ -1472,10 +1545,15 @@ export interface NativePostingPool extends NativeSliceAllocator {
 // @internal
 export interface NativeResultCore {
     fuse(strategy: number, k: number, alpha: number, textKeys: Uint32Array, textScores: Float64Array, vectorKeys: Uint32Array, vectorScores: Float64Array, idRanks: Uint32Array, keys: Uint32Array, scores: Float64Array): number;
+    identityRanks?(units: Uint16Array, offsets: Uint32Array, ranks: Uint32Array): number;
     mergeRankings(offsets: Uint32Array, scores: Float64Array, idRanks: Uint32Array, limit: number, lists: Uint32Array, indices: Uint32Array): number;
     mergeSorted(offsets: Uint32Array, ranks: Uint32Array, limit: number, lists: Uint32Array, indices: Uint32Array): number;
+    mergeWideFacets?(keys: Uint32Array, counts: BigUint64Array, ranks: Uint32Array, ascending: boolean, order: Uint32Array, totals: BigUint64Array): number;
     pageStart(count: number, sorted: boolean, scores: Float64Array | null, scorePresent: Uint32Array | null, afterAnchor: Uint32Array, anchorScore: number | null): number;
     placePinned(count: number, ranked: Int32Array, positions: Uint32Array, depth: number | null, output: Int32Array): number;
+    rankWeights?(weight: number, k: number, scores: Float64Array): number;
+    selectMergedPage?(eligible: Uint8Array, offset: number, positions: Uint32Array): number;
+    sumStatistics?(parts: BigUint64Array, totals: BigUint64Array): number;
 }
 
 // Warning: (ae-internal-missing-underscore) The name "NativeRunTable" should be prefixed with an underscore because the declaration is marked as @internal

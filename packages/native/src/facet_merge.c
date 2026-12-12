@@ -84,6 +84,68 @@ static void order_values(const narsil_facet_merge_request *request, keyword_scra
   }
 }
 
+#define MAX_EXACT_TOTAL UINT64_C(9007199254740991)
+
+static int valid_buckets(const narsil_merged_buckets *input, uint32_t *order, uint64_t *totals) {
+  memory_region keys;
+  memory_region counts;
+  memory_region ranks;
+  memory_region request;
+  memory_region output;
+  memory_region sums;
+  if (input == NULL || input->distinct == UINT32_MAX || input->ascending > 1 || input->limit > input->distinct ||
+      !region_of(input, 1, sizeof *input, &request) ||
+      !region_of(input->keys, input->count, sizeof *input->keys, &keys) ||
+      !region_of(input->counts, input->count, sizeof *input->counts, &counts) ||
+      !region_of(input->ranks, input->distinct, sizeof *input->ranks, &ranks) ||
+      !region_of(order, input->limit, sizeof *order, &output) ||
+      !region_of(totals, (size_t)input->distinct + 1, sizeof *totals, &sums)) {
+    return 0;
+  }
+  return !overlaps(sums, output) && !overlaps(sums, keys) && !overlaps(sums, counts) && !overlaps(sums, ranks) &&
+         !overlaps(sums, request) && !overlaps(output, keys) && !overlaps(output, counts) && !overlaps(output, ranks) &&
+         !overlaps(output, request);
+}
+
+narsil_status narsil_merge_wide_facets(narsil_workspace *workspace, const narsil_merged_buckets *input, uint32_t *order,
+                                       uint64_t *totals) {
+  if (workspace == NULL || !valid_buckets(input, order, totals)) { return NARSIL_INVALID_ARGUMENT; }
+  keyword_scratch *scratch = workspace_keyword_scratch(workspace);
+  uint32_t count = input->distinct;
+  keyword_needs needs = {0, 0, 0, count, count, 0};
+  narsil_status status = keyword_reserve(scratch, &needs);
+  if (status != NARSIL_OK) { return status; }
+  uint64_t bound = 0;
+  for (uint32_t key = 0; key < count; key++) {
+    scratch->order[key] = key;
+    scratch->selection[key] = 0;
+  }
+  for (size_t at = 0; at < input->count; at++) {
+    uint32_t key = input->keys[at];
+    if (key > count) { return NARSIL_INVALID_ARGUMENT; }
+    uint64_t sum = key == count ? bound : (uint64_t)scratch->selection[key];
+    if (input->counts[at] > MAX_EXACT_TOTAL - sum) { return NARSIL_NEEDS_ROOM; }
+    sum += input->counts[at];
+    if (key == count) {
+      bound = sum;
+    } else {
+      scratch->selection[key] = (double)sum;
+    }
+  }
+  narsil_facet_merge_request request = {.ranks = input->ranks, .ascending = input->ascending};
+  order_values(&request, scratch, count);
+  uint64_t largest = 0;
+  for (uint32_t at = input->limit; at < count; at++) {
+    uint64_t dropped = (uint64_t)scratch->selection[scratch->order[at]];
+    if (dropped > largest) { largest = dropped; }
+  }
+  if (largest > MAX_EXACT_TOTAL - bound) { return NARSIL_NEEDS_ROOM; }
+  for (uint32_t key = 0; key < count; key++) { totals[key] = (uint64_t)scratch->selection[key]; }
+  totals[count] = bound + largest;
+  for (uint32_t at = 0; at < input->limit; at++) { order[at] = scratch->order[at]; }
+  return NARSIL_OK;
+}
+
 static narsil_status collect(const narsil_facet_merge_request *request, keyword_scratch *scratch, uint32_t *distinct) {
   for (size_t key = 0; key < request->rank_count; key++) { scratch->selection[key] = -1; }
   uint32_t found = 0;

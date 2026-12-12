@@ -1,5 +1,6 @@
 import type { ClusterHealth } from '../../distribution/cluster-node/types/observability'
 import type { ChangesSetting, ChangesStatus } from '../../types/changes'
+import type { MergeOptions, MergeTarget } from '../../types/multi-search'
 import type {
   ManualQuerySuggestion,
   QuerySuggestionsPreview,
@@ -100,6 +101,44 @@ export type HttpGroupResult = Omit<GroupResult, 'hits' | 'reduced' | 'reducerErr
  * @public
  */
 export type HttpScore = number | 'NaN' | 'Infinity' | '-Infinity'
+
+/**
+ * These settings control the combined order, page, and aggregations over HTTP.
+ *
+ * @public
+ */
+export type HttpMergeOptions = Omit<MergeOptions, 'group'> & Pick<HttpQueryParams, 'group'>
+/**
+ * The body that the server accepts at `POST /multi-search`.
+ *
+ * @public
+ */
+export type HttpMultiQuery =
+  | { mode?: 'independent'; searches: Array<{ index: string; query: HttpQueryParams }> }
+  | { mode: 'merged'; searches: MergeTarget[]; merge?: HttpMergeOptions }
+/**
+ * Each hit includes the index that supplied the document.
+ *
+ * @public
+ */
+export type HttpIndexedHit = HttpHit & { index: string }
+/**
+ * The server returns one combined page with the source index on every hit.
+ *
+ * @public
+ */
+export type HttpMergedResult = Omit<HttpQueryResult, 'hits' | 'groups'> & {
+  hits: HttpIndexedHit[]
+  groups?: Array<Omit<HttpGroupResult, 'hits'> & { hits: HttpIndexedHit[] }>
+}
+/**
+ * The results that the server returns for independent or merged searches.
+ *
+ * @public
+ */
+export type HttpMultiResult =
+  | HttpMergedResult
+  | { results: Array<{ index: string; result: HttpQueryResult } | { index: string; error: ErrorEnvelope['error'] }> }
 
 /**
  * A search hit whose score uses the HTTP representation of {@link HttpScore}.
@@ -218,6 +257,10 @@ export interface HttpWireTypes {
   PartitionConfig: PartitionConfig
   /** The body of `POST /indexes/{name}/search` and of `POST /indexes/{name}/search/preflight`. */
   HttpQueryParams: HttpQueryParams
+  /** One request for several searches. */
+  HttpMultiQuery: HttpMultiQuery
+  /** Each hit in a merged response identifies its source index. */
+  HttpMultiResult: HttpMultiResult
   /** The body of `POST /indexes/{name}/_rebalance`. */
   RebalanceBody: RebalanceBody
   /** The query string of `DELETE /indexes/{name}/documents/{id}`. */

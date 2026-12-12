@@ -1,4 +1,6 @@
+import { ClientErrorCodes, NarsilError } from '../errors'
 import { encodeJson } from '../json-encoding'
+import type { IndependentResult, IndependentSearch, MergedResult, MergedSearch } from '../types/multi-search'
 import type { PreflightResult, QueryResult, SuggestResult } from '../types/results'
 import type { AnyDocument } from '../types/schema'
 import type { QueryParams, SuggestParams } from '../types/search'
@@ -18,6 +20,20 @@ import { readBody } from './response-shape'
  * @public
  */
 export interface SearchOperations {
+  /**
+   * Returns one page across distinct indexes.
+   * @param request - Each entry selects an index and its local query.
+   * @param options - These settings control cancellation, the deadline, and the request headers.
+   * @returns Each hit identifies its source index.
+   */
+  multiQuery<T = AnyDocument>(request: MergedSearch, options?: RequestOptions): Promise<MergedResult<T>>
+  /**
+   * Returns one answer per search in request order.
+   * @param request - The searches may repeat indexes.
+   * @param options - These settings control cancellation, the deadline, and the request headers.
+   * @returns Each entry holds a result or an error.
+   */
+  multiQuery<T = AnyDocument>(request: IndependentSearch, options?: RequestOptions): Promise<IndependentResult<T>>
   /**
    * Runs a search and returns the ranked hits.
    *
@@ -80,6 +96,40 @@ export function createSearchOperations(transport: Transport): SearchOperations {
   }
 
   return {
+    multiQuery: (async (request: IndependentSearch | MergedSearch, options?: RequestOptions) => {
+      const path = '/multi-search'
+      const answer = await post<IndependentResult | MergedResult>(path, request, options)
+      function invalid(): never {
+        throw new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, 'Invalid multi-search response')
+      }
+      if (request.mode === 'merged') {
+        const result = decodeQueryResult(answer, path) as MergedResult
+        const indexes = new Set(request.searches.map(s => s.index))
+        for (const hit of [...result.hits, ...(result.groups?.flatMap(group => group.hits) ?? [])])
+          if (!indexes.has(hit.index)) invalid()
+        return result
+      }
+      if (
+        !answer ||
+        typeof answer !== 'object' ||
+        !('results' in answer) ||
+        !Array.isArray(answer.results) ||
+        answer.results.length !== request.searches.length
+      )
+        invalid()
+      for (const [i, item] of answer.results.entries()) {
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          item.index !== request.searches[i].index ||
+          Object.hasOwn(item, 'result') === Object.hasOwn(item, 'error')
+        )
+          invalid()
+        if ('result' in item) decodeQueryResult(item.result, path)
+        else if (typeof item.error?.code !== 'string' || typeof item.error.message !== 'string') invalid()
+      }
+      return answer
+    }) as SearchOperations['multiQuery'],
     async query<T = AnyDocument>(indexName: string, params: QueryParams, options?: RequestOptions) {
       const path = `${indexPath(indexName)}/search`
       return decodeQueryResult<T>(await post<unknown>(path, params, options), path)

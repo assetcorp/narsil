@@ -35,6 +35,7 @@ export interface ServerHandlers {
   remove: RouteHandler
   waitForWrites: RouteHandler
   search: RouteHandler
+  multiQuery: RouteHandler
   preflight: RouteHandler
   suggest: RouteHandler
   get: RouteHandler

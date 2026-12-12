@@ -42,6 +42,7 @@ import { loadedVectorCode, loadVectorCode } from '../workers/vector-code'
 import { bm25Operations } from './bm25'
 import { changesOperations } from './changes'
 import { bindEngineCore, queryReadOptionsOf } from './internals'
+import { loadMultiSearch } from './multi-search'
 import { portabilityOperations } from './portability'
 import { runEngineListDocuments, runEnginePreflight, runEngineQuery, runEngineSuggest } from './reads'
 import { syncOperations } from './sync'
@@ -89,6 +90,13 @@ export function createNarsilFromCore(core: EngineCore, config?: NarsilConfig): N
   }
 
   const narsil: Narsil = {
+    multiQuery: (async request =>
+      (await loadMultiSearch()).multiQuery(
+        core,
+        request,
+        config?.vectorSpaces,
+        queryReadOptionsOf(request?.searches?.[0]?.query)?.signal,
+      )) as Narsil['multiQuery'],
     createIndex(name: string, indexConfig: IndexConfig): Promise<void> {
       return emitWriteEventAfter(
         core,

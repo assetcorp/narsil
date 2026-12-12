@@ -78,9 +78,83 @@ static napi_value fuse(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static napi_value select_merged_page(napi_env env, napi_callback_info info) {
+  napi_value argv[3];
+  void *entries = NULL;
+  void *positions = NULL;
+  double offset = 0;
+  size_t count = 0;
+  size_t capacity = 0;
+  if (!callback_arguments(env, info, 3, argv) ||
+      !possibly_empty_typed_data(env, argv[0], napi_uint8_array, &entries, &count) || count > UINT32_MAX ||
+      napi_get_value_double(env, argv[1], &offset) != napi_ok || !isfinite(offset) || offset < 0 ||
+      offset > UINT32_MAX || floor(offset) != offset ||
+      !possibly_empty_typed_data(env, argv[2], napi_uint32_array, &positions, &capacity) || capacity < 3 ||
+      capacity - 3 > UINT32_MAX) {
+    return number_of(env, -NARSIL_INVALID_ARGUMENT);
+  }
+  narsil_merged_page page = {entries, (uint32_t)count, (uint32_t)offset, (uint32_t)(capacity - 3)};
+  return number_of(env, -(int32_t)narsil_select_merged_page(&page, positions, capacity));
+}
+
+static napi_value identity_ranks(napi_env env, napi_callback_info info) {
+  napi_value argv[3];
+  void *units = NULL;
+  void *offsets = NULL;
+  void *ranks = NULL;
+  size_t length = 0;
+  size_t fields = 0;
+  size_t count = 0;
+  thread_state *state = thread_state_of(env);
+  if (state == NULL || !callback_arguments(env, info, 3, argv) ||
+      !possibly_empty_typed_data(env, argv[0], napi_uint16_array, &units, &length) ||
+      !possibly_empty_typed_data(env, argv[1], napi_uint32_array, &offsets, &fields) ||
+      !possibly_empty_typed_data(env, argv[2], napi_uint32_array, &ranks, &count) || count > UINT32_MAX / 2 ||
+      fields != (count * 2) + 1) {
+    return number_of(env, -NARSIL_INVALID_ARGUMENT);
+  }
+  narsil_hit_identities input = {units, length, offsets, (uint32_t)count};
+  narsil_status status = narsil_identity_ranks(state->workspace, &input, ranks);
+  report_workspace_memory(env, state);
+  return number_of(env, -(int32_t)status);
+}
+
+static napi_value rank_weights(napi_env env, napi_callback_info info) {
+  napi_value argv[3];
+  double weight = 0;
+  double constant = 0;
+  void *scores = NULL;
+  size_t count = 0;
+  if (!callback_arguments(env, info, 3, argv) || napi_get_value_double(env, argv[0], &weight) != napi_ok ||
+      napi_get_value_double(env, argv[1], &constant) != napi_ok || !isfinite(constant) || constant < 1 ||
+      constant > UINT32_MAX || floor(constant) != constant ||
+      !possibly_empty_typed_data(env, argv[2], napi_float64_array, &scores, &count) || count > UINT32_MAX) {
+    return number_of(env, -NARSIL_INVALID_ARGUMENT);
+  }
+  return number_of(env, -(int32_t)narsil_rank_weights(weight, (uint32_t)constant, scores, (uint32_t)count));
+}
+
+static napi_value sum_statistics(napi_env env, napi_callback_info info) {
+  napi_value argv[2];
+  void *parts = NULL;
+  void *totals = NULL;
+  size_t count = 0;
+  size_t width = 0;
+  if (!callback_arguments(env, info, 2, argv) ||
+      !possibly_empty_typed_data(env, argv[0], napi_biguint64_array, &parts, &count) ||
+      !possibly_empty_typed_data(env, argv[1], napi_biguint64_array, &totals, &width)) {
+    return number_of(env, -NARSIL_INVALID_ARGUMENT);
+  }
+  return number_of(env, -(int32_t)narsil_sum_statistics(parts, count, width, totals));
+}
+
 int define_fusion(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
+      {"identityRanks", NULL, identity_ranks, NULL, NULL, NULL, napi_default_method, NULL},
       {"fuse", NULL, fuse, NULL, NULL, NULL, napi_default_method, NULL},
+      {"selectMergedPage", NULL, select_merged_page, NULL, NULL, NULL, napi_default_method, NULL},
+      {"rankWeights", NULL, rank_weights, NULL, NULL, NULL, napi_default_method, NULL},
+      {"sumStatistics", NULL, sum_statistics, NULL, NULL, NULL, napi_default_method, NULL},
   };
   return napi_define_properties(env, exports, sizeof properties / sizeof properties[0], properties) == napi_ok;
 }

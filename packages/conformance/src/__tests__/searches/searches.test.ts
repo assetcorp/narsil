@@ -11,6 +11,7 @@ import {
   GROUP_FIELDS,
   GROUP_LIMIT,
   GROUP_MAX_PER_GROUP,
+  INDEX_NAME,
   RECALL_FLOORS,
   SCORE_RELATIVE_TOLERANCE,
   SIMILARITY_TOLERANCE,
@@ -84,14 +85,28 @@ describe('the committed searches over the pinned dataset', () => {
 describe('the reference over the pinned dataset', () => {
   it('returns the committed text results in the committed order', async () => {
     for (const query of expected.text.queries) {
-      const hits = await textHits(referenceIndex(), query.text, TEXT_RESULT_LIMIT)
-      expect(
-        hits.map(hit => hit.id),
-        `query ${query.id}`,
-      ).toEqual(query.hits.map(hit => hit.id))
-      hits.forEach((hit, rank) => {
-        expect(closeTo(hit.score, query.hits[rank].score), `query ${query.id} at rank ${rank + 1}`).toBe(true)
+      const engine = referenceIndex()
+      const single = await textHits(engine, query.text, TEXT_RESULT_LIMIT)
+      const options = { limit: TEXT_RESULT_LIMIT, includeScores: true }
+      const searches = [{ index: INDEX_NAME, query: { term: query.text } }]
+      const independent = await engine.multiQuery({
+        searches: [{ index: INDEX_NAME, query: { term: query.text, ...options } }],
       })
+      const item = independent.results[0]
+      if ('error' in item) throw new Error(item.error.message)
+      const merged = await engine.multiQuery({ mode: 'merged', searches, merge: options })
+      for (const hits of [single, item.result.hits, merged.hits]) {
+        expect(
+          hits.map(hit => hit.id),
+          `query ${query.id}`,
+        ).toEqual(query.hits.map(hit => hit.id))
+        hits.forEach((hit, rank) => {
+          expect(
+            hit.score !== undefined && closeTo(hit.score, query.hits[rank].score),
+            `query ${query.id} at rank ${rank + 1}`,
+          ).toBe(true)
+        })
+      }
     }
   })
 
@@ -111,6 +126,16 @@ describe('the reference over the pinned dataset', () => {
         for (const id of group.ids) expect(titleOf.get(id), `query ${query.id} hit ${id}`).toBe(group.values.title)
       }
       expect(await groupedHits(referenceIndex(), query.text), `query ${query.id}`).toEqual(query.groups)
+      const page = await referenceIndex().multiQuery({
+        mode: 'merged',
+        searches: [{ index: INDEX_NAME, query: { term: query.text, document: false } }],
+        merge: { limit: 0, group: { fields: [...GROUP_FIELDS], limit: GROUP_LIMIT, maxPerGroup: GROUP_MAX_PER_GROUP } },
+      })
+      expect(page.hits).toEqual([])
+      expect(page.cursor).toBeUndefined()
+      expect(page.groups?.map(group => ({ values: group.values, ids: group.hits.map(hit => hit.id) }))).toEqual(
+        query.groups,
+      )
     }
   })
 

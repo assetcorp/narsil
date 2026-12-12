@@ -11,6 +11,161 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define MAX_EXACT_TOTAL UINT64_C(9007199254740991)
+
+enum { SURROGATE_BEGIN = 0xd800U, SURROGATE_END = 0xe000U, HIGH_BMP_COUNT = 0x2000U, SURROGATE_COUNT = 0x800U };
+
+static uint32_t ordered_unit(uint16_t unit) {
+  if (unit < SURROGATE_BEGIN) { return unit; }
+  return unit < SURROGATE_END ? unit + HIGH_BMP_COUNT : unit - SURROGATE_COUNT;
+}
+
+static int compare_hit(uint32_t left, const narsil_hit_identities *input, uint32_t right) {
+  for (size_t field = 0; field < 2; field++) {
+    size_t left_field = ((size_t)left * 2) + field;
+    size_t right_field = ((size_t)right * 2) + field;
+    uint32_t left_unit = input->offsets[left_field];
+    uint32_t right_unit = input->offsets[right_field];
+    uint32_t end_a = input->offsets[left_field + 1];
+    uint32_t end_b = input->offsets[right_field + 1];
+    while (left_unit < end_a && right_unit < end_b) {
+      uint16_t left_value = input->units[left_unit++];
+      uint16_t right_value = input->units[right_unit++];
+      if (left_value != right_value) { return ordered_unit(left_value) < ordered_unit(right_value) ? -1 : 1; }
+    }
+    if (left_unit != end_a || right_unit != end_b) { return left_unit == end_a ? -1 : 1; }
+  }
+  return 0;
+}
+
+static uint32_t *sort_identities(keyword_scratch *scratch, const narsil_hit_identities *input) {
+  uint32_t *order = scratch->order;
+  uint32_t *spare = scratch->order_spare;
+  for (uint32_t i = 0; i < input->count; i++) { order[i] = i; }
+  size_t count = input->count;
+  for (size_t width = 1; width < count; width *= 2) {
+    for (size_t first = 0; first < count; first += 2 * width) {
+      size_t middle = first + width < count ? first + width : count;
+      size_t end = middle + width < count ? middle + width : count;
+      size_t left = first;
+      size_t right = middle;
+      for (size_t i = first; i < end; i++) {
+        if (left < middle && (right == end || compare_hit(order[left], input, order[right]) <= 0)) {
+          spare[i] = order[left++];
+        } else {
+          spare[i] = order[right++];
+        }
+      }
+    }
+    uint32_t *swap = order;
+    order = spare;
+    spare = swap;
+  }
+  return order;
+}
+
+narsil_status narsil_identity_ranks(narsil_workspace *workspace, const narsil_hit_identities *input, uint32_t *ranks) {
+  memory_region offsets;
+  memory_region units;
+  memory_region output;
+  memory_region request;
+  if (workspace == NULL || input == NULL || input->count > UINT32_MAX / 2 ||
+      !region_of(input, 1, sizeof *input, &request) ||
+      !region_of(input->offsets, ((size_t)input->count * 2) + 1, sizeof *input->offsets, &offsets) ||
+      !region_of(input->units, input->length, sizeof *input->units, &units) ||
+      !region_of(ranks, input->count, sizeof *ranks, &output) || overlaps(offsets, output) || overlaps(units, output) ||
+      overlaps(request, output) || input->offsets[0] != 0 ||
+      input->offsets[(size_t)input->count * 2] != input->length) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  for (uint32_t i = 0; i < input->count * 2; i++) {
+    if (input->offsets[i] > input->offsets[i + 1]) { return NARSIL_INVALID_ARGUMENT; }
+  }
+  if (input->count == 0) { return NARSIL_OK; }
+  keyword_scratch *scratch = workspace_keyword_scratch(workspace);
+  keyword_needs needs = {0, 0, 0, input->count, 0, 0};
+  narsil_status status = keyword_reserve(scratch, &needs);
+  if (status != NARSIL_OK) { return status; }
+  const uint32_t *order = sort_identities(scratch, input);
+  size_t count = input->count;
+  uint32_t rank = 0;
+  for (size_t i = 0; i < count; i++) {
+    if (i > 0 && compare_hit(order[i - 1], input, order[i]) != 0) { rank++; }
+    ranks[order[i]] = rank;
+  }
+  return NARSIL_OK;
+}
+
+enum { EXCLUDED = 0, ORDINARY = 1, PINNED = 2, PAGE_HEADER = 3 };
+
+narsil_status narsil_select_merged_page(const narsil_merged_page *page, uint32_t *positions, size_t capacity) {
+  memory_region input;
+  memory_region output;
+  memory_region request;
+  if (page == NULL || capacity < PAGE_HEADER || page->limit > capacity - PAGE_HEADER ||
+      !region_of(page, 1, sizeof *page, &request) ||
+      !region_of(page->entries, page->count, sizeof *page->entries, &input) ||
+      !region_of(positions, capacity, sizeof *positions, &output) || overlaps(input, output) ||
+      overlaps(request, output)) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  for (uint32_t i = 0; i < page->count; i++) {
+    if (page->entries[i] > PINNED) { return NARSIL_INVALID_ARGUMENT; }
+  }
+  uint32_t skipped = 0;
+  uint32_t count = 0;
+  uint32_t anchor = 0;
+  uint32_t more = 0;
+  for (uint32_t i = 0; i < page->count; i++) {
+    if (page->entries[i] == EXCLUDED) { continue; }
+    if (skipped < page->offset) {
+      skipped++;
+    } else if (count < page->limit) {
+      positions[PAGE_HEADER + (size_t)count] = i;
+      count++;
+    } else {
+      more = 1;
+      break;
+    }
+    if (page->entries[i] == ORDINARY) { anchor = i + 1; }
+  }
+  positions[0] = count;
+  positions[1] = anchor;
+  positions[2] = more;
+  return NARSIL_OK;
+}
+
+narsil_status narsil_rank_weights(double weight, uint32_t constant, double *scores, uint32_t count) {
+  memory_region output;
+  if (constant == 0 || !isfinite(weight) || weight <= 0 || !region_of(scores, count, sizeof *scores, &output)) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  for (uint32_t at = 0; at < count; ++at) { scores[at] = weight / ((double)constant + (double)at + 1); }
+  return NARSIL_OK;
+}
+
+narsil_status narsil_sum_statistics(const uint64_t *parts, size_t count, size_t width, uint64_t *totals) {
+  memory_region input;
+  memory_region output;
+  if (width == 0 || count % width != 0 || !region_of(parts, count, sizeof *parts, &input) ||
+      !region_of(totals, width, sizeof *totals, &output) || overlaps(input, output)) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  for (size_t column = 0; column < width; ++column) {
+    uint64_t sum = 0;
+    for (size_t at = column; at < count; at += width) {
+      if (parts[at] > MAX_EXACT_TOTAL - sum) { return NARSIL_NEEDS_ROOM; }
+      sum += parts[at];
+    }
+  }
+  for (size_t column = 0; column < width; ++column) {
+    uint64_t sum = 0;
+    for (size_t at = column; at < count; at += width) { sum += parts[at]; }
+    totals[column] = sum;
+  }
+  return NARSIL_OK;
+}
+
 static int valid_leg(narsil_fusion_leg leg) { return leg.count == 0 || (leg.keys != NULL && leg.scores != NULL); }
 
 static int valid_regions(const narsil_fusion_request *request, const narsil_fusion_output *output) {

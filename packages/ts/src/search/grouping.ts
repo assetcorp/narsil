@@ -32,6 +32,7 @@ export function requireGroupableFields(
 }
 
 export interface GroupedDocuments {
+  ordered?: boolean
   fieldValues(docId: string, fieldPaths: readonly string[]): unknown[] | undefined
   storedFields(docId: string, fieldPaths: readonly string[]): StoredFieldReference[] | undefined
   document(docId: string): AnyDocument | undefined
@@ -63,7 +64,7 @@ export function applyGrouping<T = AnyDocument>(
     hits.map(hit => documents.storedFields(hit.id, group.fields)),
     group.fields.length,
   )
-  const scores = Float64Array.from(hits, hit => hit.score ?? 0)
+  const scores = Float64Array.from(hits, (hit, i) => (documents.ordered ? -i : (hit.score ?? 0)))
   const order = Uint32Array.from(hits, (_, position) => position).sort((left, right) =>
     compareCodePoints(hits[left].id, hits[right].id),
   )

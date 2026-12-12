@@ -143,6 +143,7 @@ function plannedRequest(
     globalStats?.averageFieldLengths ?? state.stats.averageFieldLengths,
     params.bm25Params,
     params.partialFields,
+    globalStats?.commonFields,
   )
   builder.begin(storage.pool)
   const planned = planKeywordSlots(state, params, builder, phraseMatches)

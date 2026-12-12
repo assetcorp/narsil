@@ -80,8 +80,41 @@ static napi_value merge_facets(napi_env env, napi_callback_info info) {
   return result;
 }
 
+enum { WIDE_KEYS, WIDE_COUNTS, WIDE_RANKS, WIDE_ASCENDING, WIDE_ORDER, WIDE_TOTALS, WIDE_ARGUMENTS };
+
+static napi_value merge_wide_facets(napi_env env, napi_callback_info info) {
+  napi_value argv[WIDE_ARGUMENTS];
+  void *keys = NULL;
+  void *counts = NULL;
+  void *ranks = NULL;
+  void *order = NULL;
+  void *totals = NULL;
+  size_t length = 0;
+  size_t entries = 0;
+  size_t distinct = 0;
+  size_t limit = 0;
+  size_t capacity = 0;
+  bool ascending = false;
+  thread_state *state = thread_state_of(env);
+  if (state == NULL || !callback_arguments(env, info, WIDE_ARGUMENTS, argv) ||
+      !possibly_empty_typed_data(env, argv[WIDE_KEYS], napi_uint32_array, &keys, &length) ||
+      !possibly_empty_typed_data(env, argv[WIDE_COUNTS], napi_biguint64_array, &counts, &entries) ||
+      !possibly_empty_typed_data(env, argv[WIDE_RANKS], napi_uint32_array, &ranks, &distinct) ||
+      !possibly_empty_typed_data(env, argv[WIDE_ORDER], napi_uint32_array, &order, &limit) ||
+      !possibly_empty_typed_data(env, argv[WIDE_TOTALS], napi_biguint64_array, &totals, &capacity) ||
+      napi_get_value_bool(env, argv[WIDE_ASCENDING], &ascending) != napi_ok || length != entries ||
+      distinct >= UINT32_MAX || limit > distinct || capacity != distinct + 1) {
+    return number_of(env, -NARSIL_INVALID_ARGUMENT);
+  }
+  narsil_merged_buckets input = {keys, counts, length, ranks, (uint32_t)distinct, (uint32_t)ascending, (uint32_t)limit};
+  narsil_status status = narsil_merge_wide_facets(state->workspace, &input, order, totals);
+  report_workspace_memory(env, state);
+  return number_of(env, -(int32_t)status);
+}
+
 int define_facet_merge(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
+      {"mergeWideFacets", NULL, merge_wide_facets, NULL, NULL, NULL, napi_default_method, NULL},
       {"mergeFacets", NULL, merge_facets, NULL, NULL, NULL, napi_default_method, NULL},
       {"booleanFacet", NULL, boolean_facet, NULL, NULL, NULL, napi_default_method, NULL},
       {"numberFacet", NULL, number_facet, NULL, NULL, NULL, napi_default_method, NULL},

@@ -122,6 +122,9 @@ const PATHS_BY_LANGUAGE_AREA = {
   },
   native_core: {
     paths: [
+      'packages/ts/src/multi-search/',
+      'packages/ts/src/__tests__/server/multi-search.test.ts',
+      'packages/ts/src/core/merges/',
       'packages/native/',
       'packages/ts/src/vector/',
       'packages/ts/src/languages/',
@@ -223,6 +226,7 @@ const PATHS_BY_LANGUAGE_AREA = {
   },
   cluster: {
     paths: [
+      'packages/ts/src/multi-search/',
       'packages/ts/src/distribution/',
       'packages/ts/src/__tests__/e2e/cluster-faults/',
       'packages/ts/src/__tests__/e2e/cluster-memory/',

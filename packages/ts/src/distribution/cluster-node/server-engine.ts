@@ -65,6 +65,7 @@ function rejectWait(options: WriteOptions | undefined): void {
  */
 export function clusterNodeEngine(node: ClusterNode, options?: ClusterEngineOptions): Narsil {
   const engine: Narsil = {
+    multiQuery: node.multiQuery.bind(node),
     open(indexName: string): Promise<void> {
       return node.open(indexName)
     },

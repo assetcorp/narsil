@@ -49,6 +49,9 @@ export function createDataNodeHandler(deps: DataNodeHandlerDeps): TransportHandl
         case ReplicationMessageTypes.TERM_START:
           await handleTermStart(message, respond, deps)
           return
+        case 'query.multi':
+          await (await import('./multi-search')).handleMultiSearch(message, respond, deps)
+          return
         case QueryMessageTypes.SEARCH:
           await handleSearch(message, respond, deps)
           return

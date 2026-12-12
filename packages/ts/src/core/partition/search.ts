@@ -86,7 +86,7 @@ export function searchFulltext(state: PartitionReadState, params: InternalSearch
 
   const fieldNames = state.fieldNameTable.names
   const resolver = state.docStore.resolver()
-  const fieldScoring = loadFieldScoring(state, fields, boost, avgFieldLengths, bm25Params)
+  const fieldScoring = loadFieldScoring(state, fields, boost, avgFieldLengths, bm25Params, globalStats?.commonFields)
   const { searchable, boosts, averageLengths, lengthColumns, k1s, bs, boundPairs, nameRanks } = fieldScoring
   const onePair = boundPairs.length === 2
   const onlyK1 = boundPairs[0]

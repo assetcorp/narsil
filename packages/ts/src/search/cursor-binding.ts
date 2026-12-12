@@ -196,6 +196,17 @@ function boundBm25Of(bm25: BM25Params): unknown {
   return bound
 }
 
+export function bindingBytes(value: unknown): Uint8Array {
+  const stream: BindingStream = {
+    bytes: new Uint8Array(CURSOR_BINDING_BUFFER_BYTES),
+    length: 0,
+    hash: FNV_OFFSET_BASIS,
+    clock: undefined,
+  }
+  writeValue(stream, value)
+  return stream.bytes.subarray(0, stream.length)
+}
+
 const FILTERS_SLOT = 2
 const BOUND_SLOT_COUNT = 16
 

@@ -225,6 +225,7 @@ export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
 
 // @public
 export const ErrorCodes: {
+    readonly TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS";
     readonly SCHEMA_INVALID_TYPE: "SCHEMA_INVALID_TYPE";
     readonly SCHEMA_DEPTH_EXCEEDED: "SCHEMA_DEPTH_EXCEEDED";
     readonly SCHEMA_INVALID_VECTOR_DIMENSION: "SCHEMA_INVALID_VECTOR_DIMENSION";
@@ -278,6 +279,9 @@ export const ErrorCodes: {
     readonly SEARCH_INVALID_CURSOR: "SEARCH_INVALID_CURSOR";
     readonly SEARCH_RESULT_WINDOW_EXCEEDED: "SEARCH_RESULT_WINDOW_EXCEEDED";
     readonly SEARCH_WORK_CAP_EXCEEDED: "SEARCH_WORK_CAP_EXCEEDED";
+    readonly SEARCH_TOTAL_OVERFLOW: "SEARCH_TOTAL_OVERFLOW";
+    readonly SEARCH_RESPONSE_TOO_LARGE: "SEARCH_RESPONSE_TOO_LARGE";
+    readonly MULTI_SEARCH_NOT_READY: "MULTI_SEARCH_NOT_READY";
     readonly SEARCH_STATE_MOVED: "SEARCH_STATE_MOVED";
     readonly SEARCH_INVALID_PHRASE: "SEARCH_INVALID_PHRASE";
     readonly SEARCH_PHRASE_NOT_READY: "SEARCH_PHRASE_NOT_READY";
@@ -607,6 +611,8 @@ export interface RestoreBackupBody {
 
 // @public
 export interface SearchOperations {
+    multiQuery<T = AnyDocument>(request: MergedSearch, options?: RequestOptions): Promise<MergedResult<T>>;
+    multiQuery<T = AnyDocument>(request: IndependentSearch, options?: RequestOptions): Promise<IndependentResult<T>>;
     preflight(indexName: string, params: QueryParams, options?: RequestOptions): Promise<PreflightResult>;
     query<T = AnyDocument>(indexName: string, params: QueryParams, options?: RequestOptions): Promise<QueryResult<T>>;
     suggest(indexName: string, params: SuggestParams, options?: RequestOptions): Promise<SuggestResult>;

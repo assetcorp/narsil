@@ -47,11 +47,12 @@ export function loadKeywordFields(
   averageFieldLengths: Readonly<Record<string, number>>,
   bm25: BM25Params | undefined,
   partialFields: readonly string[] | undefined,
+  common?: ReadonlyMap<string, string>,
 ): KeywordFieldScoring {
   const names = state.fieldNameTable.names
   const fieldCount = names.length
   sizedFor(fieldCount)
-  rankNames(names)
+  rankNames(common ? names.map(field => common.get(field) ?? field) : names)
   const k1 = bm25?.k1 ?? DEFAULT_BM25_K1
   const b = bm25?.b ?? DEFAULT_BM25_B
   const perField = bm25?.fields

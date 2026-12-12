@@ -139,6 +139,18 @@ export function searchRoutes(shared: SharedRouteOptions): RouteSpec[] {
   return [
     {
       method: 'post',
+      path: '/multi-search',
+      handler: 'multiQuery',
+      options: { ...readBody, paramCount: 0, capturesContext: true },
+      operationId: 'multiQuery',
+      summary: 'Search several indexes independently or return one merged page',
+      tags: ['Search'],
+      request: 'HttpMultiQuery',
+      responses: { 200: 'HttpMultiResult' },
+      repeatable: true,
+    },
+    {
+      method: 'post',
       path: '/indexes/:name/search',
       handler: 'search',
       options: readBody,

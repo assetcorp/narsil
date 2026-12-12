@@ -57,6 +57,7 @@ export function sanitizeGlobalStats(stats: GlobalStatistics): GlobalStatistics {
     docFrequencies: copyNumericRecord(stats.docFrequencies),
     totalFieldLengths: copyNumericRecord(stats.totalFieldLengths),
     averageFieldLengths: copyNumericRecord(stats.averageFieldLengths),
+    ...(stats.commonFields instanceof Map ? { commonFields: stats.commonFields } : {}),
   }
 }
 

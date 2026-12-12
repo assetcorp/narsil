@@ -42,6 +42,7 @@ export async function answerRequest(
     spooledBody: spooledBodyOf(request.spooledBody),
     abort: captured.abort,
     hookContext: request.hookContext,
+    accessExpiresAt: request.accessExpiresAt,
     requestHeaders: request.requestHeaders,
   }
   try {

@@ -2,6 +2,7 @@ import type { RerankAdapter } from '../../../types/adapters'
 import type { AnalysisChange } from '../../../types/analysis-operations'
 import type { NarsilEventMap } from '../../../types/events'
 import type { MemoryStats } from '../../../types/memory'
+import type { MultiSearchOperations } from '../../../types/multi-search'
 import type {
   BatchResult,
   IndexInfo,
@@ -33,6 +34,7 @@ import type { ClusterNodeSyncSettings } from './sync-settings'
  */
 export interface ClusterNode
   extends ClusterNodeSearchSettings,
+    MultiSearchOperations,
     ClusterNodeSyncSettings,
     ClusterNodeChanges,
     ClusterNodeLifecycle {

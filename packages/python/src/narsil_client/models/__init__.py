@@ -1217,30 +1217,105 @@ class HttpGroupResult(ApiModel):
     """These hits retain the scores of the group's ranking."""
 
 
-class HttpQueryParamsPinnedItem(ApiModel):
-    """The shape of one item of the `pinned` field of `HttpQueryParams`."""
+class HttpIndexedHit(ApiModel):
+    """Each hit includes the index that supplied the document."""
+
+    document: AnyDocument
+    """This is the stored document."""
+    id: str
+    """The document is stored under this id."""
+    score_components: ScoreComponents | None = Field(default=None, alias="scoreComponents")
+    """These are the parts the score was built from, which arrive when the query asked for them."""
+    highlights: dict[str, HighlightMatch] | None = None
+    """These highlighted snippets are keyed by field, and arrive when the query asked for
+    highlighting.
+    """
+    score: Annotated[Literal["NaN", "Infinity", "-Infinity"], OPEN_ENUM] | int | float | None = None
+    """The client decodes this value to a numeric score, or leaves it absent when the search
+    returns no score.
+    """
+    index: str
+
+
+class HttpMergedResultGroupsItem(ApiModel):
+    """The shape of one item of the `groups` field of `HttpMergedResult`."""
+
+    values: dict[str, Any]
+    """This holds one value for each grouping field, keyed by field, with `null` for a field where
+    the group's documents hold no value.
+    """
+    hits: list[HttpIndexedHit]
+
+
+class QueryCoverage(ApiModel):
+    """How much of an index one search read, which is what you check before you trust a count or a
+    ranking. An embedded engine reads every partition it holds, so `queriedPartitions` matches
+    `totalPartitions` there and the other two stay zero. A search across a cluster may find a
+    node slow or unreachable, which it counts here while still returning the hits the other
+    nodes gave it.
+    """
+
+    total_partitions: int | float = Field(alias="totalPartitions")
+    """The search should have read this many partitions."""
+    queried_partitions: int | float = Field(alias="queriedPartitions")
+    """The search read this many of them."""
+    timed_out_partitions: int | float = Field(alias="timedOutPartitions")
+    """The search counts a partition here when the node holding it took longer than the query
+    allowed.
+    """
+    failed_partitions: int | float = Field(alias="failedPartitions")
+    """The search counts a partition here when the node holding it returned an error, and when no
+    active replica served it.
+    """
+
+
+class HttpMergedResult(ApiModel):
+    """The server returns one combined page with the source index on every hit."""
+
+    facets: dict[str, FacetResult] | None = None
+    """These facet counts are keyed by the field each facet was asked for."""
+    count: int | float
+    """This many documents match in total, before the engine applies `limit` and `offset`. For a
+    keyword search the engine counts every match. For a vector search it counts every vector
+    that passes the query's filter and its `similarity` floor, which is every vector in the
+    field where the query sets neither of them. The engine also counts each pinned document that
+    the query does not match, since it places that document among the hits.
+    """
+    count_exact: bool = Field(alias="countExact")
+    """`count` holds the exact number of matches where this is true, and a number at or below the
+    true total where it is false. Where a query sets a `similarity` floor on a vector field that
+    holds a graph, the engine counts only the vectors that it fetches, because it compares the
+    query with only a fraction of that field's vectors. For a hybrid query the engine fuses two
+    rankings, so the count is exact only where each of those rankings contains every matching
+    document. Where you pin a document from outside the hits that the engine fetches, the engine
+    reports true only where it holds every match of the query, because only then can it test
+    whether the query matches that document.
+    """
+    elapsed: int | float
+    """The engine spent this many milliseconds on the search."""
+    cursor: str | None = None
+    """This opaque cursor reaches the next page. Pass it back as `searchAfter`."""
+    analysis_stale: bool | None = Field(default=None, alias="analysisStale")
+    """This turns true when the index's terms came from an older analysis than its language module
+    produces now.
+    """
+    coverage: QueryCoverage
+    """The search read this much of the index, which is how you spot a degraded answer."""
+    hits: list[HttpIndexedHit]
+    groups: list[HttpMergedResultGroupsItem] | None = None
+
+
+class HttpMergeOptionsPinnedItem(ApiModel):
+    """The shape of one item of the `pinned` field of `HttpMergeOptions`."""
 
     doc_id: str = Field(alias="docId")
     """The engine places the document with this id."""
     position: int | float
     """The document takes this place in the results, counting from zero."""
+    index: str
 
 
-class HttpQueryParamsDocumentObject(ApiModel):
-    """The shape of one form of the `document` field of `HttpQueryParams`."""
-
-    include: list[str] | None = None
-    """Names the fields to keep, so every field left out of this list is dropped."""
-    exclude: list[str] | None = None
-    """Names the fields to drop, so every other field is kept."""
-    vectors: bool | None = None
-    """Setting this to true returns every vector field, and false leaves every one out, whatever
-    `include` and the index setting say. `include` and `exclude` then apply to the vector fields
-    that this keeps.
-    """
-
-
-class HttpQueryParamsGroup(ApiModel):
+class HttpMergeOptionsGroup(ApiModel):
     """These settings collapse the hits into groups by field value."""
 
     fields: list[str]
@@ -1334,6 +1409,96 @@ class SortField(ApiModel):
     `SEARCH_INVALID_FIELD` for `'avg'` or `'median'` on a field that the schema declares as
     anything other than `number` or `number[]`.
     """
+
+
+class HttpMergeOptions(ApiModel):
+    """These settings control the combined order, page, and aggregations over HTTP."""
+
+    facets: FacetConfig | None = None
+    """The engine counts the values of these fields across the matching documents, and each entry
+    sets how it cuts and sorts that field's counts. For a field outside the schema, it counts
+    the values that the documents store. It throws `SEARCH_INVALID_FIELD` for a `geopoint` or a
+    vector field.
+    """
+    sort: dict[str, Annotated[Literal["asc", "desc"], OPEN_ENUM]] | list[SortField] | None = None
+    """The engine sorts the hits by the values of these fields, in place of the relevance ranking.
+    Pass an object keyed by field, or a list of fields in the order that the engine compares
+    them. The engine sorts by a `number`, `boolean`, or `enum` field, by a text field whose type
+    includes `sortable`, or by a list of any of these, which it reduces to one value by the
+    entry's `mode`. It throws `SEARCH_INVALID_FIELD` for a sort on a `geopoint` or a vector
+    field, because neither type has an order. It throws the same code for a sort on any other
+    text field, since the engine keeps up to the first 512 code points of every document's value
+    in memory to sort by a text field. The engine orders hybrid results by fusion, so it throws
+    `SEARCH_INVALID_MODE` for a sort on a hybrid query. It also throws that code for a direction
+    other than `asc` and `desc`.
+    """
+    limit: int | float | None = None
+    """The query returns this many hits, and 10 by default. Pass 0 to read the match count with no
+    hits. The engine reads a value below 0 as 0. It falls back to the default for `NaN` and for
+    an infinite value, so a page size that you compute from user input never fails the query.
+    """
+    offset: int | float | None = None
+    """The query skips this many hits before returning. A deep offset costs more than a cursor."""
+    search_after: str | None = Field(default=None, alias="searchAfter")
+    """This cursor comes from a previous result's `cursor`, and pages without an offset's cost."""
+    pinned: list[HttpMergeOptionsPinnedItem] | None = None
+    """Each pin identifies its index as well as its document."""
+    hybrid: HybridConfig | None = None
+    """These settings control how the keyword and vector rankings merge in `hybrid` mode."""
+    rerank: RerankConfig | None = None
+    """These settings reorder the top hits with a rerank adapter, such as a cross-encoder, after
+    the keyword, vector, or hybrid ranking. The count matches the count of the same query
+    without `rerank`, while the facets and the groups come from the first ranking. The engine
+    throws `SEARCH_INVALID_MODE` for a query that also sets a sort, and `RERANK_FAILED` where
+    the adapter fails or outlasts the engine's `rerankTimeout`.
+    """
+    include_scores: bool | None = Field(default=None, alias="includeScores")
+    """Setting this returns relevance scores on a sorted query. A query that names a sort ranks by
+    sort values alone and computes no scores, so its hits carry none until this restores them. A
+    query without a sort ignores this and always carries scores.
+    """
+    ranking: Annotated[Literal["score", "rank"], OPEN_ENUM] | None = None
+    """Choose rank when the indexes use different scoring scales."""
+    k: int | float | None = None
+    """Rank order divides each weight by this constant plus the hit's rank. The default is 60."""
+    group: HttpMergeOptionsGroup | None = None
+    """These settings collapse the hits into groups by field value."""
+
+
+class HttpQueryParamsDocumentObject(ApiModel):
+    """The shape of one form of the `document` field of `HttpQueryParams`."""
+
+    include: list[str] | None = None
+    """Names the fields to keep, so every field left out of this list is dropped."""
+    exclude: list[str] | None = None
+    """Names the fields to drop, so every other field is kept."""
+    vectors: bool | None = None
+    """Setting this to true returns every vector field, and false leaves every one out, whatever
+    `include` and the index setting say. `include` and `exclude` then apply to the vector fields
+    that this keeps.
+    """
+
+
+class HttpQueryParamsGroup(ApiModel):
+    """These settings collapse the hits into groups by field value."""
+
+    fields: list[str]
+    """The values of these fields define a group, and several fields group by their combination."""
+    limit: int | float | None = None
+    """The engine returns this many groups, best first, and every group where you leave this out."""
+    max_per_group: int | float | None = Field(default=None, alias="maxPerGroup")
+    """The engine returns this many hits from each group, best first, and one hit where you leave
+    this out.
+    """
+
+
+class HttpQueryParamsPinnedItem(ApiModel):
+    """The shape of one item of the `pinned` field of `HttpQueryParams`."""
+
+    doc_id: str = Field(alias="docId")
+    """The engine places the document with this id."""
+    position: int | float
+    """The document takes this place in the results, counting from zero."""
 
 
 class VectorQueryConfig(ApiModel):
@@ -1552,26 +1717,161 @@ class HttpQueryParams(ApiModel):
     """These settings collapse the hits into groups by field value."""
 
 
-class QueryCoverage(ApiModel):
-    """How much of an index one search read, which is what you check before you trust a count or a
-    ranking. An embedded engine reads every partition it holds, so `queriedPartitions` matches
-    `totalPartitions` there and the other two stay zero. A search across a cluster may find a
-    node slow or unreachable, which it counts here while still returning the hits the other
-    nodes gave it.
+class HttpMultiQueryVariant1SearchesItem(ApiModel):
+    """The shape of one item of the `searches` field of `HttpMultiQueryVariant1`."""
+
+    index: str
+    query: HttpQueryParams
+
+
+class HttpMultiQueryVariant1(ApiModel):
+    """The shape of one form of `HttpMultiQuery`."""
+
+    mode: Annotated[Literal["independent"], OPEN_ENUM] | None = None
+    searches: list[HttpMultiQueryVariant1SearchesItem]
+
+
+class MergeTargetQueryDocumentObject(ApiModel):
+    """The shape of one form of the `document` field of `MergeTargetQuery`."""
+
+    include: list[str] | None = None
+    """Names the fields to keep, so every field left out of this list is dropped."""
+    exclude: list[str] | None = None
+    """Names the fields to drop, so every other field is kept."""
+    vectors: bool | None = None
+    """Setting this to true returns every vector field, and false leaves every one out, whatever
+    `include` and the index setting say. `include` and `exclude` then apply to the vector fields
+    that this keeps.
     """
 
-    total_partitions: int | float = Field(alias="totalPartitions")
-    """The search should have read this many partitions."""
-    queried_partitions: int | float = Field(alias="queriedPartitions")
-    """The search read this many of them."""
-    timed_out_partitions: int | float = Field(alias="timedOutPartitions")
-    """The search counts a partition here when the node holding it took longer than the query
-    allowed.
+
+class MergeTargetQuery(ApiModel):
+    """The query uses the field paths in this index."""
+
+    term: str | None = None
+    """The engine analyses this text with the index's language module and searches for the terms
+    that result. Words inside double quotes form a phrase, which a document has to hold side by
+    side and in that order inside one field. The engine throws `SEARCH_INVALID_PHRASE` for a
+    phrase of more than 32 words, for more than 32 phrases, and for a phrase on an index with
+    `trackPositions` off. It throws `SEARCH_PHRASE_NOT_READY` while an index with a `string[]`
+    field waits for a rebuild.
     """
-    failed_partitions: int | float = Field(alias="failedPartitions")
-    """The search counts a partition here when the node holding it returned an error, and when no
-    active replica served it.
+    fields: list[str] | None = None
+    """The engine searches the term in these fields, and in every text field in the schema by
+    default.
     """
+    filters: FilterExpression | None = None
+    """The engine scores only the documents that pass this filter. It throws
+    `SEARCH_INVALID_FILTER` for an operand of the wrong shape, and for an operator on a field of
+    another type, such as `startsWith` on a number field.
+    """
+    boost: dict[str, int | float] | None = None
+    """The engine multiplies the score from each named field by its weight. It throws
+    `SEARCH_INVALID_FIELD` for any field other than a text field that the schema declares, and
+    `CONFIG_INVALID` for a weight that is not a finite number.
+    """
+    bm25: BM25Params | None = None
+    """These BM25 parameters score this search alone, and they override the index's parameters, so
+    a `k1` here also overrides a `k1` that the index sets for a field. The engine validates them
+    on every search, and it throws the same errors as IndexConfig.bm25 , except
+    `SEARCH_INVALID_FIELD` for a name in `fields` that is not a text field. They change no score
+    on a vector search, and on a hybrid search they apply to the keyword ranking alone. A cursor
+    pages only a search with the same parameters.
+    """
+    scoring: Annotated[Literal["local", "dfs", "broadcast"], OPEN_ENUM] | None = None
+    """The engine gathers term statistics this way, and follows the index's `defaultScoring` where
+    the query sets none.
+    """
+    min_score: int | float | None = Field(default=None, alias="minScore")
+    """The engine drops any hit scoring below this value. It ranks with BM25, which has no fixed
+    upper bound, so a floor that suits one index and one query can reject every hit in another.
+    """
+    term_match: Annotated[Literal["all", "any"], OPEN_ENUM] | int | float | None = Field(
+        default=None, alias="termMatch"
+    )
+    """The engine keeps a document only where the document matches this many query terms, under the
+    same `tolerance` and `prefixLength` that the search uses. One term is enough by default.
+    """
+    tolerance: int | float | None = None
+    """The engine matches an indexed term within this edit distance of a query term, so it finds a
+    document for a query with a typo. It counts each Unicode code point as one character. Set an
+    integer from 0 to 10.
+    """
+    prefix_length: int | float | None = Field(default=None, alias="prefixLength")
+    """The engine applies `tolerance` only to the indexed terms that share this many leading
+    characters with the query term, or to the terms that start with the whole query term when
+    the query term is shorter. Set an integer from 0 to 1,024; the default is 2.
+    """
+    prefix: bool | None = None
+    """With this set, the engine treats the last query term as an unfinished word, so `secur`
+    matches `security`. The engine matches that last term by its stem or by completing it, while
+    `tolerance` applies only to the earlier terms, which have to match whole. The engine scores
+    completions against a shared document frequency. It also ranks them below whole-word
+    matches. The engine ignores this setting where `exact` is true, and the setting is false by
+    default.
+    """
+    partial_words: bool | None = Field(default=None, alias="partialWords")
+    """With this set, the engine also matches each query word of three or more characters inside
+    the longer words of every field whose type includes `partial`, so a search for `proof`
+    matches a document with `waterproof` in such a field. The engine counts each Unicode code
+    point as one character. It looks for the query word, before stemming, inside each word
+    exactly as that word appears in a document. The engine adds at most 50 such words to a
+    query, which it divides as evenly as it can among the query words. Within the share of each
+    query word, it adds first the words that the most documents contain. It scores a match
+    inside a longer word in proportion to the part of that word that the query word makes up, so
+    it scores such a match below a whole-word match at the same frequency in a field of the same
+    length. With `highlight`, it tags each whole word that contains a query word in a searched
+    `partial` field. The engine applies no `tolerance` to these matches. It ignores this setting
+    where `exact` is true or where the searched fields include no `partial` field. Where the
+    setting is absent, the engine treats it as false, while it throws `CONFIG_INVALID` for any
+    value other than `true` or `false`.
+    """
+    exact: bool | None = None
+    """With this set, the engine matches each query term only against an equal indexed term, so it
+    turns off fuzzy matching, prefix completion, partial-word matching, and synonyms. The engine
+    still stems the query, because the index stores stemmed terms, so a search for `running`
+    matches a document that contains `runs` through the stem that both words share.
+    """
+    highlight: HighlightConfig | None = None
+    """These settings name the fields that come back with highlighted snippets."""
+    mode: Annotated[Literal["vector", "hybrid", "fulltext"], OPEN_ENUM] | None = None
+    """This picks which engine answers the query. Keyword search runs by default."""
+    vector: VectorQueryConfig | None = None
+    """These vector-search inputs are required in `vector` and `hybrid` mode."""
+    include_score_components: bool | None = Field(default=None, alias="includeScoreComponents")
+    """Setting this returns the numbers behind each hit's score, which is what you read when a
+    ranking surprises you.
+    """
+    document: bool | MergeTargetQueryDocumentObject | None = None
+    """This chooses how much of each stored document comes back. By default a hit carries every
+    field apart from the vector fields, which come back only where DocumentProjection or the
+    index asks for them.
+    """
+
+
+class MergeTarget(ApiModel):
+    """Each entry gives the index and its local search settings."""
+
+    index: str
+    """The index must appear once in the request."""
+    query: MergeTargetQuery
+    """The query uses the field paths in this index."""
+    field_map: dict[str, str] | None = Field(default=None, alias="fieldMap")
+    """Each common field path maps to a local field path."""
+    weight: int | float | None = None
+    """Rank order gives this index a positive weight, which defaults to one."""
+
+
+class HttpMultiQueryVariant2(ApiModel):
+    """The shape of one form of `HttpMultiQuery`."""
+
+    mode: Annotated[Literal["merged"], OPEN_ENUM]
+    searches: list[MergeTarget]
+    merge: HttpMergeOptions | None = None
+
+
+HttpMultiQuery: TypeAlias = HttpMultiQueryVariant1 | HttpMultiQueryVariant2
+"""The body that the server accepts at `POST /multi-search`."""
 
 
 class HttpQueryResult(ApiModel):
@@ -1610,6 +1910,30 @@ class HttpQueryResult(ApiModel):
     """These hits follow the search's ranking, with scores encoded for HTTP."""
     groups: list[HttpGroupResult] | None = None
     """These groups arrive when the query asked for grouping."""
+
+
+class HttpMultiResultObjectResultsItemVariant1(ApiModel):
+    """The shape of one form of one item of the `results` field of `HttpMultiResultObject`."""
+
+    index: str
+    result: HttpQueryResult
+
+
+class HttpMultiResultObjectResultsItemVariant2(ApiModel):
+    """The shape of one form of one item of the `results` field of `HttpMultiResultObject`."""
+
+    index: str
+    error: ErrorDetail
+
+
+class HttpMultiResultObject(ApiModel):
+    """The shape of one form of `HttpMultiResult`."""
+
+    results: list[HttpMultiResultObjectResultsItemVariant1 | HttpMultiResultObjectResultsItemVariant2]
+
+
+HttpMultiResult: TypeAlias = HttpMergedResult | HttpMultiResultObject
+"""The results that the server returns for independent or merged searches."""
 
 
 class ImportError(ApiModel):
@@ -2637,6 +2961,20 @@ __all__ = [
     "HttpCreateIndexBody",
     "HttpGroupResult",
     "HttpIndexBody",
+    "HttpIndexedHit",
+    "HttpMergeOptions",
+    "HttpMergeOptionsGroup",
+    "HttpMergeOptionsPinnedItem",
+    "HttpMergedResult",
+    "HttpMergedResultGroupsItem",
+    "HttpMultiQuery",
+    "HttpMultiQueryVariant1",
+    "HttpMultiQueryVariant1SearchesItem",
+    "HttpMultiQueryVariant2",
+    "HttpMultiResult",
+    "HttpMultiResultObject",
+    "HttpMultiResultObjectResultsItemVariant1",
+    "HttpMultiResultObjectResultsItemVariant2",
     "HttpQueryParams",
     "HttpQueryParamsDocumentObject",
     "HttpQueryParamsGroup",
@@ -2665,6 +3003,9 @@ __all__ = [
     "ManualSuggestionResponse",
     "MemoryStatsResponse",
     "MemoryStatsResponseWorkersItem",
+    "MergeTarget",
+    "MergeTargetQuery",
+    "MergeTargetQueryDocumentObject",
     "MultiGetBody",
     "MultiGetBodyDocumentObject",
     "MultiGetResponse",

@@ -4,17 +4,25 @@ import type { QueryParams } from '../types/search'
 
 const engineCores = new WeakMap<Narsil, EngineCore>()
 const rerankWindowSources = new WeakMap<object, () => number | undefined>()
-const queryReadOptions = new WeakMap<QueryParams, { signal: AbortSignal }>()
+interface ReadOptions {
+  signal: AbortSignal
+  reauthorise?: () => Promise<void>
+}
+const queryReadOptions = new WeakMap<QueryParams, ReadOptions>()
 
-export function bindQuerySignal(params: QueryParams, signal: AbortSignal): void {
-  queryReadOptions.set(params, { signal })
+export function bindQuerySignal(
+  params: QueryParams,
+  signal: AbortSignal,
+  reauthorise?: ReadOptions['reauthorise'],
+): void {
+  queryReadOptions.set(params, { signal, reauthorise })
 }
 
 export function clearQuerySignal(params: QueryParams): void {
   queryReadOptions.delete(params)
 }
 
-export function queryReadOptionsOf(params: QueryParams): { signal: AbortSignal } | undefined {
+export function queryReadOptionsOf(params: QueryParams): ReadOptions | undefined {
   return queryReadOptions.get(params)
 }
 

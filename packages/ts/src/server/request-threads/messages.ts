@@ -79,6 +79,7 @@ export interface RelayedRequest {
   bodyRefusal: ParseRefusal | null
   spooledBody: { path: string; bytes: number } | null
   hookContext: RequestContext | null
+  accessExpiresAt?: number | null
   requestHeaders: Record<string, string>
 }
 

@@ -1,0 +1,188 @@
+import { createPatternWorkMeter } from '../../../core/pattern-index/work-meter'
+import type { EngineCore } from '../../../engine/core'
+import { now } from '../../../engine/validation'
+import { ErrorCodes, isNarsilError, NarsilError } from '../../../errors'
+import { mergeSearch, observeSearch } from '../../../multi-search'
+import { admit, independent } from '../../../multi-search/independent'
+import { type Request, readRequest } from '../../../multi-search/request'
+import { type Target, withTargets } from '../../../multi-search/targets'
+import { createNarsil, type Narsil } from '../../../narsil'
+import { engineCoreOf, queryReadOptionsOf } from '../../../narsil/internals'
+import { queryBindingOf } from '../../../search/cursor-binding'
+import type { MergedSearch } from '../../../types/multi-search'
+import type { QueryResult } from '../../../types/results'
+import type { QueryParams } from '../../../types/search'
+import { getClusterIndexConfig, getIndexMetadata } from '../../cluster/index-metadata'
+import { MULTI_SEARCH_SPEC_VERSION, reachesVersion, sharesMajorVersion } from '../../cluster/version'
+import { collectActiveCandidates, queryKeyedSelector } from '../../query/selection'
+import type { ClusterNodeOperationDeps } from '../node-operations'
+import { routableAllocation } from '../routable-allocation'
+import { bm25RoutingFor } from './bm25'
+import { type Exchange, exchange, type Source } from './multi-exchange'
+import { remoteRankings } from './multi-rank'
+
+function notReady(): never {
+  throw new NarsilError(ErrorCodes.MULTI_SEARCH_NOT_READY, 'A complete set of eligible search contexts is unavailable')
+}
+interface Placement {
+  name: string
+  identity: string
+  core: EngineCore
+  partitionCount: number
+  copies: Map<number, string>
+}
+async function answer(
+  deps: ClusterNodeOperationDeps,
+  request: MergedSearch,
+  core: EngineCore,
+  signal: AbortSignal,
+  io: Exchange,
+  start: number,
+  retry: boolean,
+) {
+  const { coordinator, readDeps } = deps
+  const nodes = await coordinator.listNodes()
+  const supported = new Set(
+    nodes
+      .filter(n => sharesMajorVersion(n.version) && reachesVersion(n.version, MULTI_SEARCH_SPEC_VERSION))
+      .map(n => n.nodeId),
+  )
+  const placement = new Map<string, Placement>()
+  const opened: Source[] = []
+  let metadata: Narsil | undefined
+  const options = readDeps.config.engine
+  try {
+    for (const { index, query } of request.searches) {
+      signal.throwIfAborted()
+      const name = await deps.servingName(index)
+      const allocation = await routableAllocation(coordinator, name)
+      if (!allocation) {
+        if (!core.indexRegistry.has(name)) core.requireIndex(name)
+        continue
+      }
+      const record = await getIndexMetadata(coordinator, name)
+      if (!record?.indexUuid || allocation.assignments.size !== record.partitionCount) notReady()
+      const copies = new Map<number, string>()
+      const choose = queryKeyedSelector(queryBindingOf(query))
+      for (const [partitionId, assignment] of allocation.assignments) {
+        const eligible = collectActiveCandidates(assignment)
+        if (!eligible.length)
+          throw new NarsilError(ErrorCodes.QUERY_NO_ACTIVE_REPLICA, 'A partition has no eligible copy')
+        const peers = eligible.filter(n => supported.has(n))
+        if (!peers.length) notReady()
+        const chosen = choose(peers, partitionId)
+        copies.set(
+          partitionId,
+          retry && peers.length > 1
+            ? choose(
+                peers.filter(p => p !== chosen),
+                partitionId,
+              )
+            : chosen,
+        )
+      }
+      let owner = core
+      if (deps.engine.indexUuidOf(name) !== record.indexUuid) {
+        const schema = await coordinator.getSchema(name)
+        if (!schema) notReady()
+        metadata ??= await createNarsil({
+          workers: { enabled: false },
+          analysis: options?.analysis,
+          embedding: options?.embedding,
+          embeddingAdapters: options?.embeddingAdapters,
+        })
+        owner = engineCoreOf(metadata) ?? notReady()
+        if (!owner.indexRegistry.has(name))
+          await metadata.createIndex(name, await getClusterIndexConfig(coordinator, name, schema))
+      }
+      placement.set(index, {
+        name,
+        identity: record.indexUuid,
+        core: owner,
+        partitionCount: record.partitionCount,
+        copies,
+      })
+    }
+    if (!placement.size) return deps.engine.multiQuery(request)
+    if (placement.size !== request.searches.length) notReady()
+    const result = await withTargets(
+      core,
+      request,
+      options?.vectorSpaces,
+      signal,
+      async targets => {
+        const all = new Map<Target, Source[]>()
+        for (const target of targets) {
+          const route = placement.get(target.index) ?? notReady()
+          const { wireParams, indexBm25 } = await bm25RoutingFor(readDeps, route.name, {
+            ...target.query,
+            facets:
+              request.merge?.facets &&
+              Object.fromEntries(
+                Object.entries(request.merge.facets).map(([field, config]) => [target.local(field), config]),
+              ),
+          })
+          target.indexBm25 = indexBm25
+          wireParams.analysisGeneration = await readDeps.analysisView.generationFor(route.name)
+          wireParams.scoring = target.shared
+            ? 'dfs'
+            : (target.query.scoring ?? target.entry.config.defaultScoring ?? 'local')
+          const selected: Source[] = []
+          for (const [partitionId, node] of route.copies) {
+            const source = { indexName: route.name, indexUuid: route.identity, partitionId, node, params: wireParams }
+            selected.push(source)
+            opened.push(source)
+          }
+          all.set(target, selected)
+        }
+        return mergeSearch(core, request, targets, signal, start, remoteRankings(io, all))
+      },
+      placement,
+    )
+    await observeSearch(core, request, result)
+    return result
+  } finally {
+    await Promise.allSettled(opened.filter(s => s.contextId).map(s => io.send(s, 'close', {})))
+    await metadata?.shutdown()
+  }
+}
+export async function clusterMultiQuery(
+  deps: ClusterNodeOperationDeps,
+  input: Request,
+  query: (index: string, params: QueryParams) => Promise<QueryResult>,
+) {
+  const start = now()
+  const request = readRequest(input)
+  const core = engineCoreOf(deps.engine) ?? notReady()
+  const options = queryReadOptionsOf(input.searches[0].query)
+  const external = options?.signal
+  const signal = external ? AbortSignal.any([external, core.abortController.signal]) : core.abortController.signal
+  if (request.mode !== 'merged') return admit(deps, () => independent(request, query, signal))
+  return deps.trackOp(null, () =>
+    admit(deps, async () => {
+      const io = exchange(deps.readDeps, createPatternWorkMeter(core.patternWorkCap, undefined, signal), signal)
+      try {
+        return await answer(deps, request, core, signal, io, start, false)
+      } catch (error) {
+        signal.throwIfAborted()
+        if (
+          !isNarsilError(error) ||
+          ![
+            ErrorCodes.SEARCH_CONTEXT_MISSING,
+            ErrorCodes.ANALYSIS_GENERATION_MISSING,
+            ErrorCodes.SEARCH_STATE_MOVED,
+            ErrorCodes.QUERY_NO_ACTIVE_REPLICA,
+            ErrorCodes.QUERY_ROUTING_FAILED,
+          ].some(code => code === error.code)
+        )
+          throw error
+        await options?.reauthorise?.()
+        signal.throwIfAborted()
+        if (error.code === ErrorCodes.ANALYSIS_GENERATION_MISSING)
+          for (const { index } of request.searches)
+            await deps.readDeps.analysisView.refresh(await deps.servingName(index))
+        return answer(deps, request, core, signal, io, start, true)
+      }
+    }),
+  )
+}

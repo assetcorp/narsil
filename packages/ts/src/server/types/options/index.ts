@@ -42,11 +42,9 @@ export interface RequestDenial {
 }
 
 /**
- * Returned by an {@link OnRequestHook} to admit a request under a credential
- * that expires. The server closes a device sync feed or a change feed with
- * close code 4401 at `expiresAt`, so that the peer has to reconnect with a
- * fresh credential, and it treats the grant on every other route as
- * `undefined`.
+ * An {@link OnRequestHook} can grant access until a credential expires.
+ * At expiry the server closes a device sync feed or a change feed with code 4401.
+ * A multi-search ends when the first grant expires. Other routes check the grant at admission.
  *
  * @public
  */
@@ -56,8 +54,9 @@ export interface RequestGrant {
 }
 
 /**
- * Runs before every routed request, which is where authentication, rate
- * limiting, and any other admission rule goes. It also runs on the upgrade
+ * The server calls this hook before it admits a request.
+ * For a multi-search it also checks the search path of each distinct index before it opens any index.
+ * The server also calls the hook on the upgrade
  * of a device sync feed or a change feed, where a browser can carry its
  * credential as a `Sec-WebSocket-Protocol` value after `narsil.sync.v1` or
  * `narsil.changes.v1`, because a browser can set no other header on a
