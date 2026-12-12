@@ -7,6 +7,7 @@ pub(crate) mod validate;
 
 use std::io::{self, Read};
 
+use super::callback_scope::dispatching_on_current_thread;
 use super::index_lifecycle::enforce_limits;
 use super::query_suggestions::restore_hooks::after_install;
 use super::query_suggestions::restored_history::RestoredHistory;
@@ -94,6 +95,21 @@ impl Narsil {
         let engine = &*self.inner;
         engine.guard_shutdown()?;
         validate_index_name(index)?;
+        if engine
+            .durable
+            .as_ref()
+            .is_some_and(|store| store.holds_directory())
+            && engine
+                .open_index_named(index)
+                .is_some_and(|state| dispatching_on_current_thread(&*state))
+        {
+            return Err(NarsilError::new(
+                ErrorCode::CONFIG_INVALID,
+                format!(
+                    "The callback must finish reading index \"{index}\" before it can restore that index"
+                ),
+            ));
+        }
         let restored = announcing_epoch(engine, index, || {
             engine
                 .names
