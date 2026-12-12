@@ -153,8 +153,13 @@ export function selectPage(
     ? Uint8Array.from(ordered, hit => (pins.has(hit) ? PIN : ORDINARY))
     : new Uint8Array(ordered.length).fill(ORDINARY)
   const { positions, next } = select(entries, offset, limit, page.d, positional, skip)
-  const selected = Array.from(positions.subarray(HEADER, HEADER + positions[0]), at => ordered[at])
-  const cursor =
-    canPage && next ? nextCursor(page, next, positions[1] ? anchorOf(ordered[positions[1] - 1]) : before) : undefined
-  return { selected, cursor }
+  return {
+    hasPage: positions[0] > 0,
+    read(hits: Candidate[]) {
+      const selected = Array.from(positions.subarray(HEADER, HEADER + positions[0]), at => hits[at])
+      const cursor =
+        canPage && next ? nextCursor(page, next, positions[1] ? anchorOf(hits[positions[1] - 1]) : before) : undefined
+      return { selected, cursor }
+    },
+  }
 }

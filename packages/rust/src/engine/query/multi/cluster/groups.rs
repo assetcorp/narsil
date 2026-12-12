@@ -11,7 +11,7 @@ use crate::engine::query::{
 use crate::engine::vectors::paths::value_at;
 use crate::search::{
     keyword::KeywordHit,
-    rankings::{RankedEntry, merge_rankings, score_order},
+    rankings::{RankedEntry, merge_rankings},
 };
 use crate::{GroupConfig, IndexedGroup, Map, Result, Value};
 use std::collections::HashMap;
@@ -155,15 +155,12 @@ pub(super) fn reduce(
                     score,
                     components,
                 },
-                token: format!("{id:08x}"),
+                identity: id,
                 key: None,
                 pinned: false,
             });
         }
-        rows.sort_unstable_by(|a, b| {
-            score_order(a.hit.score, b.hit.score).then_with(|| a.token.cmp(&b.token))
-        });
         lists.push(rows);
     }
-    aggregate::groups(ctx, &ranking::combine(ctx, lists)?)
+    aggregate::groups(ctx, &ranking::combine(ctx, lists, true)?)
 }

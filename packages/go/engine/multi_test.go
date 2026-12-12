@@ -160,12 +160,17 @@ func TestMultiSearchRestrictsAdapterInputsAndPins(t *testing.T) {
 	if err := n.RegisterRerankAdapter("length", rerank); err != nil {
 		t.Fatal(err)
 	}
+	request.Merge.Limit = engine.Some(0)
+	if empty := mergedPage(t, n, request); embeddings != 1 || len(empty.Hits) != 0 || empty.Count != 2 || empty.Cursor != "" {
+		t.Fatalf("unexpected count-only page %+v", empty)
+	}
+	request.Merge.Limit = engine.Some(2)
 	answer, err := finishedWithin(t, "merged reranking", func() (engine.MultiResult, error) { return n.MultiQuery(ctx, request) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := answer.Merged
-	if embeddings != 1 || page.Count != 2 || len(page.Hits) != 2 || page.Hits[0].Index != "maps" || page.Hits[0].ID != "open" || page.Hits[0].Score.Or(0) != 2 {
+	if embeddings != 2 || page.Count != 2 || len(page.Hits) != 2 || page.Hits[0].Index != "maps" || page.Hits[0].ID != "open" || page.Hits[0].Score.Or(0) != 2 {
 		t.Fatalf("embeddings %d, page %+v", embeddings, page)
 	}
 }

@@ -279,7 +279,7 @@ fn merged(
         let params = &t.params;
         let shape = RunShape {
             requested: params,
-            limit: needed.min(RESULT_WINDOW),
+            limit: needed.saturating_sub(1).min(RESULT_WINDOW),
             offset: 0,
             signature: super::sort_signature_of(params.sort.as_deref())?,
             confinement: None,

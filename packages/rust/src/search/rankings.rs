@@ -84,7 +84,7 @@ pub(crate) fn merge_rankings<T: RankedEntry>(
     Ok(merged)
 }
 
-fn merged_places(
+pub(crate) fn merged_places(
     offsets: &[u32],
     scores: Option<&[f64]>,
     ranks: &[u32],

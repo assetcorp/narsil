@@ -25,18 +25,24 @@ export function requireBudget(work: number) {
     throw new NarsilError(ErrorCodes.SEARCH_WORK_CAP_EXCEEDED, 'The multi-search request exceeds the candidate budget')
 }
 
-export async function independent(
-  request: IndependentSearch,
-  query: (index: string, params: QueryParams) => Promise<QueryResult>,
-  signal?: AbortSignal,
-): Promise<IndependentResult> {
-  const results: IndependentResult['results'] = []
+function failure(index: string, error: unknown) {
+  if (
+    !isNarsilError(error) ||
+    error.code === ErrorCodes.SEARCH_WORK_CAP_EXCEEDED ||
+    error.code === ErrorCodes.TOO_MANY_REQUESTS ||
+    error.code === ErrorCodes.SEARCH_TOTAL_OVERFLOW ||
+    error.code === ErrorCodes.SEARCH_RESPONSE_TOO_LARGE
+  )
+    throw error
+  const { code, message, details } = error
+  return { index, error: { code, message, ...(details && Object.keys(details).length ? { details } : {}) } }
+}
+
+function prepare(request: IndependentSearch) {
   let work = 0
-  let bytes = '{"results":[]}'.length
-  for (const { index, query: params } of request.searches) {
-    signal?.throwIfAborted()
+  return request.searches.map(({ index, query }) => {
     try {
-      const item = localQuery(params, false)
+      const item = localQuery(query, false)
       const units = [item.offset, item.hybrid?.depth, item.rerank?.window]
       if (units.some(v => v !== undefined && typeof v !== 'number'))
         throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Invalid search window')
@@ -44,19 +50,29 @@ export async function independent(
         clampLimit(item.limit) +
         units.reduce<number>((sum, n) => sum + (n && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0), 0)
       requireBudget(work)
-      results.push({ index, result: await query(index, item) })
+      return { index, item }
+    } catch (error) {
+      return failure(index, error)
+    }
+  })
+}
+
+export async function independent(
+  request: IndependentSearch,
+  query: (index: string, params: QueryParams) => Promise<QueryResult>,
+  signal?: AbortSignal,
+): Promise<IndependentResult> {
+  const results: IndependentResult['results'] = []
+  let bytes = '{"results":[]}'.length
+  signal?.throwIfAborted()
+  for (const entry of prepare(request)) {
+    signal?.throwIfAborted()
+    const { index } = entry
+    try {
+      results.push('error' in entry ? entry : { index, result: await query(index, entry.item) })
     } catch (error) {
       signal?.throwIfAborted()
-      if (
-        !isNarsilError(error) ||
-        error.code === ErrorCodes.SEARCH_WORK_CAP_EXCEEDED ||
-        error.code === ErrorCodes.TOO_MANY_REQUESTS ||
-        error.code === ErrorCodes.SEARCH_TOTAL_OVERFLOW ||
-        error.code === ErrorCodes.SEARCH_RESPONSE_TOO_LARGE
-      )
-        throw error
-      const { code, message, details } = error
-      results.push({ index, error: { code, message, ...(details && Object.keys(details).length ? { details } : {}) } })
+      results.push(failure(index, error))
     }
     signal?.throwIfAborted()
     bytes = checkResponse(results[results.length - 1], bytes + Number(results.length > 1))

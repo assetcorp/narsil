@@ -4,6 +4,7 @@ pub(crate) mod documents;
 mod indexes;
 pub(crate) mod info;
 mod maintenance;
+pub(crate) mod multi;
 pub(crate) mod search;
 mod settings;
 pub(crate) mod suggestions;
@@ -61,7 +62,7 @@ pub(crate) async fn dispatch(
         Insert | Batch | MultiGet | WaitForWrites | Get | Exists | Put | Patch | Remove => {
             documents::handle(state, route, context).await
         }
-        Search | Preflight | Suggest | List => Err(ServerError::internal()),
+        Search | MultiSearch | Preflight | Suggest | List => Err(ServerError::internal()),
         ImportNdjson
         | RebuildAnalysis
         | ChangeAnalysis

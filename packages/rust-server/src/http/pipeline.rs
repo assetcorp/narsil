@@ -325,6 +325,18 @@ async fn route(
         hook_context,
     };
     let in_flight = state.requests.enter();
+    if route == Route::MultiSearch {
+        let Admission::Allowed(expiry) = admission else {
+            return error(&ServerError::internal());
+        };
+        let held = Arc::new((pass, hold, in_flight));
+        let handled = crate::handlers::multi::answer(state, context, expiry, Arc::clone(&held));
+        return match AssertUnwindSafe(handled).catch_unwind().await {
+            Ok(Ok(response)) => held_until_sent(response, held),
+            Ok(Err(failure)) => error(&failure),
+            Err(_) => error(&ServerError::internal()),
+        };
+    }
     if options.on_query_threads && !state.fronts_cluster() {
         return answer_on_query_threads(state, route, context, (pass, hold, in_flight)).await;
     }

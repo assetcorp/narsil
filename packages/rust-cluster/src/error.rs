@@ -133,6 +133,7 @@ pub mod codes {
     pub const SEARCH_PHRASE_NOT_READY: &str = "SEARCH_PHRASE_NOT_READY";
     /// A node no longer holds the search context that a coordinator reads the ranked documents from.
     pub const SEARCH_CONTEXT_MISSING: &str = "SEARCH_CONTEXT_MISSING";
+    pub const MULTI_SEARCH_NOT_READY: &str = "MULTI_SEARCH_NOT_READY";
     /// A query vector's length differs from the field's dimension.
     pub const VECTOR_DIMENSION_MISMATCH: &str = "VECTOR_DIMENSION_MISMATCH";
     /// A copy holds no analysis generation that a request names.

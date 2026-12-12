@@ -162,7 +162,7 @@ impl Analyser {
                     None
                 } else {
                     let compiled = CoreStopWords::of(words.iter().map(String::as_str))?;
-                    custom_stops = Some(Arc::new(words.into_iter().collect()));
+                    custom_stops = Some(Arc::new(words));
                     Some(Arc::new(compiled))
                 }
             }

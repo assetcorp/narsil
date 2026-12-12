@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use narsil::{
-    FacetResult, GroupResult, HighlightMatch, Hit, ListResult, Map, PreflightResult, QueryCoverage,
-    QueryResult, ScoreComponents, SuggestResult, Value,
+    FacetResult, GroupResult, HighlightMatch, Hit, IndexedHit, ListResult, Map, MergedResult,
+    PreflightResult, QueryCoverage, QueryResult, ScoreComponents, SuggestResult, Value,
 };
 
 use super::answer::Answer;
@@ -158,6 +158,61 @@ pub(crate) fn query_answer(result: QueryResult) -> Answer {
         items: result.hits.into_iter().map(hit_value).collect(),
         rest,
     }
+}
+
+pub(crate) fn query_value(result: QueryResult) -> Value {
+    let mut answer = query_answer(result);
+    answer.rest.insert(answer.key, Value::Array(answer.items));
+    Value::Object(answer.rest)
+}
+
+fn indexed_hits(hits: Vec<IndexedHit>) -> Value {
+    Value::Array(
+        hits.into_iter()
+            .map(|indexed| {
+                let mut value = hit_value(indexed.hit);
+                if let Value::Object(map) = &mut value {
+                    map.insert("index", Value::String(indexed.index));
+                }
+                value
+            })
+            .collect(),
+    )
+}
+
+pub(crate) fn merged_value(result: MergedResult) -> Value {
+    let mut rest = query_answer(QueryResult {
+        count: result.count,
+        count_exact: result.count_exact,
+        elapsed: result.elapsed,
+        cursor: result.cursor,
+        facets: result.facets,
+        analysis_stale: result.analysis_stale,
+        coverage: result.coverage,
+        groups: None,
+        hits: Vec::new(),
+    })
+    .rest;
+    rest.insert("hits", indexed_hits(result.hits));
+    if let Some(groups) = result.groups {
+        let groups = groups
+            .into_iter()
+            .map(|group| {
+                let mut value = group_value(GroupResult {
+                    values: group.values,
+                    hits: Vec::new(),
+                    reduced: group.reduced,
+                    reducer_error: group.reducer_error,
+                });
+                if let Value::Object(map) = &mut value {
+                    map.insert("hits", indexed_hits(group.hits));
+                }
+                value
+            })
+            .collect();
+        rest.insert("groups", Value::Array(groups));
+    }
+    Value::Object(rest)
 }
 
 pub(crate) fn preflight_value(result: PreflightResult) -> Value {

@@ -10,10 +10,7 @@ use super::{
     page::{self, Cursor},
 };
 use crate::ordering::{KeyBatch, OwnedSortValue};
-use crate::search::{
-    keyword::KeywordHit,
-    rankings::{RankedEntry, merge_rankings},
-};
+use crate::search::{keyword::KeywordHit, rankings::merged_places};
 use crate::{FacetResult, QueryCoverage, Result};
 use std::collections::HashMap;
 
@@ -21,18 +18,9 @@ use std::collections::HashMap;
 pub(super) struct Row {
     pub target: usize,
     pub hit: KeywordHit,
-    pub token: String,
+    pub identity: u32,
     pub key: Option<Vec<OwnedSortValue>>,
     pub pinned: bool,
-}
-
-impl RankedEntry for Row {
-    fn ranking_score(&self) -> f64 {
-        self.hit.score
-    }
-    fn ranking_id(&self) -> &str {
-        &self.token
-    }
 }
 
 type Leg = (usize, bool, RankedHits);
@@ -49,7 +37,7 @@ pub(super) fn rank(
         let run = &ctx.runs[i];
         if t.plan != SearchPlan::Vector {
             let mut query = t.params.clone();
-            query.limit = Some(ctx.window.needed);
+            query.limit = Some(ctx.window.needed.saturating_sub(1));
             if !ctx.window.positional && cursor.anchor.is_some() {
                 query.search_after = ctx.merge.search_after.clone();
             }
@@ -72,36 +60,49 @@ pub(super) fn rank(
     reduce(ctx, cursor, rerank, lists)
 }
 
-pub(super) fn combine(ctx: &Context<'_>, lists: Vec<Vec<Row>>) -> Result<Vec<Row>> {
-    let Some(order) = &ctx.merge.sort else {
-        return merge_rankings(lists, None);
-    };
-    let directions = SortPlan::of(order).directions;
-    let mut batch = KeyBatch::new(directions.len());
-    let mut rows: Vec<_> = lists.into_iter().flatten().collect();
-    let mut positions = Vec::with_capacity(rows.len());
-    for (i, row) in rows.iter_mut().enumerate() {
-        let sort = ctx.targets[row.target]
-            .params
-            .sort
-            .as_deref()
-            .unwrap_or_default();
-        let key = ctx.sort_values(row.target, &row.hit.id, &SortPlan::of(sort))?;
-        batch.push_key(&key)?;
-        row.key = Some(key);
-        positions.push(i);
+pub(super) fn combine(ctx: &Context<'_>, lists: Vec<Vec<Row>>, grouped: bool) -> Result<Vec<Row>> {
+    let count = lists.iter().map(Vec::len).sum();
+    budget(count)?;
+    let mut offsets = vec![0];
+    let mut rows = Vec::with_capacity(count);
+    for list in lists {
+        rows.extend(list);
+        offsets.push(rows.len() as u32);
     }
-    let ranks = batch.ranked()?;
-    positions.sort_unstable_by(|&a, &b| {
-        ranks
-            .compare(a, b, &directions)
-            .then_with(|| rows[a].token.cmp(&rows[b].token))
-    });
+    let ids: Vec<_> = rows.iter().map(|row| row.identity).collect();
+    let positions = if let Some(order) = &ctx.merge.sort {
+        let mut batch = KeyBatch::new(order.len());
+        let plans: Vec<_> = ctx
+            .targets
+            .iter()
+            .map(|t| SortPlan::of(t.params.sort.as_deref().unwrap_or_default()))
+            .collect();
+        for row in &mut rows {
+            let key = ctx.sort_values(row.target, &row.hit.id, &plans[row.target])?;
+            if key.len() != order.len() {
+                return Err(moved());
+            }
+            batch.push_key(&key)?;
+            row.key = Some(key);
+        }
+        batch.select(SortPlan::of(order).descending(), &ids)?
+    } else {
+        if grouped {
+            offsets = (0..=count as u32).collect();
+        } else if offsets.len() <= 2 {
+            return Ok(rows);
+        }
+        let scores: Vec<_> = rows.iter().map(|row| row.hit.score).collect();
+        merged_places(&offsets, Some(&scores), &ids, count)?
+    };
+    if positions.len() != count {
+        return Err(moved());
+    }
     let mut slots: Vec<_> = rows.into_iter().map(Some).collect();
-    Ok(positions
+    positions
         .into_iter()
-        .filter_map(|i| slots[i].take())
-        .collect())
+        .map(|i| slots.get_mut(i).and_then(Option::take).ok_or_else(moved))
+        .collect()
 }
 
 fn fused(ctx: &Context<'_>, text: &[Row], vector: &[Row]) -> Result<Vec<Row>> {
@@ -110,9 +111,10 @@ fn fused(ctx: &Context<'_>, text: &[Row], vector: &[Row]) -> Result<Vec<Row>> {
         rows.iter()
             .take(ctx.window.fusion_depth)
             .map(|row| {
-                held.entry(row.token.clone()).or_insert_with(|| row.clone());
+                let id = format!("{:08x}", row.identity);
+                held.entry(id.clone()).or_insert_with(|| row.clone());
                 KeywordHit {
-                    id: row.token.clone(),
+                    id,
                     score: row.hit.score,
                     components: None,
                 }
@@ -182,7 +184,7 @@ pub(super) fn select(
             rows.push(Row {
                 target: i,
                 hit,
-                token: format!("{id:08x}"),
+                identity: id,
                 key: None,
                 pinned: false,
             });
@@ -203,7 +205,7 @@ pub(super) fn select(
         if ctx.merge.ranking == Some(Ranking::Rank) {
             super::order::weighted(ctx, lists)
         } else {
-            combine(ctx, lists)
+            combine(ctx, lists, false)
         }
     };
     let keywords = !text.is_empty();
@@ -244,11 +246,8 @@ pub(super) fn select(
     } else {
         Vec::new()
     };
-    if let Some(plan) = rerank {
-        ranked = output::rerank(ctx, plan, ranked)?;
-    }
     counts.ranked = ranked.len() as u64;
-    let placed = output::pins(ctx, ranked, uncut, &mut counts)?;
+    let placed = output::finish(ctx, ranked, uncut, &mut counts, rerank, cursor.depth)?;
     let (count, exact) = native::count(&counts)?;
     let (positions, cursor) = page::select(ctx, cursor, &placed)?;
     let mut held: Vec<_> = placed.into_iter().map(Some).collect();

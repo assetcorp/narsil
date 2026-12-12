@@ -37,6 +37,7 @@ mod mixed_reads;
 mod mixed_search_contexts;
 mod mixed_settings;
 mod mixed_writes;
+mod multi_search;
 mod partition_count_change;
 mod primary_writes;
 mod replica_catch_up;

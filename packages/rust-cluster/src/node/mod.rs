@@ -16,6 +16,8 @@ mod join;
 mod listen;
 mod local_copies;
 mod member;
+mod multi;
+pub use multi::{ClusterIndependentEntry, ClusterMultiResult};
 mod not_ready;
 mod operation_tracker;
 mod query_suggestions;

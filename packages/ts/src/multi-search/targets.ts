@@ -140,8 +140,10 @@ function checkFields(targets: Prepared[], merge: MergeOptions) {
     ...normalizeSort(merge.sort).map(f => f.field),
     ...Object.keys(merge.facets ?? {}),
     ...(merge.group?.fields ?? []),
+    ...(Array.isArray(merge.rerank?.fields) ? merge.rerank.fields : []),
   ]
   for (const field of paths) {
+    if (typeof field !== 'string') continue
     const types = new Set<string>()
     for (const target of targets) {
       const path = target.local(field)

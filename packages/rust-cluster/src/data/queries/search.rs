@@ -53,7 +53,7 @@ fn numeric_record(value: Option<&Value>, label: &str) -> ClusterResult<Vec<(Stri
     Ok(figures)
 }
 
-fn global_stats(value: Option<&Value>) -> ClusterResult<Option<SuppliedStatistics>> {
+pub(super) fn global_stats(value: Option<&Value>) -> ClusterResult<Option<SuppliedStatistics>> {
     if absent(value) {
         return Ok(None);
     }
@@ -130,7 +130,7 @@ fn scored_entry(hit: &Hit, sort: Option<&[SortField]>) -> ClusterResult<Value> {
     Ok(Value::Object(entry))
 }
 
-fn wire_facets(facets: Option<&Vec<(String, FacetResult)>>) -> (Value, Value) {
+pub(super) fn wire_facets(facets: Option<&Vec<(String, FacetResult)>>) -> (Value, Value) {
     let Some(facets) = facets else {
         return (Value::Null, Value::Null);
     };

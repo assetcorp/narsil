@@ -128,6 +128,7 @@ const operations = {
     (await node.query(indexName, { term, limit: 10_000 })).hits.map(hit => hit.id).sort(),
   partitionCounts: async ({ indexName }) =>
     (await node.getPartitionStats(indexName)).map(({ partitionId, documentCount }) => ({ partitionId, documentCount })),
+  multiQuery: ({ request }) => node.multiQuery(request),
   query: async ({ indexName, params }) => {
     const result = await node.query(indexName, params)
     return {

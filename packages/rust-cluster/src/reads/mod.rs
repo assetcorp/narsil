@@ -8,6 +8,7 @@ mod generation_routing;
 mod groups;
 mod index_list;
 pub(crate) mod list;
+pub(crate) mod multi;
 pub(crate) mod node_messaging;
 mod pinned;
 pub(crate) mod preflight;
@@ -28,7 +29,7 @@ use std::sync::Arc;
 use narsil::coordination::RerankHost;
 use narsil::{DocumentProjection, Map};
 
-pub(crate) use self::analysis_view::AnalysisView;
+pub(crate) use self::analysis_view::{AnalysisView, analysis_generation_of};
 use self::bm25_view::Bm25View;
 pub(crate) use self::bm25_view::HeldBm25Setting;
 pub use self::counts::{ClusterIndexStats, ClusterPartitionStats};

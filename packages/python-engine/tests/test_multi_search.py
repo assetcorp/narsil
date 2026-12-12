@@ -162,6 +162,18 @@ def test_reranker_receives_one_window_of_visible_documents_before_projection(eng
         "pinned": [{"index": "books", "docId": "old", "position": 0}],
         "limit": 1,
     }
+    empty = engine.multi_query({"mode": "merged", "searches": searches, "merge": {**merge, "limit": 0}})
+    assert "results" not in empty and empty["count"] == 2 and empty["hits"] == []
+    assert windows == []
+    cursor = None
+    for expected in ("books", "films"):
+        order = {"sort": {"year": "desc"}, "limit": 1, "searchAfter": cursor}
+        sorted_page = engine.multi_query({"mode": "merged", "searches": searches[::-1], "merge": order})
+        assert "results" not in sorted_page
+        (visible,) = sorted_page["hits"]
+        assert (visible["index"], visible["id"]) == (expected, "new")
+        cursor = sorted_page["cursor"]
+        assert (cursor is None) == (expected == "films")
     page = engine.multi_query({"mode": "merged", "searches": searches, "merge": merge})
     assert windows == [("harbour", ["harbour original", "harbour revised"])]
     assert "results" not in page

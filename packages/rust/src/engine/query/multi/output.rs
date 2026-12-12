@@ -157,9 +157,9 @@ pub(super) fn reranker(
     }))
 }
 
-pub(super) fn rerank(ctx: &Context<'_>, plan: Reranker, rows: Vec<Row>) -> Result<Vec<Row>> {
+fn rerank(ctx: &Context<'_>, plan: Reranker, rows: Vec<Row>, has_page: bool) -> Result<Vec<Row>> {
     let mut texts = Vec::new();
-    for row in rows.iter().take(plan.window) {
+    for row in rows.iter().take(if has_page { plan.window } else { 0 }) {
         texts.push(rerank_text_of(
             document(ctx, row)?.as_ref(),
             &plan.fields[row.target],
@@ -173,6 +173,9 @@ pub(super) fn rerank(ctx: &Context<'_>, plan: Reranker, rows: Vec<Row>) -> Resul
         texts,
     )?;
     ctx.control.check()?;
+    if scores.is_empty() {
+        return Ok(rows);
+    }
     order::rerank(ctx, rows, &scores)
 }
 
@@ -194,18 +197,17 @@ fn permitted(ctx: &Context<'_>, target: usize, id: &str) -> Result<bool> {
     Ok(true)
 }
 
-pub(super) fn pins(
+pub(super) fn finish(
     ctx: &Context<'_>,
     mut ranked: Vec<Row>,
     uncut: Vec<Row>,
     counts: &mut native::Counts,
+    plan: Option<Reranker>,
+    cursor_depth: usize,
 ) -> Result<Vec<Row>> {
-    let Some(pins) = &ctx.merge.pinned else {
-        return Ok(ranked);
-    };
     let mut entries = Vec::new();
     let mut selected = Vec::new();
-    for pin in pins {
+    for pin in ctx.merge.pinned.iter().flatten() {
         let target = ctx
             .targets
             .iter()
@@ -217,7 +219,7 @@ pub(super) fn pins(
         entries.push(pin.position as u64);
         selected.push(Row {
             target,
-            token: String::new(),
+            identity: 0,
             key: None,
             pinned: true,
             hit: KeywordHit {
@@ -226,6 +228,14 @@ pub(super) fn pins(
                 components: None,
             },
         });
+    }
+    if let Some(plan) = plan {
+        let start = cursor_depth.saturating_add(ctx.window.offset);
+        let has_page = ctx.window.limit > 0
+            && (start < ranked.len()
+                || (!selected.is_empty()
+                    && start < order::pin_order(ctx, &ranked, &selected, &entries)?.0.len()));
+        ranked = rerank(ctx, plan, ranked, has_page)?;
     }
     if selected.is_empty() {
         return Ok(ranked);

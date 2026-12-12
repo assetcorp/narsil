@@ -204,6 +204,7 @@ impl NarsilServer {
             hook: options.on_request.clone(),
             identify: options.query_suggestions_identify.clone(),
             gate: RequestGate::new(max_requests),
+            multi_gate: RequestGate::new(crate::handlers::multi::MAX_ACTIVE_REQUESTS),
             body_budget: BodyBudget::new(limits.max_body_bytes_in_flight),
             requests: RequestsInFlight::new(),
             queries: QueryThreads::new()?,

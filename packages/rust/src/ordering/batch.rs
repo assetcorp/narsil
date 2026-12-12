@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 
-use super::native::{build_order, every_ordinal};
+use super::column::SortColumn;
+use super::native::{SelectRequest, build_order, every_ordinal, sort_select};
 use super::values::{OwnedSortValue, SortValues};
 use crate::engine::SortDirection;
 use crate::error::Result;
@@ -54,6 +55,44 @@ impl KeyBatch {
             .iter()
             .map(|column| column.value(row))
             .collect()
+    }
+
+    pub(crate) fn select(
+        mut self,
+        mut descending: Vec<u8>,
+        identities: &[u32],
+    ) -> Result<Vec<usize>> {
+        let mut tie_breaker = SortValues::default();
+        for &rank in identities {
+            tie_breaker.push_number(f64::from(rank))?;
+        }
+        self.columns.push(tie_breaker);
+        descending.push(0);
+        let count = self.columns.first().map_or(0, SortValues::len);
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let live = every_ordinal(count);
+        let empty = SortColumn::default();
+        let columns: Vec<_> = self
+            .columns
+            .iter()
+            .map(|column| crate::ffi::narsil_sort_column {
+                current: column.view(),
+                dirty: live.as_ptr(),
+                dirty_words: live.len(),
+                ..empty.view()
+            })
+            .collect();
+        sort_select(&SelectRequest {
+            columns: &columns,
+            descending: &descending,
+            filter: &live,
+            live: &live,
+            limit: u32::try_from(count).unwrap_or(u32::MAX),
+            anchor: None,
+        })
+        .map(|rows| rows.into_iter().map(|n| n as usize).collect())
     }
 
     pub(crate) fn ranked(&self) -> Result<RankedKeys> {

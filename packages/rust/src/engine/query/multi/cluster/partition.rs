@@ -165,6 +165,8 @@ impl MultiPartition {
         }
         let limit = params.limit.unwrap_or_default();
         budget(limit)?;
+        let before_lookahead = limit.saturating_sub(1);
+        params.limit = Some(before_lookahead);
         if after.is_some() {
             params.search_after = Some(String::new())
         }
@@ -180,7 +182,7 @@ impl MultiPartition {
             .confined_to_partitions(true);
         let shape = RunShape {
             requested: &params,
-            limit,
+            limit: before_lookahead,
             offset: 0,
             signature: query::sort_signature_of(params.sort.as_deref())?,
             confinement: Some(confinement),

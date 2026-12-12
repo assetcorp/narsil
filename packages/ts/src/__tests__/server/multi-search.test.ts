@@ -1,8 +1,19 @@
 import { expect, it } from 'vitest'
 import { createNarsilClient } from '../../client'
-import type { QueryParams } from '../../types/search'
+import type { FieldFilter, FilterExpression, GeoPolygonFilter, GeoRadiusFilter } from '../../types/filters'
+import type { FacetResult, Hit, QueryCoverage } from '../../types/results'
+import type { GroupConfig, QueryParams } from '../../types/search'
+import { letterEmbedder } from '../rerank/corpus'
 import { recordingReranker } from '../rerank/oracle'
-import { postJson, startTestServer } from './helpers'
+import { postJson, postRaw, startTestServer } from './helpers'
+
+type KeysOfUnion<T> = T extends unknown ? keyof T : never
+
+type Expected<T> = T extends readonly (infer U)[]
+  ? Expected<U>[]
+  : T extends object
+    ? { [K in keyof T]-?: Expected<Exclude<T[K], undefined>> }
+    : unknown
 
 it('keeps both documents across pages when two indexes give the same ID opposite ranks', async () => {
   const products = { id: '42', title: 'trail trail trail', v: [0, 1] }
@@ -33,6 +44,15 @@ it('keeps both documents across pages when two indexes give the same ID opposite
       expect(next.hits).toEqual([{ index: 'products', id: '42', document: { title: products.title }, score }])
       expect(next.cursor).toBeUndefined()
     }
+    const weighted = await client.multiQuery({
+      mode: 'merged',
+      searches,
+      merge: { hybrid: { strategy: 'linear', alpha: 0.25, depth: 2 } },
+    })
+    expect(weighted.hits.map(hit => [hit.index, hit.score])).toEqual([
+      ['products', 0.75],
+      ['articles', 0.25],
+    ])
     const independent = await client.multiQuery({
       searches: [searches[0], { index: 'missing', query: {} }, searches[0]],
     })
@@ -46,28 +66,121 @@ it('keeps both documents across pages when two indexes give the same ID opposite
   }
 })
 
+const area = [
+  { lat: -1, lon: -1 },
+  { lat: -1, lon: 1 },
+  { lat: 1, lon: 1 },
+  { lat: 1, lon: -1 },
+]
+const filters = [
+  ['price', { eq: 30 }, ['c']],
+  ['price', { ne: 50 }, ['b', 'c']],
+  ['price', { gt: 30 }, ['a']],
+  ['price', { gte: 30 }, ['a', 'c']],
+  ['price', { lt: 30 }, ['b']],
+  ['price', { lte: 30 }, ['b', 'c']],
+  ['price', { between: [20, 30] }, ['b', 'c']],
+  ['title', { in: ['blue', 'trail map'] }, ['b', 'c']],
+  ['title', { nin: ['blue'] }, ['a', 'b']],
+  ['title', { startsWith: 'tra' }, ['a', 'b']],
+  ['title', { endsWith: 'map' }, ['b']],
+  ['title', { contains: 'AIL', caseFold: true }, ['a', 'b']],
+  ['title', { wildcard: 't* map' }, ['b']],
+  ['title', { regex: '^blue$' }, ['c']],
+  ['title', { eq: 'trail mat', tolerance: 1 }, ['b']],
+  ['tags', { containsAll: ['paper', 'bound'] }, ['a']],
+  ['tags', { matchesAny: ['paper'] }, ['a', 'b']],
+  ['tags', { size: { eq: 1 } }, ['b']],
+  ['tags', { exists: true }, ['a', 'b']],
+  ['tags', { notExists: true }, ['c']],
+  ['tags', { isEmpty: true }, ['c']],
+  ['tags', { isNotEmpty: true }, ['a', 'b']],
+  [
+    'location',
+    {
+      radius: { lat: 0, lon: 0, distance: 10, unit: 'km', inside: false, highPrecision: true } satisfies Required<
+        GeoRadiusFilter['radius']
+      >,
+    },
+    ['b', 'c'],
+  ],
+  [
+    'location',
+    { polygon: { points: area, inside: false } satisfies Required<GeoPolygonFilter['polygon']> },
+    ['b', 'c'],
+  ],
+] satisfies [string, FieldFilter, string[]][]
+
+type UncheckedOperator = Exclude<KeysOfUnion<FieldFilter>, KeysOfUnion<(typeof filters)[number][1]>>
+const nested: Required<Omit<FilterExpression, 'fields'>> & Record<UncheckedOperator, never> = {
+  and: [{ fields: { price: { gte: 30 } } }],
+  or: [{ fields: { type: { eq: 'book' } } }, { fields: { title: { eq: 'blue' } } }],
+  not: { fields: { tags: { notExists: true } } },
+}
+
 it('preserves the matching rules, scores and projected fields through the server and client', async () => {
   const overlap = recordingReranker()
-  const server = await startTestServer({ rerankAdapters: { overlap } }, { workers: { enabled: false } })
+  const server = await startTestServer(
+    { rerankAdapters: { overlap }, allowRegex: true },
+    { workers: { enabled: false } },
+  )
   try {
     const client = createNarsilClient({ url: server.base })
     const index = 'catalogue'
     await server.engine.createIndex(index, {
-      schema: { title: 'string:partial', body: 'string', price: 'number', type: 'enum', v: 'vector[2]' },
+      schema: {
+        title: 'string:partial:pattern',
+        tags: 'enum[]',
+        location: 'geopoint',
+        body: 'string',
+        price: 'number',
+        type: 'enum',
+        v: 'vector[2]',
+      },
     })
     const documents = [
-      { id: 'a', title: 'trail trail', body: 'blue', price: 50, type: 'book', v: [1, 0] },
-      { id: 'b', title: 'trail map', body: 'lake', price: 20, type: 'map', v: [0, 1] },
-      { id: 'c', title: 'blue', body: 'trail', price: 30, type: 'map', v: [0, 1] },
+      {
+        id: 'a',
+        title: 'trail trail',
+        body: 'blue',
+        tags: ['paper', 'bound'],
+        location: { lat: 0, lon: 0 },
+        price: 50,
+        type: 'book',
+        v: [1, 0],
+      },
+      {
+        id: 'b',
+        title: 'trail map',
+        body: 'lake',
+        tags: ['paper'],
+        location: { lat: 2, lon: 2 },
+        price: 20,
+        type: 'map',
+        v: [0, 1],
+      },
+      { id: 'c', title: 'blue', body: 'trail', location: { lat: 3, lon: 3 }, price: 30, type: 'map', v: [0, 1] },
     ]
     expect((await server.engine.insertBatch(index, documents)).failed).toEqual([])
+    await server.engine.createIndex('letters', {
+      schema: { title: 'string', embedding: 'vector[3]' },
+      embedding: { adapter: letterEmbedder, fields: { embedding: 'title' } },
+    })
+    await server.engine.insertBatch('letters', [
+      { id: 'a', title: 'aaa' },
+      { id: 'b', title: 'bbb' },
+    ])
     const matching = [
       [{ term: 'xrail', prefixLength: 0, tolerance: 1 }, ['a', 'b', 'c']],
       [{ term: 'tra', prefix: true }, ['a', 'b', 'c']],
       [{ term: 'tra', prefix: true, exact: true }, []],
       [{ term: 'rail', partialWords: true }, ['a', 'b']],
       [{ term: 'trail map', termMatch: 'all' }, ['b']],
-      [{ term: 'trail', filters: { fields: { price: { lt: 40 } } } }, ['b', 'c']],
+      [{ term: 'trail', filters: nested }, ['a']],
+      ...filters.map(([field, filter, ids]): [{ term: string; filters: FilterExpression }, string[]] => [
+        { term: 'trail', filters: { fields: { [field]: filter } } },
+        ids,
+      ]),
       [
         {
           mode: 'vector',
@@ -103,14 +216,48 @@ it('preserves the matching rules, scores and projected fields through the server
     } satisfies QueryParams
     const floor = { ...query, minScore: 0.3 }
     const pinned = { pinned: [{ docId: 'c', position: 0 }], offset: 1, limit: 1 }
-    const hybrid = { hybrid: { strategy: 'rrf', depth: 2, k: 8, alpha: 0.25 } } satisfies QueryParams
+    const hybrid = { hybrid: { strategy: 'rrf', depth: 2, k: 8 } } satisfies QueryParams
     const rerank = { rerank: { adapter: 'overlap', fields: ['body'], query: 'lake', window: 2 } }
+    const group = {
+      fields: ['type'],
+      maxPerGroup: 1,
+      reduce: {
+        initialValue: () => 0,
+        reducer: (sum, document) => {
+          if (document.type === 'book') throw new Error('Missing licence')
+          return Number(sum) + Number(document.price)
+        },
+      },
+    } satisfies GroupConfig
+    const grouped = { term: 'trail', document: false, limit: 0, group }
+    const batchGroups = await server.engine.multiQuery({ searches: [{ index, query: grouped }] })
+    const entry = batchGroups.results[0]
+    if ('error' in entry) throw new Error(entry.error.message)
+    const combined = await server.engine.multiQuery({
+      mode: 'merged',
+      searches: [{ index, query: { term: grouped.term, document: false } }],
+      merge: { group, limit: 0 },
+    })
+    for (const result of [entry.result, combined]) {
+      expect(result.hits).toEqual([])
+      expect(result.cursor).toBeUndefined()
+      expect(result.count).toBe(3)
+      expect(result.groups?.find(g => g.values.type === 'map')?.reduced).toBe(50)
+      const book = result.groups?.find(g => g.values.type === 'book')
+      expect(book?.reducerError).toBe('Missing licence')
+      expect(book?.reduced).toBeUndefined()
+    }
     const interfaces: Pick<typeof client, 'multiQuery'>[] = [server.engine, client]
     for (const api of interfaces) {
-      for (const [params, ids] of matching) {
+      const embedded = [{ index: 'letters', query: { vector: { field: 'embedding', text: 'a', similarity: 0.9 } } }]
+      const individual = await api.multiQuery({ searches: embedded })
+      expect(individual.results).toMatchObject([{ result: { count: 1, hits: [{ id: 'a' }] } }])
+      const together = await api.multiQuery({ mode: 'merged', searches: embedded })
+      expect(together.hits.map(hit => hit.id)).toEqual(['a'])
+      const independent = await api.multiQuery({ searches: matching.map(([query]) => ({ index, query })) })
+      for (const [at, [params, ids]] of matching.entries()) {
         const searches = [{ index, query: params }]
-        const independent = await api.multiQuery({ searches })
-        const item = independent.results[0]
+        const item = independent.results[at]
         if ('error' in item) throw new Error(item.error.message)
         const merged = await api.multiQuery({ mode: 'merged', searches })
         for (const result of [item.result, merged]) {
@@ -129,7 +276,7 @@ it('preserves the matching rules, scores and projected fields through the server
         queriedPartitions: 1,
         timedOutPartitions: 0,
         failedPartitions: 0,
-      })
+      } satisfies Required<QueryCoverage>)
       expect(page.analysisStale).toBeUndefined()
       expect(page.countExact).toBe(true)
       expect(page.count).toBe(2)
@@ -144,18 +291,17 @@ it('preserves the matching rules, scores and projected fields through the server
           idf: { trail: expect.closeTo(idf, 12) },
         },
         highlights: { title: { snippet: '[trail] map', positions: [{ start: 0, end: 5 }] } },
-      }
+      } satisfies Expected<Hit<Record<string, unknown>>>
       expect(page.hits).toEqual([{ index, ...expected }])
       expect(page.facets).toEqual({
         type: { values: { book: 1 }, count: 1, errorBound: 1 },
         price: { values: { '0-40': 1, '40-60': 1 }, count: 2, errorBound: 0 },
-      })
+      } satisfies Record<string, Expected<FacetResult>>)
       expect(page.groups?.map(g => [g.values, g.hits.map(h => [h.index, h.id, h.document])])).toEqual([
         [{ type: 'map' }, [[index, 'b', { price: 20 }]]],
         [{ type: 'book' }, [[index, 'a', { price: 50 }]]],
       ])
       expect(page.cursor).toBeTruthy()
-      type KeysOfUnion<T> = T extends unknown ? keyof T : never
       type Matched = (typeof matching)[number][0]
       type Exercised =
         | KeysOfUnion<Matched>
@@ -227,6 +373,13 @@ it('refuses the whole request before disclosing whether a restricted index exist
     await server.engine.createIndex('public', { schema: { title: 'string' } })
     await server.engine.insert('public', { id: '42', title: 'trail' })
     const searches = ['public', 'private'].map(index => ({ index, query: { term: 'trail' } }))
+    const duplicate = await postRaw(
+      server.base,
+      '/multi-search',
+      '{"searches":[{"index":"public","query":{"term":"trail","term":"book"}}]}',
+      'application/json',
+    )
+    expect(duplicate).toMatchObject({ status: 400, body: { error: { code: 'INVALID_JSON' } } })
     const missing = await postJson(server.base, '/multi-search', { searches })
     expect(missing).toEqual({ status: 403, body: { error: { code: 'FORBIDDEN', message: 'Access denied' } } })
     await server.engine.createIndex('private', { schema: { title: 'string' } })

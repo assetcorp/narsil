@@ -89,6 +89,7 @@ export async function retrieve(
   partitionIds?: number[],
 ) {
   const { manager, state, index, query } = t
+  const limitBeforeLookahead = Math.max(0, limit - 1)
   const context: SearchContext = {
     manager,
     indexName: index,
@@ -115,7 +116,7 @@ export async function retrieve(
       vectorQueryHost,
       params,
       context,
-      Math.min(limit, RESULT_WINDOW),
+      Math.min(limitBeforeLookahead, RESULT_WINDOW),
       0,
     )
   }
@@ -124,7 +125,7 @@ export async function retrieve(
   const request = {
     ...params,
     mode: 'fulltext' as const,
-    limit,
+    limit: limitBeforeLookahead,
     searchAfter: positional ? undefined : merge.searchAfter,
     pinned: merge.pinned?.length ? merge.pinned : undefined,
   }

@@ -109,12 +109,6 @@ export async function mergeSearch(
           merge.pinned.filter(p => p.index === t.index && t.permittedPins?.has(p.docId) !== false).map(p => p.docId),
           false,
         )
-  if (rerank) {
-    const available = merge.pinned?.length ? (await place(ranked, targets, merge)).hits : ranked
-    const hasPage = limit > 0 && available.length > page.d + offset
-    if (hasPage) await fetch(ranked.slice(0, rerank.window))
-    ranked = await rerank.reorder(ranked, hasPage)
-  }
   const pinned = await place(ranked, targets, merge)
   const ordered = depth === undefined ? pinned.hits : pinned.hits.slice(0, depth)
   const { count, countExact } = mergedCount(
@@ -131,17 +125,14 @@ export async function mergeSearch(
     hybrid && countExact && pinned.extra
       ? distinctHits([...answer.text, ...answer.vector, ...ordered.filter(hit => pinned.placed.has(hit))])
       : count
-  const { selected, cursor } = selectPage(
-    ordered,
-    pinned.placed,
-    targets,
-    page,
-    answer.order,
-    positional,
-    canPage,
-    offset,
-    limit,
-  )
+  const selection = selectPage(ordered, pinned.placed, targets, page, answer.order, positional, canPage, offset, limit)
+  let final = ordered
+  if (rerank) {
+    if (selection.hasPage) await fetch(ranked.slice(0, rerank.window))
+    const reordered = await rerank.reorder(ranked, selection.hasPage)
+    if (reordered !== ranked) final = merge.pinned?.length ? (await place(reordered, targets, merge)).hits : reordered
+  }
+  const { selected, cursor } = selection.read(final)
   await fetch(selected)
   signal.throwIfAborted()
   const hits = project(selected, targets, merge)

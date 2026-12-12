@@ -164,6 +164,15 @@ func (m *mergedSearch) selectPage(ranked []candidate, first bool) ([]candidate, 
 
 func (m *mergedSearch) rerankPage(ranked, page []candidate, release func(), scorer RerankScorer) error {
 	plan := m.targets[0].rerank
+	if len(page) == 0 {
+		release()
+		if err := m.ctx.Err(); err != nil {
+			return err
+		}
+		m.result.Hits = []model.IndexedHit{}
+		_, err := scorer(m.ctx, plan.adapter, plan.query, nil)
+		return err
+	}
 	count := min(plan.window, len(ranked))
 	texts := make([]string, count)
 	fetched := map[string]model.IndexedHit{}

@@ -4,8 +4,8 @@ use super::super::cursor::{
 };
 use super::super::sort_keys::SortPlan;
 use super::{Context, MergeOptions, RESULT_WINDOW, constants::MAX_EXACT, native, ranking::Row};
-use crate::ordering::OwnedSortValue;
-use crate::search::rankings::score_order;
+use crate::ordering::{KeyBatch, OwnedSortValue};
+use crate::search::rankings::merged_places;
 use crate::util::base64;
 use crate::value::{Map, Value, number_to_text, parse_json_raw, write_plain_json};
 use crate::{ErrorCode, NarsilError, Result};
@@ -166,22 +166,41 @@ impl Cursor {
     }
 }
 
-fn follows(ctx: &Context<'_>, row: &Row, anchor: &Anchor) -> Result<bool> {
-    let order = match (&row.key, &anchor.key) {
-        (Some(a), Some(b)) => {
-            SortPlan::of(ctx.merge.sort.as_deref().unwrap_or_default()).compare(a, b)?
+fn seek(ctx: &Context<'_>, rows: &[Row], anchor: &Anchor) -> Result<usize> {
+    let ordinary = rows.iter().filter(|row| !row.pinned);
+    let pairs = ordinary.clone().map(|row| {
+        (
+            row.hit.id.as_str(),
+            ctx.targets[row.target].index.name.as_str(),
+        )
+    });
+    let ids = native::identities(pairs.chain(std::iter::once((
+        anchor.id.as_str(),
+        ctx.targets[anchor.target].index.name.as_str(),
+    ))))?;
+    let marker = ids.len() - 1;
+    let positions = if let Some(key) = &anchor.key {
+        let mut batch = KeyBatch::new(key.len());
+        for row in ordinary {
+            batch.push_key(row.key.as_deref().ok_or_else(bad_cursor)?)?;
         }
-        _ => score_order(row.hit.score, anchor.score.unwrap_or_default()),
+        batch.push_key(key)?;
+        let plan = SortPlan::of(ctx.merge.sort.as_deref().ok_or_else(bad_cursor)?);
+        batch.select(plan.descending(), &ids)?
+    } else {
+        let mut scores: Vec<_> = ordinary.map(|row| row.hit.score).collect();
+        scores.push(anchor.score.ok_or_else(bad_cursor)?);
+        merged_places(
+            &[0, marker as u32, ids.len() as u32],
+            Some(&scores),
+            &ids,
+            ids.len(),
+        )?
     };
-    Ok(order
-        .then_with(|| row.hit.id.cmp(&anchor.id))
-        .then_with(|| {
-            ctx.targets[row.target]
-                .index
-                .name
-                .cmp(&ctx.targets[anchor.target].index.name)
-        })
-        .is_gt())
+    positions
+        .iter()
+        .position(|&i| i == marker)
+        .ok_or_else(bad_cursor)
 }
 
 pub(super) fn select(
@@ -190,21 +209,14 @@ pub(super) fn select(
     rows: &[Row],
 ) -> Result<(Vec<usize>, Option<String>)> {
     let w = &ctx.window;
-    let mut entries = Vec::with_capacity(rows.len());
-    let mut skip = 0;
-    let mut seeking = !w.positional;
-    for row in rows {
-        entries.push(if row.pinned { 2 } else { 1 });
-        if seeking && !row.pinned {
-            seeking = match &cursor.anchor {
-                Some(anchor) => !follows(ctx, row, anchor)?,
-                None => false,
-            };
-            if seeking {
-                skip += 1;
-            }
-        }
-    }
+    let entries: Vec<_> = rows
+        .iter()
+        .map(|row| if row.pinned { 2 } else { 1 })
+        .collect();
+    let skip = match &cursor.anchor {
+        Some(anchor) if !w.positional => seek(ctx, rows, anchor)?,
+        _ => 0,
+    };
     let page = native::select(&entries, w, cursor.depth, skip)?;
     let positions = page.positions.into_iter().map(|n| n as usize).collect();
     if !w.pageable || page.next == 0 || (w.positional && page.next >= RESULT_WINDOW as u64) {

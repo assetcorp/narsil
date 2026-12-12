@@ -155,11 +155,53 @@ func TestClientRunsTheWholeIndexLifecycleOnALiveServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectMountainHits(t, restoredHits)
+	query := narsil.MergeTargetQuery{Term: narsil.Ptr("mountain")}
+	merged, err := client.MultiQuery(ctx, narsil.HTTPMultiQuery{
+		HTTPMultiQueryVariant2: &narsil.HTTPMultiQueryVariant2{
+			Mode: "merged",
+			Searches: []narsil.MergeTarget{
+				{Index: restoredName, Query: query},
+				{Index: name, Query: query},
+			},
+		},
+	})
+	if err != nil || merged.HTTPMergedResult == nil {
+		t.Fatalf("the merged search returned %+v with %v", merged, err)
+	}
+	page := merged.HTTPMergedResult
+	if page.Count != 4 || !page.CountExact || len(page.Hits) != 4 {
+		t.Fatalf("the original and restored indexes returned %+v", page)
+	}
+	for i, id := range []string{accentedID, slashedID} {
+		first, second := page.Hits[2*i], page.Hits[2*i+1]
+		if first.Index != name || second.Index != restoredName || first.ID != id || second.ID != id {
+			t.Fatalf("the two copies of %q returned %+v and %+v", id, first, second)
+		}
+	}
 
 	dropped, err := client.DropIndex(ctx, name)
 	if err != nil || !dropped.Dropped {
 		t.Fatalf("the drop answered %+v with %v", dropped, err)
 	}
+	term := narsil.HTTPQueryParams{Term: narsil.Ptr("mountain")}
+	batch, err := client.MultiQuery(ctx, narsil.HTTPMultiQuery{
+		HTTPMultiQueryVariant1: &narsil.HTTPMultiQueryVariant1{
+			Searches: []narsil.HTTPMultiQueryVariant1SearchesItem{
+				{Index: name, Query: term},
+				{Index: restoredName, Query: term},
+			},
+		},
+	})
+	if err != nil || batch.HTTPMultiResultObject == nil || len(batch.HTTPMultiResultObject.Results) != 2 {
+		t.Fatalf("the independent searches returned %+v with %v", batch, err)
+	}
+	entries := batch.HTTPMultiResultObject.Results
+	failure := entries[0].HTTPMultiResultObjectResultsItemVariant2
+	success := entries[1].HTTPMultiResultObjectResultsItemVariant1
+	if failure == nil || failure.Index != name || failure.Error.Code != "INDEX_NOT_FOUND" || success == nil || success.Index != restoredName {
+		t.Fatalf("the dropped index affected its restored copy: %+v", entries)
+	}
+	expectMountainHits(t, &success.Result)
 	if _, err := client.DropIndex(ctx, restoredName); err != nil {
 		t.Fatal(err)
 	}

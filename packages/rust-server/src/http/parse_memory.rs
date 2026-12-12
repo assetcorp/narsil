@@ -121,9 +121,12 @@ pub(crate) fn parse_refusal(engine: &Narsil, raw: &[u8], kind: ParseKind) -> Opt
 
 fn kind_of(route: Route) -> ParseKind {
     match route {
-        Route::List | Route::MultiGet | Route::Search | Route::Preflight | Route::Suggest => {
-            ParseKind::Read
-        }
+        Route::List
+        | Route::MultiGet
+        | Route::Search
+        | Route::MultiSearch
+        | Route::Preflight
+        | Route::Suggest => ParseKind::Read,
         _ => ParseKind::Write,
     }
 }

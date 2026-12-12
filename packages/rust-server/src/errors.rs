@@ -99,7 +99,7 @@ pub fn http_status_for_code(code: &str) -> u16 {
         | "NODE_VERSION_INCOMPATIBLE"
         | "SNAPSHOT_SYNC_ABORTED" => 409,
         "PAYLOAD_TOO_LARGE" | "SNAPSHOT_SYNC_CHUNK_SIZE_EXCEEDED" => 413,
-        "BACKUP_DAMAGED" => 422,
+        "BACKUP_DAMAGED" | "SEARCH_RESPONSE_TOO_LARGE" | "SEARCH_TOTAL_OVERFLOW" => 422,
         "TOO_MANY_REQUESTS" | "MEMORY_WRITE_BLOCKED" | "WORKER_BUSY" | "CLUSTER_WRITE_BLOCKED" => {
             429
         }
@@ -107,6 +107,7 @@ pub fn http_status_for_code(code: &str) -> u16 {
         "COORDINATOR_AUTH_FAILED" => 502,
         "TASK_INTERRUPTED"
         | "SEARCH_PHRASE_NOT_READY"
+        | "MULTI_SEARCH_NOT_READY"
         | "INDEX_REOPEN_CAPACITY_EXHAUSTED"
         | "INSTANCE_SHUT_DOWN"
         | "ANALYSIS_CHANGE_NOT_READY"

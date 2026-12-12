@@ -5,12 +5,18 @@ use std::time::{Duration, Instant};
 use narsil::Map;
 use tokio::task::JoinHandle;
 
+use super::queries::multi::{Binding, MultiContext, missing};
 use crate::constants::{SEARCH_CONTEXT_KEEP_ALIVE_LIMIT_MS, SEARCH_CONTEXT_REAPER_INTERVAL_MS};
 use crate::controller::lock;
 use crate::coordinator::NodeEvent;
 use crate::coordinator::etcd::{EtcdCoordinator, WatchHandle};
 use crate::error::ClusterResult;
 use crate::node::generate_node_id;
+
+enum Contents {
+    Ranked(Arc<RankedDocuments>),
+    Multi(Arc<MultiContext>),
+}
 
 pub(crate) struct RankedDocuments {
     pub(crate) documents: HashMap<String, Map>,
@@ -21,11 +27,12 @@ struct SearchContext {
     coordinator_node_id: String,
     keep_alive: Duration,
     expires_at: Instant,
-    ranked: Arc<RankedDocuments>,
+    contents: Contents,
 }
 
 #[derive(Default)]
 pub(crate) struct SearchContexts {
+    pub(super) workers: super::queries::multi::workers::Workers,
     contexts: Mutex<HashMap<String, SearchContext>>,
     reaper: Mutex<Option<JoinHandle<()>>>,
     departures: Mutex<Option<WatchHandle>>,
@@ -42,17 +49,47 @@ impl SearchContexts {
         keep_alive: Duration,
         ranked: RankedDocuments,
     ) -> ClusterResult<String> {
+        self.store(
+            coordinator_node_id,
+            keep_alive,
+            Contents::Ranked(Arc::new(ranked)),
+        )
+    }
+
+    pub(super) fn open_multi(
+        &self,
+        owner: &str,
+        keep_alive: Duration,
+        context: MultiContext,
+    ) -> ClusterResult<String> {
+        self.store(owner, keep_alive, Contents::Multi(Arc::new(context)))
+    }
+
+    fn store(
+        &self,
+        coordinator_node_id: &str,
+        keep_alive: Duration,
+        contents: Contents,
+    ) -> ClusterResult<String> {
         let context_id = generate_node_id()?;
         let at = Instant::now();
         let mut contexts = lock(&self.contexts);
         contexts.retain(|_, context| context.expires_at > at);
+        if matches!(contents, Contents::Multi(_))
+            && contexts.len() >= crate::constants::MAX_MULTI_CONTEXTS
+        {
+            return Err(crate::error::ClusterError::new(
+                crate::error::codes::TOO_MANY_REQUESTS,
+                "Too many search contexts",
+            ));
+        }
         contexts.insert(
             context_id.clone(),
             SearchContext {
                 coordinator_node_id: coordinator_node_id.to_string(),
                 keep_alive,
                 expires_at: at + keep_alive,
-                ranked: Arc::new(ranked),
+                contents,
             },
         );
         Ok(context_id)
@@ -66,12 +103,57 @@ impl SearchContexts {
             contexts.remove(context_id);
             return None;
         }
+        let Contents::Ranked(ranked) = &context.contents else {
+            return None;
+        };
         context.expires_at = at + context.keep_alive;
-        Some(Arc::clone(&context.ranked))
+        Some(Arc::clone(ranked))
     }
 
     pub(crate) fn release(&self, context_id: &str) {
-        lock(&self.contexts).remove(context_id);
+        let mut contexts = lock(&self.contexts);
+        if contexts
+            .get(context_id)
+            .is_some_and(|c| matches!(c.contents, Contents::Ranked(_)))
+        {
+            contexts.remove(context_id);
+        }
+    }
+
+    pub(super) fn multi(
+        &self,
+        id: &str,
+        owner: &str,
+        binding: &Binding,
+        close: bool,
+    ) -> ClusterResult<Option<Arc<MultiContext>>> {
+        let mut contexts = lock(&self.contexts);
+        let at = Instant::now();
+        if contexts.get(id).is_some_and(|c| c.expires_at <= at) {
+            contexts.remove(id);
+        }
+        let Some(context) = contexts.get(id) else {
+            return if close { Ok(None) } else { Err(missing()) };
+        };
+        let Contents::Multi(state) = &context.contents else {
+            return Err(missing());
+        };
+        if context.coordinator_node_id != owner || &state.binding != binding {
+            return Err(missing());
+        }
+        if close {
+            contexts.remove(id);
+            Ok(None)
+        } else {
+            Ok(Some(state.clone()))
+        }
+    }
+
+    pub(super) fn refresh(&self, id: &str) -> ClusterResult<()> {
+        let mut contexts = lock(&self.contexts);
+        let context = contexts.get_mut(id).ok_or_else(missing)?;
+        context.expires_at = Instant::now() + context.keep_alive;
+        Ok(())
     }
 
     fn release_coordinator(&self, coordinator_node_id: &str) {
@@ -125,5 +207,6 @@ impl SearchContexts {
             reaper.abort();
         }
         lock(&self.contexts).clear();
+        self.workers.stop();
     }
 }

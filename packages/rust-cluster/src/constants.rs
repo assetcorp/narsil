@@ -43,7 +43,12 @@ pub const INDEX_METADATA_KEY_SUFFIX: &str = "/config";
 pub const LEASE_RENEWALS_PER_TTL: u32 = 3;
 
 /// The version of the cluster specification that this crate speaks, which a node writes into its registration.
-pub const SPEC_VERSION: &str = "1.6";
+pub const SPEC_VERSION: &str = "1.7";
+pub const MULTI_SEARCH_SPEC_VERSION: &str = "1.7";
+pub const MAX_MULTI_CONTEXTS: usize = 4096;
+pub const MAX_MULTI_CANDIDATES: usize = 100_000;
+pub const MAX_MULTI_REQUESTS: usize = 8;
+pub const MAX_MULTI_RESPONSE_BYTES: usize = 16_777_216;
 pub const ETCD_ENDPOINT_FAILURE_THRESHOLD: u32 = 3;
 pub const ETCD_ENDPOINT_SKIP_MS: u64 = 5_000;
 pub const ETCD_CALL_RETRIES: u32 = 3;
