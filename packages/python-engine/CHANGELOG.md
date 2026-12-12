@@ -1,3 +1,13 @@
+## 0.2.2 (2026-12-12)
+
+### 🚀 Features
+
+- **python-engine:** accept foldMarks in index settings and analysis changes ([3a08941d](https://github.com/assetcorp/narsil/commit/3a08941d))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.1 (2026-11-24)
 
 ### 🚀 Features
