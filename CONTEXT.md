@@ -44,6 +44,20 @@ _Avoid_: sync, recovery, initialisation
 The primary term is a number that rises with each new tenure as primary of a partition. The controller rejects a request carrying a term below the current one, which fences a primary that another node has since replaced.
 _Avoid_: epoch, generation, leader term
 
+## Multi-search
+
+**Multi-search**:
+A multi-search is one request for several searches on one or more indexes. The caller chooses independent search or merged search.
+_Avoid_: federated search, which can mean either form
+
+**Independent search**:
+An independent search gives the caller a separate result or error for each query in request order. Several queries can search the same index.
+_Avoid_: parallel search, batch mode
+
+**Merged search**:
+A merged search gives the caller one ordered result set across distinct indexes. The index and document ID together identify a hit, so two indexes can each contribute a document with the same ID.
+_Avoid_: union search, hybrid search
+
 ## Pattern search
 
 Use these terms when you write about finding text inside field values.
@@ -117,7 +131,7 @@ OSQ is the quantization that Elastic named and that Lucene implements, and Narsi
 _Avoid_: SQ8, scalar quantization, binary quantization, BBQ
 
 **Native search core**:
-The native search core is the vector search written in C that every language implementation of Narsil loads where the platform can load native code. It searches the graph for a query, it scores full-precision vectors, it places, removes, and compacts nodes, and it writes the centroid and the code records of a quantized field. It must return the same results and write the same graph as the WebAssembly search, bit for bit. Each language binds it through a separate shim, which is a Node-API addon for TypeScript.
+The native search core is the C library that Narsil shares across languages for keyword, vector, and hybrid search. It includes the operations that filter, rank, group, and page the hits.
 _Avoid_: C engine, native engine, native module, and 'the addon' for the core itself
 
 **Search backend**:
