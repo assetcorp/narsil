@@ -14,6 +14,7 @@ import {
 import { createGrpcTransport } from '../../../distribution/transport/grpc'
 import { createTcpTransport } from '../../../distribution/transport/tcp'
 import { generateTlsBundles, type TlsBundles } from '../../distribution/transport/tcp-tls/fixtures'
+import { EXPECTED_SPEC_VERSION } from './constants'
 import { ETCD_ROOT_PASSWORD, type EtcdMembers, startEtcdMembers } from './etcd-members'
 import { type Fleet, RUST_NODE_VARIABLE, startFleet } from './fleet'
 import { send } from './workload'
@@ -149,7 +150,7 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined).each(['tcp', 'grp
       expect(registration).toMatchObject({
         nodeId: rustNodeId(),
         roles: ['coordinator'],
-        version: '1.6',
+        version: EXPECTED_SPEC_VERSION,
         capacity: { memoryBytes: 8_000_000_000, cpuCores: 4 },
       })
       expect(registration?.address).toMatch(/^127\.0\.0\.1:\d+$/)
@@ -166,6 +167,7 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined).each(['tcp', 'grp
       const typescriptRecord = decode(written.value) as Record<string, unknown>
       const fieldsBesideMemory = (stored: Record<string, unknown>) =>
         Object.keys(stored).filter(key => key !== 'memory')
+      expect(typescriptRecord.version).toBe(EXPECTED_SPEC_VERSION)
       expect(fieldsBesideMemory(record)).toEqual(REGISTRATION_FIELDS)
       expect(fieldsBesideMemory(typescriptRecord)).toEqual(fieldsBesideMemory(record))
       expect(Object.keys(record.capacity as Record<string, unknown>)).toEqual(
