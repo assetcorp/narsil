@@ -1,3 +1,7 @@
+## 0.2.5 (2026-12-12)
+
+This was a version bump only for narsil-rust to align it with other projects, there were no code changes.
+
 ## 0.2.4 (2026-11-25)
 
 ### 🚀 Features
