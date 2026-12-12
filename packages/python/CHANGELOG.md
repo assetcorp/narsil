@@ -1,3 +1,13 @@
+## 0.2.2 (2026-12-12)
+
+### 🚀 Features
+
+- **clients:** regenerate the Go and Python clients with foldMarks ([9d79aec2](https://github.com/assetcorp/narsil/commit/9d79aec2))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.1 (2026-11-24)
 
 ### 🚀 Features
