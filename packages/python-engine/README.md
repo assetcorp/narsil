@@ -42,7 +42,7 @@ Every setting, query, and result is a plain dict whose keys are the field names 
 
 ## Search several indexes
 
-Pass a list of searches to `engine.multi_query` to get one answer per search in request order. Each entry in `results` holds the index name and either the usual `result` or an `error` with a code and a message. You can search the same index several times.
+Pass a dictionary with a `searches` list to `engine.multi_query`. By default, the engine returns one entry in `results` for each search in request order, even if you search the same index several times. Each entry holds the index name and either the usual `result` or an `error` with a code and a message.
 
 To get one page across distinct indexes, set `mode` to `merged`. Put the page size and other shared options in `merge`. Each hit includes its source index, even inside a group.
 
@@ -60,7 +60,7 @@ with Narsil() as engine:
             print(hit["index"], hit["id"])
 ```
 
-The program prints `books 42` because both documents have the same score and ID, so the index name breaks the tie. Pass the cursor in `merge.searchAfter` on the next call to get `films 42`.
+Both documents have the same score and ID, so the engine breaks the tie by index name. The program prints `books 42`. To get `films 42` on the next page, pass `page["cursor"]` as `merge["searchAfter"]` in the same request.
 
 When two vector fields use the same embedding space, call `engine.register_vector_space(index, field, space)` for each field with the same identifier before you compare their scores. If the scores use different scales, set `merge.ranking` to `rank`.
 
