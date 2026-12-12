@@ -3,8 +3,11 @@ import { compareScores } from '../../../core/ordering/scores'
 import { requireLoadedOptionalReads } from '../../../engine/optional-reads-code'
 import { fieldOrder } from '../../../multi-search/identities'
 import { invalid } from '../../../multi-search/request'
+import type { StatePin } from '../../../partitioning/manager/state-pins'
+import { oversampledShardSize } from '../../../search/oversample'
 import type { SortField } from '../../../types/search'
 import { isRecord } from '../../query/validators/common'
+import type { WireGroupConfig } from '../../transport/types'
 
 interface Entry {
   docId: string
@@ -17,7 +20,8 @@ export function mergedPage(
   fields: readonly SortField[],
   after: unknown,
   limit: number,
-  grouped: boolean,
+  group: WireGroupConfig | null,
+  pin: StatePin,
 ) {
   const directions = fields.map(f => f.direction)
   if (fields.length) {
@@ -36,7 +40,38 @@ export function mergedPage(
           compareCodePoints(a.docId, b.docId),
       )
   }
-  if (grouped) return rows
+  const candidates = page(rows, fields, after, limit, directions)
+  if (!group) return { candidates, groups: null }
+  const { applyGrouping } = requireLoadedOptionalReads()
+  const byId = new Map(rows.map(row => [row.docId, row]))
+  const grouped = applyGrouping(
+    rows.map(row => ({ id: row.docId, score: row.score, document: {} })),
+    {
+      ...group,
+      limit: group.limit === null ? undefined : oversampledShardSize(group.limit),
+    },
+    {
+      ordered: true,
+      idRanks: Uint32Array.from(rows, (_, i) => i),
+      document: id => pin.get(id),
+      storedFields: (id, paths) => pin.storedFields(id, paths),
+      fieldValues: (id, paths) => pin.fieldValues(id, paths),
+    },
+  )
+  const groups = grouped.map(({ values, hits }) => ({
+    values,
+    scored: hits.map(hit => byId.get(hit.id) ?? invalid('Unknown group member')),
+  }))
+  return { candidates, groups }
+}
+
+function page(
+  rows: Entry[],
+  fields: readonly SortField[],
+  after: unknown,
+  limit: number,
+  directions: SortField['direction'][],
+) {
   if (after === undefined) return rows.slice(0, limit)
   if (
     !isRecord(after) ||

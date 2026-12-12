@@ -40,7 +40,11 @@ export function exchange(deps: ClusterReadDeps, work: SearchPatternWork, signal:
     candidates += count
     requireBudget(candidates)
   }
-  async function send(source: Source, operation: 'open' | 'stats' | 'search' | 'fetch' | 'close', body: object) {
+  async function send(
+    source: Source,
+    operation: 'open' | 'stats' | 'search' | 'ranks' | 'fetch' | 'close',
+    body: object,
+  ) {
     const { indexName, indexUuid, partitionId, node, contextId } = source
     const closing = operation === 'close'
     if (!closing) signal.throwIfAborted()

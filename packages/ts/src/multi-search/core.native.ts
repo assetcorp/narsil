@@ -3,7 +3,9 @@ import type { ComparableSortValue, SortDirection } from '../core/ordering'
 import { requireLoadedOptionalReads } from '../engine/optional-reads-code'
 import { ErrorCodes, NarsilError } from '../errors'
 import { nativeSearchCoreIsEnabled } from '../vector/native/backend'
-export function multiSearchCore() {
+import type { MultiSearchCore } from './core'
+
+export function multiSearchCore(): MultiSearchCore | null {
   return nativeSearchCoreIsEnabled() ? loadNativeCore() : null
 }
 

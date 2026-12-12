@@ -112,15 +112,21 @@ async function answer(
       signal,
       async targets => {
         const all = new Map<Target, Source[]>()
+        const keywords = targets.some(t => t.keyword)
         for (const target of targets) {
           const route = placement.get(target.index) ?? notReady()
           const { wireParams, indexBm25 } = await bm25RoutingFor(readDeps, route.name, {
             ...target.query,
+            group:
+              request.merge?.group && (target.keyword || !keywords)
+                ? { ...request.merge.group, fields: request.merge.group.fields.map(target.local) }
+                : undefined,
             facets:
-              request.merge?.facets &&
-              Object.fromEntries(
-                Object.entries(request.merge.facets).map(([field, config]) => [target.local(field), config]),
-              ),
+              request.merge?.facets && (target.keyword || !keywords)
+                ? Object.fromEntries(
+                    Object.entries(request.merge.facets).map(([field, config]) => [target.local(field), config]),
+                  )
+                : undefined,
           })
           target.indexBm25 = indexBm25
           wireParams.analysisGeneration = await readDeps.analysisView.generationFor(route.name)

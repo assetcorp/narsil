@@ -9,18 +9,17 @@ import {
   sortSignatureOf,
 } from '#platform/multi-search-host'
 import type { EngineCore } from '../engine/core'
-import { RESULT_WINDOW } from '../search/constants'
 import type { NarsilConfig } from '../types/config'
 import type { MergedResult, MergedSearch } from '../types/multi-search'
 import { badCursor, pageOf } from './cursor'
 import { mergeFacets } from './facets'
 import { admit, independent, requireBudget } from './independent'
-import { selectPage } from './page'
-import { distinctHits, fuse, identity, rankings, restrictPins } from './rank'
+import { mergedDepths, selectPage } from './page'
+import { distinctHits, fuse, rankings, restrictPins } from './rank'
 import { incompatible, type Request, readRequest } from './request'
 import { groupHits, place, project, reranker } from './results'
 import { checkResponse } from './size'
-import { sumCounts } from './statistics'
+import { mergedCount, sumCounts } from './statistics'
 import { type Target, withTargets } from './targets'
 
 export async function mergeSearch(
@@ -53,22 +52,24 @@ export async function mergeSearch(
   const canPage = !hybrid || depth !== undefined || merge.rerank !== undefined
   if (!canPage && merge.searchAfter !== undefined) badCursor()
   const rerank = await reranker(core, targets, merge, signal)
-  const reach = (positional || merge.pinned?.length ? page.d : 0) + offset + limit
-  const fusionDepth =
-    depth ?? (rerank ? Math.max(rerank.window + 1, Math.min(reach + 1, RESULT_WINDOW)) : offset + limit)
-  const needed = hybrid
-    ? Math.max(fusionDepth, depth ?? reach)
-    : Math.max(Math.min(reach + 1, RESULT_WINDOW), rerank ? rerank.window + 1 : 0) + (merge.pinned?.length ?? 0)
+  const { needed, fusionDepth, counted } = mergedDepths(
+    page.d,
+    offset,
+    limit,
+    positional,
+    hybrid,
+    depth,
+    rerank?.window,
+    merge.pinned?.length ?? 0,
+  )
   requireBudget(needed * targets.reduce((n, t) => n + Number(t.keyword) + Number(t.usesVector), 0))
   const work = createPatternWorkMeter(core.patternWorkCap, undefined, signal)
-  const seek = !positional && !merge.pinned?.length && !merge.group ? page.anchor : undefined
+  const seek = !positional && !merge.pinned?.length ? page.anchor : undefined
   const answer = await search(targets, merge, needed, work, seek)
   if (merge.pinned?.length && core.pluginRegistry.hasHooks('beforeSearch'))
     restrictPins(targets, merge, work, [...answer.text, ...answer.vector])
   for (const target of targets) target.state.releaseRetrieval()
   signal.throwIfAborted()
-  let count = answer.count
-  let countExact = answer.exact
   const first = answer.text.length || hybrid ? answer.text : answer.vector
   async function fetch(rows: typeof first, groupOnly = false) {
     for (const target of targets)
@@ -79,27 +80,27 @@ export async function mergeSearch(
           groupOnly ? merge.group?.fields.map(target.local) : undefined,
         )
   }
-  if (merge.group) await fetch(first, !merge.group.reduce)
-  const groups = merge.group ? await groupHits(first, targets, merge, merge.group) : undefined
+  const groupRows = answer.groupRows ?? first
+  if (merge.group) await fetch(groupRows, !merge.group.reduce)
+  const groups = merge.group ? await groupHits(groupRows, targets, merge, merge.group) : undefined
   const facets = merge.facets ? mergeFacets(answer.facets, merge.facets) : undefined
   let ranked = first
+  let textCount = 0
+  let vectorCount = 0
+  let distinct = 0
   if (hybrid) {
-    const counted = depth ?? reach
     const text = answer.text.slice(0, fusionDepth)
     const vector = answer.vector.slice(0, fusionDepth)
     ranked = fuse(text, vector, merge)
-    const textCount = Math.min(counted, text.length)
-    const vectorCount = Math.min(counted, vector.length)
-    count =
+    const countedText = text.slice(0, counted)
+    const countedVectors = vector.slice(0, counted)
+    textCount = countedText.length
+    vectorCount = countedVectors.length
+    distinct =
       textCount === text.length && vectorCount === vector.length
         ? ranked.length
-        : distinctHits([...text.slice(0, textCount), ...vector.slice(0, vectorCount)])
-    countExact &&= textCount + vectorCount === answer.count
+        : distinctHits([...countedText, ...countedVectors])
     if (depth !== undefined) ranked = ranked.slice(0, depth)
-  }
-  if (rerank) {
-    await fetch(ranked.slice(0, rerank.window))
-    ranked = await rerank.reorder(ranked)
   }
   if (merge.pinned)
     for (const t of targets)
@@ -108,15 +109,28 @@ export async function mergeSearch(
           merge.pinned.filter(p => p.index === t.index && t.permittedPins?.has(p.docId) !== false).map(p => p.docId),
           false,
         )
-  const pinned = await place(ranked, targets, merge)
-  if (pinned.extra) {
-    if (hybrid && countExact) {
-      const pins = pinned.hits.filter(hit => pinned.placed.has(identity(hit)))
-      count = distinctHits([...answer.text, ...answer.vector, ...pins])
-    } else if (!hybrid && ranked.length === count) count = sumCounts([count, pinned.extra])
-    else countExact = false
+  if (rerank) {
+    const available = merge.pinned?.length ? (await place(ranked, targets, merge)).hits : ranked
+    const hasPage = limit > 0 && available.length > page.d + offset
+    if (hasPage) await fetch(ranked.slice(0, rerank.window))
+    ranked = await rerank.reorder(ranked, hasPage)
   }
+  const pinned = await place(ranked, targets, merge)
   const ordered = depth === undefined ? pinned.hits : pinned.hits.slice(0, depth)
+  const { count, countExact } = mergedCount(
+    answer.count,
+    answer.exact,
+    hybrid,
+    textCount,
+    vectorCount,
+    distinct,
+    ranked.length,
+    hybrid ? 0 : pinned.extra,
+  )
+  const withPins =
+    hybrid && countExact && pinned.extra
+      ? distinctHits([...answer.text, ...answer.vector, ...ordered.filter(hit => pinned.placed.has(hit))])
+      : count
   const { selected, cursor } = selectPage(
     ordered,
     pinned.placed,
@@ -134,7 +148,7 @@ export async function mergeSearch(
   const totalPartitions = sumCounts(targets.map(t => t.partitionCount ?? t.manager.partitionCount))
   const result = {
     hits,
-    count,
+    count: withPins,
     countExact,
     elapsed: now() - start,
     cursor,

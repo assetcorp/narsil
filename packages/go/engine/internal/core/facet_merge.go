@@ -62,3 +62,19 @@ func (w *Workspace) MergeFacets(request *FacetMergeRequest, output *FacetMergeOu
 	}
 	return uint32(out.count), nil
 }
+
+func (w *Workspace) MergeWideFacets(keys []uint32, counts []uint64, ranks []uint32, ascending bool, limit int) ([]uint32, []uint64, error) {
+	if len(counts) != len(keys) || limit < 0 || limit > len(ranks) {
+		return nil, nil, &StatusError{Operation: "mergeWideFacets", Status: StatusInvalidArgument}
+	}
+	var held pins
+	defer held.release()
+	input := C.narsil_merged_buckets{
+		keys: (*C.uint32_t)(pinned(&held, keys)), counts: (*C.uint64_t)(pinned(&held, counts)), count: C.size_t(len(keys)),
+		ranks: (*C.uint32_t)(pinned(&held, ranks)), distinct: uint32Length(len(ranks)), ascending: coreFlag(ascending), limit: uint32Length(limit),
+	}
+	order, totals := make([]uint32, limit), make([]uint64, len(ranks)+1)
+	status := C.narsil_merge_wide_facets(w.pointer(), &input, (*C.uint32_t)(pinned(&held, order)), (*C.uint64_t)(pinned(&held, totals)))
+	runtime.KeepAlive(w)
+	return order, totals, statusError("mergeWideFacets", status)
+}

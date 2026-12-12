@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use narsil::{
     BatchResult, DocumentImportResult, FacetResult, GroupResult, HighlightMatch, Hit, IndexInfo,
-    IndexResidencyState, IndexStats, ListResult, MemoryStats, PartitionStats, PreflightResult,
-    QueryResult, ScoreComponents, SuggestResult, SyncStatus, VectorMaintenanceStatus,
+    IndexResidencyState, IndexStats, IndexedGroup, IndexedHit, ListResult, MemoryStats,
+    MergedResult, PartitionStats, PreflightResult, QueryResult, ScoreComponents, SuggestResult,
+    SyncStatus, VectorMaintenanceStatus,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -77,10 +78,14 @@ fn hit<'py>(py: Python<'py>, hit: &Hit) -> PyResult<Bound<'py, PyDict>> {
     Ok(dict)
 }
 
-fn hits<'py>(py: Python<'py>, hits: &[Hit]) -> PyResult<Bound<'py, PyList>> {
+fn hits<'py, H>(
+    py: Python<'py>,
+    hits: &[H],
+    encode: impl Fn(Python<'py>, &H) -> PyResult<Bound<'py, PyDict>>,
+) -> PyResult<Bound<'py, PyList>> {
     let list = PyList::empty(py);
     for found in hits {
-        list.append(hit(py, found)?)?;
+        list.append(encode(py, found)?)?;
     }
     Ok(list)
 }
@@ -97,69 +102,98 @@ fn facet<'py>(py: Python<'py>, facet: &FacetResult) -> PyResult<Bound<'py, PyDic
     Ok(dict)
 }
 
-fn group<'py>(py: Python<'py>, group: &GroupResult) -> PyResult<Bound<'py, PyDict>> {
-    let dict = PyDict::new(py);
-    let values = PyDict::new(py);
-    for (field, value) in &group.values {
-        let value = value
-            .as_ref()
-            .map(|value| value_to_py(py, value))
-            .transpose()?;
-        values.set_item(field, value)?;
-    }
-    dict.set_item("values", values)?;
-    dict.set_item("hits", hits(py, &group.hits)?)?;
-    let reduced = group
-        .reduced
-        .as_ref()
-        .map(|value| value_to_py(py, value))
-        .transpose()?;
-    dict.set_item("reduced", reduced)?;
-    dict.set_item("reducerError", group.reducer_error.as_deref())?;
+fn indexed_hit<'py>(py: Python<'py>, found: &IndexedHit) -> PyResult<Bound<'py, PyDict>> {
+    let dict = hit(py, &found.hit)?;
+    dict.set_item("index", &found.index)?;
     Ok(dict)
 }
 
-pub(crate) fn query_result<'py>(
-    py: Python<'py>,
-    result: &QueryResult,
-) -> PyResult<Bound<'py, PyDict>> {
-    let dict = PyDict::new(py);
-    dict.set_item("hits", hits(py, &result.hits)?)?;
-    dict.set_item("count", result.count)?;
-    dict.set_item("countExact", result.count_exact)?;
-    dict.set_item("elapsed", milliseconds(result.elapsed))?;
-    dict.set_item("cursor", result.cursor.as_deref())?;
-    let facets = match &result.facets {
-        None => None,
-        Some(facets) => {
-            let fields = PyDict::new(py);
-            for (field, counts) in facets {
-                fields.set_item(field, facet(py, counts)?)?;
+macro_rules! search_result {
+    ($encode:ident, $result:ident, $group:ident, $hit:ident) => {
+        pub(crate) fn $encode<'py>(
+            py: Python<'py>,
+            result: &$result,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            fn group<'py>(py: Python<'py>, group: &$group) -> PyResult<Bound<'py, PyDict>> {
+                let $group {
+                    values: keys,
+                    hits: members,
+                    reduced,
+                    reducer_error,
+                } = group;
+                let dict = PyDict::new(py);
+                let values = PyDict::new(py);
+                for (field, value) in keys {
+                    let value = value
+                        .as_ref()
+                        .map(|value| value_to_py(py, value))
+                        .transpose()?;
+                    values.set_item(field, value)?;
+                }
+                dict.set_item("values", values)?;
+                dict.set_item("hits", hits(py, members, $hit)?)?;
+                let reduced = reduced
+                    .as_ref()
+                    .map(|value| value_to_py(py, value))
+                    .transpose()?;
+                dict.set_item("reduced", reduced)?;
+                dict.set_item("reducerError", reducer_error.as_deref())?;
+                Ok(dict)
             }
-            Some(fields)
+
+            let $result {
+                hits: page,
+                count,
+                count_exact,
+                elapsed,
+                cursor,
+                facets,
+                groups,
+                analysis_stale,
+                coverage: partitions,
+            } = result;
+            let dict = PyDict::new(py);
+            dict.set_item("hits", hits(py, page, $hit)?)?;
+            dict.set_item("count", *count)?;
+            dict.set_item("countExact", *count_exact)?;
+            dict.set_item("elapsed", milliseconds(*elapsed))?;
+            dict.set_item("cursor", cursor.as_deref())?;
+            let facets = match facets {
+                None => None,
+                Some(facets) => {
+                    let fields = PyDict::new(py);
+                    for (field, counts) in facets {
+                        fields.set_item(field, facet(py, counts)?)?;
+                    }
+                    Some(fields)
+                }
+            };
+            dict.set_item("facets", facets)?;
+            let groups = match groups {
+                None => None,
+                Some(groups) => {
+                    let list = PyList::empty(py);
+                    for found in groups {
+                        list.append(group(py, found)?)?;
+                    }
+                    Some(list)
+                }
+            };
+            dict.set_item("groups", groups)?;
+            dict.set_item("analysisStale", *analysis_stale)?;
+            let coverage = PyDict::new(py);
+            coverage.set_item("totalPartitions", partitions.total_partitions)?;
+            coverage.set_item("queriedPartitions", partitions.queried_partitions)?;
+            coverage.set_item("timedOutPartitions", partitions.timed_out_partitions)?;
+            coverage.set_item("failedPartitions", partitions.failed_partitions)?;
+            dict.set_item("coverage", coverage)?;
+            Ok(dict)
         }
     };
-    dict.set_item("facets", facets)?;
-    let groups = match &result.groups {
-        None => None,
-        Some(groups) => {
-            let list = PyList::empty(py);
-            for found in groups {
-                list.append(group(py, found)?)?;
-            }
-            Some(list)
-        }
-    };
-    dict.set_item("groups", groups)?;
-    dict.set_item("analysisStale", result.analysis_stale)?;
-    let coverage = PyDict::new(py);
-    coverage.set_item("totalPartitions", result.coverage.total_partitions)?;
-    coverage.set_item("queriedPartitions", result.coverage.queried_partitions)?;
-    coverage.set_item("timedOutPartitions", result.coverage.timed_out_partitions)?;
-    coverage.set_item("failedPartitions", result.coverage.failed_partitions)?;
-    dict.set_item("coverage", coverage)?;
-    Ok(dict)
 }
+
+search_result!(query_result, QueryResult, GroupResult, hit);
+search_result!(merged_result, MergedResult, IndexedGroup, indexed_hit);
 
 pub(crate) fn preflight_result<'py>(
     py: Python<'py>,

@@ -120,7 +120,7 @@ fn is_binding(value: Option<&Value>) -> bool {
             && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
-fn decode_sort_key(value: &Value) -> Result<Vec<Value>> {
+pub(in crate::engine::query) fn decode_sort_key(value: &Value) -> Result<Vec<Value>> {
     let Value::Array(items) = value else {
         return Err(invalid_cursor("\"k\" must be an array"));
     };
@@ -162,7 +162,7 @@ fn decoded_object(cursor: &str) -> Result<Map> {
     }
 }
 
-fn non_finite_score(text: &str) -> Option<f64> {
+pub(in crate::engine::query) fn non_finite_score(text: &str) -> Option<f64> {
     match text {
         "Infinity" => Some(f64::INFINITY),
         "-Infinity" => Some(f64::NEG_INFINITY),

@@ -5,14 +5,14 @@ use crate::ordering::default_sort_mode;
 use crate::util::text::{utf16_length, utf16_prefix};
 use crate::value::{Value, write_json_string};
 
-fn direction_name(direction: SortDirection) -> &'static str {
+pub(in crate::engine::query) fn direction_name(direction: SortDirection) -> &'static str {
     match direction {
         SortDirection::Asc => "asc",
         SortDirection::Desc => "desc",
     }
 }
 
-fn mode_name(mode: SortMode) -> &'static str {
+pub(in crate::engine::query) fn mode_name(mode: SortMode) -> &'static str {
     match mode {
         SortMode::Min => "min",
         SortMode::Max => "max",

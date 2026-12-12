@@ -1,3 +1,4 @@
+import { multiSearchCore } from '#platform/multi-search-core'
 import {
   ErrorCodes,
   fillHits,
@@ -9,6 +10,7 @@ import {
 import type { EngineCore } from '../engine/core'
 import type { IndexedHit, MergeOptions } from '../types/multi-search'
 import type { GroupConfig } from '../types/search'
+import { nativeRanks } from './identities'
 import { type Candidate, compareIdentity, identity } from './rank'
 import type { Target } from './targets'
 
@@ -42,6 +44,7 @@ export async function groupHits(ranked: Candidate[], targets: Target[], merge: M
   }))
   const groups = code.applyGrouping(hits, group, {
     ordered: !!merge.sort,
+    idRanks: nativeRanks(ranked),
     fieldValues: (id, fields) => {
       const hit = ranked[Number(id)]
       return (hit.source.reads ?? hit.source.state.pin).fieldValues(hit.id, fields.map(hit.source.local))
@@ -95,14 +98,13 @@ export async function reranker(core: EngineCore, targets: Target[], merge: Merge
     throw new NarsilError(ErrorCodes.RERANK_CONFIG_INVALID, 'Provide a common rerank query')
   return {
     window,
-    async reorder(hits: Candidate[]) {
-      const texts = hits
-        .slice(0, window)
-        .map(hit =>
-          code.rerankTextOf(
-            (hit.source.reads ?? hit.source.state.pin).fieldValues(hit.id, resolved[hit.source.position].fields),
-          ),
-        )
+    async reorder(hits: Candidate[], hasPage: boolean) {
+      const candidates = hasPage ? hits.slice(0, window) : []
+      const texts = candidates.map(hit =>
+        code.rerankTextOf(
+          (hit.source.reads ?? hit.source.state.pin).fieldValues(hit.id, resolved[hit.source.position].fields),
+        ),
+      )
       const outside = targets
         .slice()
         .sort((a, b) => a.lockOrder - b.lockOrder)
@@ -111,6 +113,17 @@ export async function reranker(core: EngineCore, targets: Target[], merge: Merge
           () => code.rerankOnHost(core, adapter, query, texts, signal),
         )
       const scores = await outside()
+      if (!scores.length) return hits
+      const native = multiSearchCore()
+      const ranks = native?.rerank && nativeRanks(candidates)
+      if (native?.rerank && ranks) {
+        const order = new Uint32Array(hits.length)
+        const values = new Float64Array(hits.length)
+        const first = Float64Array.from(hits, hit => hit.score ?? 0)
+        if (native.rerank(first, Float64Array.from(scores), ranks, order, values) !== hits.length)
+          throw new NarsilError(ErrorCodes.RERANK_FAILED, 'Cannot order reranked hits')
+        return Array.from(order, (at, i) => ({ ...hits[at], score: values[i] }))
+      }
       const ranked = hits.map((hit, i) => ({ ...hit, id: String(i) }))
       return code
         .reorderByRerank(ranked, texts.length, scores, (a, b) => compareIdentity(hits[Number(a)], hits[Number(b)]))
@@ -121,25 +134,46 @@ export async function reranker(core: EngineCore, targets: Target[], merge: Merge
 
 export async function place(hits: Candidate[], targets: Target[], merge: MergeOptions) {
   const pins: Candidate[] = []
-  const entries: Array<{ docId: string; position: number }> = []
-  const placed = new Set<string>()
+  const positions: number[] = []
+  const placed = new Set<Candidate>()
+  const depth = merge.hybrid?.depth
+  const core = multiSearchCore()
+  const seen = core?.placeMergedPins && core.identityRanks ? undefined : new Set<string>()
   for (const pin of merge.pinned ?? []) {
     const source = targets.find(t => t.index === pin.index)
     if (!source || source.permittedPins?.has(pin.docId) === false || !(source.reads ?? source.state.pin).has(pin.docId))
       continue
     const hit = { source, id: pin.docId, document: {}, score: 0 }
-    const docId = identity(hit)
-    if (placed.has(docId)) continue
-    placed.add(docId)
+    if (seen) {
+      const key = identity(hit)
+      if (seen.has(key)) continue
+      seen.add(key)
+    }
     pins.push(hit)
-    entries.push({ docId, position: pin.position })
+    positions.push(pin.position)
   }
   if (!pins.length) return { hits, placed, extra: 0 }
-  const { pinnedOrder } = await importOptionalReads()
-  const { order, ranked } = pinnedOrder(hits.map(identity), entries, merge.hybrid?.depth ?? null)
-  const extra = ranked.reduce(
-    (n, at, i) => n + Number(at < 0 && entries[i].position < (merge.hybrid?.depth ?? Infinity)),
-    0,
-  )
-  return { hits: Array.from(order, i => (i < 0 ? pins[-i - 1] : hits[i])), placed, extra }
+  let order: Int32Array
+  let extra: number
+  const ranks = !seen && nativeRanks([...hits, ...pins])
+  if (core?.placeMergedPins && ranks) {
+    const output = new Int32Array(2 + ranks.length)
+    const status = core.placeMergedPins(ranks, BigUint64Array.from(positions, BigInt), depth ?? 0, output)
+    if (status !== 0) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Invalid merged pins', { status })
+    order = output.subarray(2, 2 + output[0])
+    extra = output[1]
+  } else {
+    const { pinnedOrder } = await importOptionalReads()
+    const entries = pins.map((pin, i) => ({ docId: identity(pin), position: positions[i] }))
+    const result = pinnedOrder(hits.map(identity), entries, depth ?? null)
+    order = result.order
+    extra = result.ranked.reduce((n, at, i) => n + Number(at < 0 && positions[i] < (depth ?? Infinity)), 0)
+  }
+  const ordered = Array.from(order, i => {
+    if (i >= 0) return hits[i]
+    const pin = pins[-i - 1]
+    placed.add(pin)
+    return pin
+  })
+  return { hits: ordered, placed, extra }
 }

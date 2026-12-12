@@ -124,6 +124,10 @@ error_codes! {
     SEARCH_INVALID_CURSOR,
     /// A query asks for results beyond the result window.
     SEARCH_RESULT_WINDOW_EXCEEDED,
+    SEARCH_RESPONSE_TOO_LARGE,
+    SEARCH_TOTAL_OVERFLOW,
+    MULTI_SEARCH_NOT_READY,
+    TOO_MANY_REQUESTS,
     /// A query counted more work than the work cap allows.
     SEARCH_WORK_CAP_EXCEEDED,
     /// A quoted phrase is malformed.

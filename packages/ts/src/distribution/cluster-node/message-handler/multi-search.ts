@@ -286,8 +286,14 @@ export async function handleMultiSearch(message: TransportMessage, respond: Resp
       if (
         leg.hybrid !== null ||
         leg.limit !== params.limit ||
-        !isDeepStrictEqual(leg.group, vector ? null : params.group) ||
-        !isDeepStrictEqual(leg.facets, vector ? null : params.facets) ||
+        !isDeepStrictEqual(
+          leg.group,
+          vector && (params.mode === 'hybrid' || params.term?.trim()) ? null : params.group,
+        ) ||
+        !isDeepStrictEqual(
+          leg.facets,
+          vector && (params.mode === 'hybrid' || params.term?.trim()) ? null : params.facets,
+        ) ||
         leg.facetSize !== params.facetSize ||
         !isDeepStrictEqual(scope(leg, vector), scope(params, vector)) ||
         (vector ? leg.term !== null || !leg.vector : leg.vector !== null || leg.mode !== 'fulltext')
@@ -341,10 +347,11 @@ export async function handleMultiSearch(message: TransportMessage, respond: Resp
         sortValues: fields.length ? pin.sortValues(row.docId, paths, types, modes) : null,
       }))
       if (leg.group) current.rankings.set(vector ? 'vector' : 'fulltext', fields.length ? scored.slice() : scored)
-      if (body.after !== undefined && (vector || leg.group)) invalid('Unexpected merged anchor')
-      const candidates = mergedPage(scored, fields, body.after, leg.limit, !!leg.group)
+      if (body.after !== undefined && vector) invalid('Unexpected merged anchor')
+      const { candidates, groups } = mergedPage(scored, fields, body.after, leg.limit, leg.group, pin)
       if (!vector) {
         const kept = candidates.length === scored.length ? undefined : new Set(candidates.map(row => row.docId))
+        if (kept && groups) for (const group of groups) for (const row of group.scored) kept.add(row.docId)
         for (const row of answer.scored) {
           if (kept && !kept.has(row.docId)) continue
           current.components.set(row.docId, {
@@ -359,7 +366,7 @@ export async function handleMultiSearch(message: TransportMessage, respond: Resp
         countExact: answer.matchedExact !== false,
         facets: convertLocalFacetsToWire(answer.facets),
         facetErrorBounds: convertLocalFacetBoundsToWire(answer.facets),
-        groups: null,
+        groups,
       }
     })
     if (typeof id !== 'string' || !registry.read(id, [])) missing()

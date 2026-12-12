@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use crate::callbacks::functions::PyStaleRebuild;
 use crate::callbacks::persistence::{PyFilesystemPersistence, PyMemoryPersistence};
 use crate::callbacks::reducer::GroupReducerHandle;
-use crate::engine::{PyNarsil, PyQuerySuggestions};
+use crate::engine::{PyNarsil, PyQuerySuggestions, SearchCancellation};
 use crate::errors::PyNarsilError;
 
 #[pymodule]
@@ -20,6 +20,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     py.import("narsil._errors")?;
     PyNarsilError::type_object(py);
     module.add_class::<PyNarsil>()?;
+    module.add_class::<SearchCancellation>()?;
     module.add_class::<PyQuerySuggestions>()?;
     module.add_class::<PyMemoryPersistence>()?;
     module.add_class::<PyFilesystemPersistence>()?;

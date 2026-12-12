@@ -240,6 +240,17 @@ describe.skipIf(!built)('reranking on request threads that answer from worker co
     const rerank = { adapter: 'overlap', fields: ['title', 'tags'], window: 40 }
     const expected = await oracleOrder(client, setup.documents, base, 40, 'storm quiet', rerank.fields)
 
+    const searches = [{ index: INDEX, query: base }]
+    const merged = await client.multiQuery({ mode: 'merged', searches, merge: { rerank, limit: 25 } })
+    const independent = await client.multiQuery({ searches: [{ index: INDEX, query: { ...base, rerank, limit: 25 } }] })
+    const first = independent.results[0]
+    if ('error' in first) throw new Error(first.error.message)
+    for (const page of [merged, first.result]) {
+      expectSameOrder(
+        page.hits.map(hit => ({ id: hit.id, score: hit.score ?? Number.NaN })),
+        expected.slice(0, 25),
+      )
+    }
     for (let round = 0; round < 8; round++) {
       expectSameOrder(await walk(client, { ...base, rerank }, 25), expected)
     }

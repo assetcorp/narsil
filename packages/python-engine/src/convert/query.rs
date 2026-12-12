@@ -12,7 +12,7 @@ use super::value::{ValueSource, to_value};
 use crate::callbacks::reducer::group_reducer;
 use crate::errors::{config_invalid, recoded};
 
-const QUERY_KEYS_REFUSING_NONE: [(&str, ErrorCode); 6] = [
+pub(super) const QUERY_KEYS_REFUSING_NONE: [(&str, ErrorCode); 6] = [
     ("bm25", ErrorCode::CONFIG_INVALID),
     ("tolerance", ErrorCode::CONFIG_INVALID),
     ("prefixLength", ErrorCode::CONFIG_INVALID),
@@ -203,17 +203,20 @@ fn highlight(mut fields: Fields<'_>, label: &str) -> Result<HighlightConfig, Nar
     Ok(config)
 }
 
+pub(super) fn pin(mut entry: Fields<'_>) -> Result<Pin, NarsilError> {
+    let doc_id = entry.required_string("docId")?;
+    let position = entry
+        .size("position")?
+        .ok_or_else(|| config_invalid(format!("{} is required", entry.path("position"))))?;
+    entry.finish()?;
+    Ok(Pin { doc_id, position })
+}
+
 fn pins(value: &Bound<'_, PyAny>, label: &str) -> Result<Vec<Pin>, NarsilError> {
     let mut parsed = Vec::new();
     for (at, entry) in items_of(value, label)?.iter().enumerate() {
         let path = format!("{label}[{at}]");
-        let mut entry = Fields::of(entry, &path)?;
-        let doc_id = entry.required_string("docId")?;
-        let position = entry
-            .size("position")?
-            .ok_or_else(|| config_invalid(format!("{path}.position is required")))?;
-        entry.finish()?;
-        parsed.push(Pin { doc_id, position });
+        parsed.push(pin(Fields::of(entry, &path)?)?);
     }
     Ok(parsed)
 }

@@ -33,6 +33,30 @@ export function sumCounts(parts: number[]) {
   return Number(total[0])
 }
 
+export function mergedCount(
+  total: number,
+  exact: boolean,
+  hybrid: boolean,
+  text: number,
+  vectors: number,
+  distinct: number,
+  ranked: number,
+  extra: number,
+) {
+  const native = multiSearchCore()
+  if (native?.mergedCount) {
+    const totals = new BigUint64Array(2)
+    if (native.mergedCount(total, Number(exact), Number(hybrid), text, vectors, distinct, ranked, extra, totals) !== 0)
+      overflow()
+    return { count: Number(totals[0]), countExact: totals[1] === 1n }
+  }
+  const count = hybrid ? distinct : total
+  const countExact = exact && (!hybrid || add(text, vectors) === total)
+  if (!extra) return { count, countExact }
+  if (!countExact || (!hybrid && ranked !== count)) return { count, countExact: false }
+  return { count: add(count, extra), countExact }
+}
+
 function signature(t: Target) {
   const { query: q, entry, manager } = t
   const bm = mergeBM25Levels(q.bm25, t.indexBm25 ?? entry.config.bm25)
@@ -132,22 +156,26 @@ export function statistics(targets: Target[], collected?: Map<Target, Counts[]>)
     for (const term of tokens) push(stats.docFrequencies[term] ?? 0)
     for (const field of fields) push(lengths.get(field) ?? 0)
   }
+  const averages = new Float64Array(fields.size)
+  const fieldStart = 1 + tokens.length
   if (parts && native?.sumStatistics) {
     const sums = new BigUint64Array(width)
     if (native.sumStatistics(parts, sums) !== 0) overflow()
     for (let i = 0; i < width; i++) totals[i] = Number(sums[i])
+    if (native.fieldAverages && native.fieldAverages(totals[0], sums.subarray(fieldStart), averages) !== 0) overflow()
   }
   const totalDocuments = totals[0]
+  if ((!parts || !native?.fieldAverages) && totalDocuments)
+    for (let i = 0; i < averages.length; i++) averages[i] = totals[fieldStart + i] / totalDocuments
   const docFrequencies = Object.fromEntries(tokens.map((term, i) => [term, totals[i + 1]]))
   for (const t of sources) {
     const totalFieldLengths: Record<string, number> = Object.create(null)
     const averageFieldLengths: Record<string, number> = Object.create(null)
-    let i = 1 + tokens.length
+    let i = 0
     for (const field of fields) {
       const path = t.local(field)
-      const total = totals[i++]
-      totalFieldLengths[path] = total
-      averageFieldLengths[path] = totalDocuments === 0 ? 0 : total / totalDocuments
+      totalFieldLengths[path] = totals[fieldStart + i]
+      averageFieldLengths[path] = averages[i++]
     }
     result.set(t, { totalDocuments, docFrequencies, totalFieldLengths, averageFieldLengths })
   }
@@ -160,5 +188,16 @@ export function weights(count: number, weight: number, k: number) {
   if (native?.rankWeights) {
     if (native.rankWeights(weight, k, values) !== 0) incompatible('Invalid rank weights')
   } else for (let i = 0; i < count; i++) values[i] = weight / (k + i + 1)
+  return values
+}
+
+export function sparseWeights(ranks: number[], weight: number, k: number) {
+  requireBudget(ranks.length)
+  for (const rank of ranks) if (!Number.isSafeInteger(rank) || rank < 1) overflow()
+  const native = multiSearchCore()
+  if (!native?.sparseWeights) return Float64Array.from(ranks, rank => weight / (k + rank))
+  const values = new Float64Array(ranks.length)
+  if (native.sparseWeights(weight, k, BigUint64Array.from(ranks, BigInt), values) !== 0)
+    incompatible('Invalid rank weights')
   return values
 }

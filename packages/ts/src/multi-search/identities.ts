@@ -4,13 +4,14 @@ import type { ComparableSortValue, SortDirection } from '../core/ordering'
 import { MAX_RESPONSE_BYTES } from './constants'
 import type { Candidate } from './rank'
 
-export function nativeRanks(entries: readonly { id: string; source: { index: string } }[]) {
-  const core = multiSearchCore()
+type Identity = { id: string; source: { index: string } }
+
+function packed(entries: readonly Identity[], enabled: boolean) {
   let length = 0
   for (const entry of entries) length += entry.id.length + entry.source.index.length
   if (length > MAX_RESPONSE_BYTES / Uint16Array.BYTES_PER_ELEMENT)
     throw new NarsilError(ErrorCodes.SEARCH_WORK_CAP_EXCEEDED, 'Candidate identities exceed the memory budget')
-  if (!core?.identityRanks) return undefined
+  if (!enabled) return undefined
   const units = new Uint16Array(length)
   const offsets = new Uint32Array(2 * entries.length + 1)
   let at = 0
@@ -23,10 +24,50 @@ export function nativeRanks(entries: readonly { id: string; source: { index: str
     write(entry.id)
     write(entry.source.index)
   }
+  return { units, offsets }
+}
+
+export function nativeDistinct(entries: Candidate[]) {
+  const core = multiSearchCore()
+  const input = packed(entries, !!core?.countIdentities)
+  if (!core?.countIdentities || !input) return
+  const count = core.countIdentities(input.units, input.offsets)
+  if (count < 0) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Invalid candidate identities')
+  return count
+}
+
+export function nativeRanks(entries: readonly Identity[]) {
+  const core = multiSearchCore()
+  const input = packed(entries, !!core?.identityRanks)
+  if (!core?.identityRanks || !input) return
+  const { units, offsets } = input
   const ranks = new Uint32Array(entries.length)
   if (core.identityRanks(units, offsets, ranks) !== 0)
     throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Invalid candidate identities')
   return ranks
+}
+
+export function nativeWeighted(lists: Candidate[][], k: number) {
+  const core = multiSearchCore()
+  if (!core?.weightedOrder) return
+  const entries = lists.flat()
+  const ranks = nativeRanks(entries)
+  if (!ranks) return
+  const offsets = new Uint32Array(lists.length + 1)
+  const weights = new Float64Array(lists.length)
+  for (const [i, list] of lists.entries()) {
+    offsets[i + 1] = offsets[i] + list.length
+    weights[i] = list[0]?.source.target.weight ?? 1
+  }
+  const order = new Uint32Array(entries.length)
+  const scores = new Float64Array(entries.length)
+  if (core.weightedOrder(offsets, weights, k, ranks, order, scores) !== entries.length)
+    throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'Invalid weighted rankings')
+  return Array.from(order, (at, i) => {
+    const hit = entries[at]
+    hit.score = scores[i]
+    return hit
+  })
 }
 
 export function fieldOrder<T>(

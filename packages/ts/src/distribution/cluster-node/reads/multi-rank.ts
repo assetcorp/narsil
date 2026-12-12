@@ -4,7 +4,7 @@ import { documentStoredFields } from '../../../core/stored-values/references'
 import { ErrorCodes, NarsilError } from '../../../errors'
 import type { Anchor } from '../../../multi-search/cursor'
 import { mergeFacets } from '../../../multi-search/facets'
-import { combineRankings, type rankings } from '../../../multi-search/rank'
+import { type Candidate, combineLists, combineRankings, type rankings } from '../../../multi-search/rank'
 import { add, statistics, sumCounts } from '../../../multi-search/statistics'
 import type { Target } from '../../../multi-search/targets'
 import { type FanOutResult, kWayMerge } from '../../../partitioning/fan-out'
@@ -19,10 +19,12 @@ import { validateFetchResultPayload, validateSearchResultPayload, validateStatsR
 import { MAX_LIMIT, SEARCH_CONTEXT_KEEP_ALIVE_MS } from '../../query/constants'
 import { DEFAULT_QUERY_CONFIG } from '../../query/types'
 import { isRecord } from '../../query/validators/common'
-import type { StatsResultPayload } from '../../transport/types'
+import type { ScoredEntry, StatsResultPayload } from '../../transport/types'
 import { FETCH_GROUP_DOCUMENT_IDS } from '../constants'
 import { resolvePartitionId } from '../write-routing'
 import { type Exchange, malformed, type Source, verified } from './multi-exchange'
+
+import { weightMembers } from './multi-groups'
 
 function cachedReads(
   docs: Map<string, AnyDocument>,
@@ -152,7 +154,9 @@ function remoteReads(io: Exchange, target: Target, sources: Source[], merge: Mer
   const byPartition = new Map(sources.map(s => [s.partitionId, s]))
   const projection = target.query.document
   const vectors =
-    !!merge.group?.reduce || (typeof projection === 'object' && (projection.vectors === true || !!projection.include))
+    !!merge.group?.reduce ||
+    target.entry.config.returnVectors === true ||
+    (typeof projection === 'object' && (projection.vectors === true || !!projection.include))
   target.reads = cachedReads(docs, sortKeys)
   target.scores = scores
   const partial = new Set<string>()
@@ -182,7 +186,8 @@ function remoteReads(io: Exchange, target: Target, sources: Source[], merge: Mer
       }
     }
   }
-  return { keyword, sortKeys }
+  const members: Candidate[] = []
+  return { keyword, sortKeys, members }
 }
 
 async function ranking(
@@ -203,8 +208,10 @@ async function ranking(
     const params = { ...source.params, mode: semantic ? 'vector' : 'fulltext', hybrid: null }
     if (semantic) {
       params.term = null
-      params.facets = null
-      params.group = null
+      if (target.keyword) {
+        params.facets = null
+        params.group = null
+      }
     } else params.vector = null
     const result = await io.send(source, 'search', {
       params,
@@ -236,22 +243,48 @@ async function ranking(
     matchedExact &&= result.countExact
     const ids = new Set(part.scored.map(r => r.docId))
     if (ids.size !== part.scored.length) malformed()
-    pieces.push(
-      part.scored.map(({ docId, score, sortValues }) => {
-        if (score === null || resolvePartitionId(docId, sources.length) !== source.partitionId) malformed()
-        if (!semantic) cache.keyword.add(docId)
-        if (params.sort?.length) {
-          if (
-            !sortValues ||
-            sortValues.length !== params.sort.length ||
-            sortValues.some(value => value !== toComparableSortValue(value))
-          )
-            malformed()
-          cache.sortKeys.set(docId, sortValues.map(toComparableSortValue))
-        }
-        return { docId, score, termFrequencies: {}, fieldLengths: {}, idf: {} }
-      }),
-    )
+    function read({ docId, score, sortValues }: ScoredEntry) {
+      if (score === null || resolvePartitionId(docId, sources.length) !== source.partitionId) malformed()
+      if (!semantic) cache.keyword.add(docId)
+      if (params.sort?.length) {
+        if (
+          !sortValues ||
+          sortValues.length !== params.sort.length ||
+          sortValues.some(value => value !== toComparableSortValue(value))
+        )
+          malformed()
+        cache.sortKeys.set(docId, sortValues.map(toComparableSortValue))
+      }
+      return { docId, score, termFrequencies: {}, fieldLengths: {}, idf: {} }
+    }
+    pieces.push(part.scored.map(read))
+    if (Boolean(params.group) !== Boolean(reply.groups)) malformed()
+    const seen = new Set<string>()
+    for (const group of reply.groups ?? []) {
+      if (
+        !params.group ||
+        group.scored.length > params.group.maxPerGroup ||
+        !group.scored.length ||
+        params.group.fields.some(field => !Object.hasOwn(group.values, field))
+      )
+        malformed()
+      io.charge(group.scored.length)
+      for (const row of group.scored) {
+        const { docId, score } = read(row)
+        if (seen.has(docId)) malformed()
+        seen.add(docId)
+        cache.members.push({
+          id: docId,
+          score,
+          source: target,
+          document: {},
+          key: cache.sortKeys.get(docId),
+          ...(target.query.includeScoreComponents && !semantic
+            ? { scoreComponents: { termFrequencies: {}, fieldLengths: {}, idf: {} } }
+            : {}),
+        })
+      }
+    }
     if (reply.facets)
       buckets.push(
         Object.fromEntries(
@@ -287,11 +320,33 @@ export function remoteRankings(io: Exchange, all: Map<Target, Source[]>): typeof
       }
     }
     const stats = await collect(io, all)
-    return combineRankings(targets, merge, (target, semantic) => {
+    const answer = await combineRankings(targets, merge, async (target, semantic) => {
       const sources = all.get(target)
       const cache = caches.get(target)
       if (!sources || !cache) malformed()
-      return ranking(io, target, sources, cache, stats.get(target), semantic, anchor, anchor && targets[anchor.i].index)
+      const result = await ranking(
+        io,
+        target,
+        sources,
+        cache,
+        stats.get(target),
+        semantic,
+        anchor,
+        anchor && targets[anchor.i].index,
+      )
+      if (merge.ranking === 'rank' && cache.members.length && (!semantic || !target.keyword))
+        await weightMembers(io, sources, target, merge, cache.members, result.scored, semantic)
+      return result
     })
+    if (merge.group) {
+      const rows = [...caches.values()].flatMap(cache => cache.members)
+      answer.groupRows = combineLists(
+        rows.map(row => [row]),
+        merge,
+        answer.order,
+        rows.length,
+      )
+    }
+    return answer
   }
 }

@@ -156,5 +156,6 @@ int define_fusion(napi_env env, napi_value exports) {
       {"rankWeights", NULL, rank_weights, NULL, NULL, NULL, napi_default_method, NULL},
       {"sumStatistics", NULL, sum_statistics, NULL, NULL, NULL, napi_default_method, NULL},
   };
-  return napi_define_properties(env, exports, sizeof properties / sizeof properties[0], properties) == napi_ok;
+  return napi_define_properties(env, exports, sizeof properties / sizeof properties[0], properties) == napi_ok &&
+         define_merged(env, exports);
 }

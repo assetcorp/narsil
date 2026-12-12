@@ -48,21 +48,25 @@ type FacetResult struct {
 	ErrorBound int
 }
 
-type GroupResult struct {
+type GroupResult = ResultGroup[Hit]
+
+type ResultGroup[H any] struct {
 	Values       map[string]any
-	Hits         []Hit
+	Hits         []H
 	Reduced      Optional[any]
 	ReducerError string
 }
 
-type QueryResult struct {
-	Hits          []Hit
+type QueryResult = SearchResult[Hit]
+
+type SearchResult[H any] struct {
+	Hits          []H
 	Count         int
 	CountExact    bool
 	Elapsed       time.Duration
 	Cursor        string
 	Facets        map[string]FacetResult
-	Groups        []GroupResult
+	Groups        []ResultGroup[H]
 	AnalysisStale bool
 	Coverage      QueryCoverage
 }

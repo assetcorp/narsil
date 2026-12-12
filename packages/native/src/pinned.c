@@ -5,6 +5,7 @@
 #include "regions.h"
 
 #include "../include/narsil_core.h"
+#include "../include/narsil_fusion.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,13 +45,23 @@ static int number_order(const void *left, const void *right) {
   return (*(const double *)left > *(const double *)right) - (*(const double *)left < *(const double *)right);
 }
 
-static int before(const narsil_pinned_request *request, uint32_t left, uint32_t right) {
-  uint32_t first = request->positions[left];
-  uint32_t second = request->positions[right];
+typedef struct {
+  uint32_t count;
+  const uint32_t *positions;
+  const uint64_t *wide;
+} pin_list;
+
+static uint64_t position_of(const pin_list *request, uint32_t pin) {
+  return request->wide == NULL ? request->positions[pin] : request->wide[pin];
+}
+
+static int before(const pin_list *request, uint32_t left, uint32_t right) {
+  uint64_t first = position_of(request, left);
+  uint64_t second = position_of(request, right);
   return first == second ? left < right : first < second;
 }
 
-static void order_pins(const narsil_pinned_request *request, keyword_scratch *scratch, uint32_t count) {
+static void order_pins(const pin_list *request, keyword_scratch *scratch, uint32_t count) {
   for (size_t width = 1; width < count; width *= 2) {
     for (size_t start = 0; start < count; start += width * 2) {
       size_t middle = width < count - start ? start + width : count;
@@ -84,7 +95,7 @@ static uint32_t select_free(uint32_t rank, const uint32_t *tree, uint32_t length
   return prefix;
 }
 
-static void fill_entries(const narsil_pinned_request *request, narsil_pinned_output *output, keyword_scratch *scratch,
+static void fill_entries(const pin_list *request, narsil_pinned_output *output, keyword_scratch *scratch,
                          pinned_counts counts) {
   uint32_t removed = counts.removed;
   uint32_t placed = counts.placed;
@@ -99,7 +110,8 @@ static void fill_entries(const narsil_pinned_request *request, narsil_pinned_out
   for (uint32_t remaining = placed; remaining > 0; remaining--) {
     uint32_t pin = scratch->order[remaining - 1];
     uint32_t length = organic + remaining - 1;
-    uint32_t rank = request->positions[pin] < length ? request->positions[pin] : length;
+    uint64_t position = position_of(request, pin);
+    uint32_t rank = position < length ? (uint32_t)position : length;
     uint32_t slot = select_free(rank, tree, needed);
     output->entries[slot] = -1 - (int32_t)pin;
     for (uint32_t at = slot; at < needed; at |= at + 1) { tree[at]--; }
@@ -148,9 +160,73 @@ narsil_status narsil_place_pinned(narsil_workspace *workspace, const narsil_pinn
       if (scratch->selection[at] == scratch->selection[at - 1]) { return NARSIL_INVALID_ARGUMENT; }
     }
   }
-  order_pins(request, scratch, placed);
+  pin_list list = {request->count, request->positions, NULL};
+  order_pins(&list, scratch, placed);
   pinned_counts counts = {removed, placed, needed};
-  fill_entries(request, output, scratch, counts);
+  fill_entries(&list, output, scratch, counts);
   output->count = needed;
+  return NARSIL_OK;
+}
+
+static int valid_merged_pins(const narsil_merged_pins *request, const narsil_merged_pin_output *output) {
+  memory_region metadata;
+  memory_region result;
+  memory_region ranks;
+  memory_region positions;
+  memory_region entries;
+  return request != NULL && output != NULL && request->count <= INT32_MAX && request->pins <= INT32_MAX &&
+         region_of(request, 1, sizeof *request, &metadata) && region_of(output, 1, sizeof *output, &result) &&
+         region_of(request->id_ranks, (size_t)request->count + request->pins, sizeof *request->id_ranks, &ranks) &&
+         region_of(request->positions, request->pins, sizeof *request->positions, &positions) &&
+         region_of(output->entries, output->capacity, sizeof *output->entries, &entries) &&
+         !overlaps(entries, metadata) && !overlaps(entries, result) && !overlaps(entries, ranks) &&
+         !overlaps(entries, positions) && !overlaps(result, ranks) && !overlaps(result, metadata) &&
+         !overlaps(result, positions);
+}
+
+narsil_status narsil_place_merged_pins(narsil_workspace *workspace, const narsil_merged_pins *request,
+                                       narsil_merged_pin_output *output) {
+  if (workspace == NULL || !valid_merged_pins(request, output)) { return NARSIL_INVALID_ARGUMENT; }
+  uint32_t size = request->count + request->pins;
+  keyword_scratch *scratch = workspace_keyword_scratch(workspace);
+  keyword_needs needs = {0, 0, 0, size, request->pins, 0};
+  narsil_status status = keyword_reserve(scratch, &needs);
+  if (status != NARSIL_OK) { return status; }
+  uint32_t *seen = scratch->order_spare;
+  for (uint32_t i = 0; i < size; i++) {
+    if (request->id_ranks[i] >= size) { return NARSIL_INVALID_ARGUMENT; }
+    seen[i] = 0;
+  }
+  enum { MATCH = 1, PIN = 2 };
+  for (uint32_t i = 0; i < request->count; i++) {
+    uint32_t key = request->id_ranks[i];
+    if (seen[key]) { return NARSIL_INVALID_ARGUMENT; }
+    seen[key] = MATCH;
+  }
+  uint32_t placed = 0;
+  uint64_t extra = 0;
+  for (uint32_t i = 0; i < request->pins; i++) {
+    uint32_t key = request->id_ranks[request->count + i];
+    if (request->positions[i] > UINT64_C(9007199254740991)) { return NARSIL_INVALID_ARGUMENT; }
+    if ((seen[key] & PIN) != 0) { continue; }
+    if (request->depth == 0 || request->positions[i] < request->depth) {
+      scratch->order[placed++] = i;
+      if (seen[key] == 0) { extra++; }
+    }
+    seen[key] |= PIN;
+  }
+  uint32_t removed = 0;
+  for (uint32_t i = 0; i < request->count; i++) {
+    if ((seen[request->id_ranks[i]] & PIN) != 0) { scratch->selection[removed++] = i; }
+  }
+  uint32_t needed = request->count - removed + placed;
+  if (needed > output->capacity) { return NARSIL_NEEDS_ROOM; }
+  pin_list list = {request->count, NULL, request->positions};
+  order_pins(&list, scratch, placed);
+  pinned_counts counts = {removed, placed, needed};
+  narsil_pinned_output result = {output->entries, output->capacity, 0};
+  fill_entries(&list, &result, scratch, counts);
+  output->count = needed;
+  output->extra = extra;
   return NARSIL_OK;
 }

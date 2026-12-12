@@ -16,6 +16,7 @@ mod groups;
 mod highlight;
 mod hybrid;
 pub(crate) mod listing;
+pub(crate) mod multi;
 mod page_start;
 pub(crate) mod pagination;
 pub(crate) mod params;

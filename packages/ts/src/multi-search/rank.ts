@@ -27,7 +27,7 @@ import type { GlobalStatistics } from '../types/internal'
 import type { MergeOptions } from '../types/multi-search'
 import type { FacetResult, Hit } from '../types/results'
 import type { Anchor } from './cursor'
-import { fieldOrder, nativeFusion, nativeRanks } from './identities'
+import { fieldOrder, nativeDistinct, nativeFusion, nativeRanks, nativeWeighted } from './identities'
 import { requireBudget } from './independent'
 import { statistics, sumCounts, weights } from './statistics'
 import type { Target } from './targets'
@@ -53,27 +53,18 @@ export async function orderOf(merge: MergeOptions) {
     compareIdentity(a, b)
 }
 
-function candidates(
-  t: Target,
-  result: FanOutResult,
-  merge: MergeOptions,
-  order: (a: Candidate, b: Candidate) => number,
-) {
+function candidates(t: Target, result: FanOutResult) {
   const q = t.query
   const fields = normalizeSort(q.sort)
   const paths = fields.map(f => f.field)
   const types = paths.map(path => t.schema[path])
   const modes = sortModesOf(fields)
-  const weighted =
-    merge.ranking === 'rank'
-      ? weights(result.scored.length, t.target.weight ?? 1, merge.k ?? DEFAULT_RANK_CONSTANT)
-      : undefined
-  const hits = result.scored.map(
-    (entry, i): Candidate => ({
+  return result.scored.map(
+    (entry): Candidate => ({
       source: t,
       id: entry.docId,
       document: {},
-      score: weighted?.[i] ?? entry.score,
+      score: entry.score,
       ...(q.sort ? { key: (t.reads ?? t.state.pin).sortValues(entry.docId, paths, types, modes) } : {}),
       ...(q.includeScoreComponents
         ? {
@@ -86,15 +77,6 @@ function candidates(
         : {}),
     }),
   )
-  if (weighted && hits.length > 1 && weighted.some((score, i) => i > 0 && score === weighted[i - 1]))
-    return mergeEntries(
-      hits.map(hit => [hit]),
-      hits.length,
-      order,
-      true,
-      nativeRanks,
-    )
-  return hits
 }
 
 export async function retrieve(
@@ -226,7 +208,15 @@ export async function combineRankings(
   targets: Target[],
   merge: MergeOptions,
   read: (t: Target, semantic: boolean) => Promise<FanOutResult>,
-) {
+): Promise<{
+  text: Candidate[]
+  vector: Candidate[]
+  groupRows?: Candidate[]
+  count: number
+  exact: boolean
+  facets: Array<Record<string, FacetResult>>
+  order: (a: Candidate, b: Candidate) => number
+}> {
   const text: Candidate[][] = []
   const vector: Candidate[][] = []
   const facets: Array<Record<string, FacetResult>> = []
@@ -245,32 +235,48 @@ export async function combineRankings(
       exact &&= answer.matchedExact !== false
       if (answer.facets)
         facets.push(Object.fromEntries(Object.entries(answer.facets).map(([field, data]) => [t.common(field), data])))
-      const hits = candidates(t, answer, merge, order)
+      const hits = candidates(t, answer)
       if (semantic) vector.push(hits)
       else text.push(hits)
     }
   }
+  const count = sumCounts(counts)
   const combine = (lists: Candidate[][]) => {
-    if (!merge.sort) return mergeEntries(lists, size, compareIdentity, true, nativeRanks)
-    const entries = lists.flat()
-    const directions = normalizeSort(merge.sort).map(field => field.direction)
-    const positions = fieldOrder(
-      entries,
-      directions,
-      hit => hit.key ?? [],
-      hit => hit,
-    )
-    return positions ? Array.from(positions, at => entries[at]) : entries.sort(order)
+    if (merge.ranking === 'rank') {
+      const k = merge.k ?? DEFAULT_RANK_CONSTANT
+      const weighted = nativeWeighted(lists, k)
+      if (weighted) return weighted
+      for (const hits of lists) {
+        const values = weights(hits.length, hits[0]?.source.target.weight ?? 1, k)
+        for (const [i, hit] of hits.entries()) hit.score = values[i]
+        if (values.some((score, i) => i > 0 && score === values[i - 1])) hits.sort(order)
+      }
+    }
+    return combineLists(lists, merge, order, size)
   }
-  return { text: combine(text), vector: combine(vector), count: sumCounts(counts), exact, facets, order }
+  return { text: combine(text), vector: combine(vector), count, exact, facets, order }
+}
+
+export function combineLists(
+  lists: Candidate[][],
+  merge: MergeOptions,
+  order: (a: Candidate, b: Candidate) => number,
+  size: number,
+) {
+  if (!merge.sort) return mergeEntries(lists, size, compareIdentity, true, nativeRanks)
+  const entries = lists.flat()
+  const directions = normalizeSort(merge.sort).map(field => field.direction)
+  const positions = fieldOrder(
+    entries,
+    directions,
+    hit => hit.key ?? [],
+    hit => hit,
+  )
+  return positions ? Array.from(positions, at => entries[at]) : entries.sort(order)
 }
 
 export function distinctHits(entries: Candidate[]) {
-  const ranks = nativeRanks(entries)
-  if (!ranks) return new Set(entries.map(identity)).size
-  let count = 0
-  for (const rank of ranks) count = Math.max(count, rank + 1)
-  return count
+  return nativeDistinct(entries) ?? new Set(entries.map(identity)).size
 }
 
 export function fuse(text: Candidate[], vectors: Candidate[], merge: MergeOptions) {

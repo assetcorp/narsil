@@ -146,7 +146,13 @@ pub(crate) fn search_text(
     let answers = spread::each_partition(snapshots, |snapshot| {
         let mut work = scope.phrase_work();
         let filter = scope.partition_filter(snapshot)?;
-        search_partition_text(snapshot, &search, filter.as_ref(), &mut work)
+        search_partition_text(
+            snapshot,
+            &search,
+            filter.as_ref(),
+            &mut work,
+            scope.common.as_deref(),
+        )
     });
     let mut lists = Vec::new();
     for found in answers {

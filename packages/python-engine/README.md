@@ -40,6 +40,32 @@ The documents that a read returns leave out their vector fields, so `engine.get(
 
 Every setting, query, and result is a plain dict whose keys are the field names of the Narsil specification, the same names that the TypeScript package and the HTTP server use, so you can copy a query from their documentation without changing it. Method names and keyword arguments use Python's style, such as `insert_batch` and `doc_id`.
 
+## Search several indexes
+
+Pass a list of searches to `engine.multi_query` to get one answer per search in request order. Each entry in `results` holds the index name and either the usual `result` or an `error` with a code and a message. You can search the same index several times.
+
+To get one page across distinct indexes, set `mode` to `merged`. Put the page size and other shared options in `merge`. Each hit includes its source index, even inside a group.
+
+```python run
+from narsil import Narsil
+
+with Narsil() as engine:
+    for index in ("films", "books"):
+        engine.create_index(index, {"schema": {"title": "string"}})
+        engine.insert(index, {"title": "Solaris"}, "42")
+    searches = [{"index": index, "query": {"term": "solaris"}} for index in ("films", "books")]
+    page = engine.multi_query({"mode": "merged", "searches": searches, "merge": {"limit": 1}})
+    if "results" not in page:
+        for hit in page["hits"]:
+            print(hit["index"], hit["id"])
+```
+
+The program prints `books 42` because both documents have the same score and ID, so the index name breaks the tie. Pass the cursor in `merge.searchAfter` on the next call to get `films 42`.
+
+When two vector fields use the same embedding space, call `engine.register_vector_space(index, field, space)` for each field with the same identifier before you compare their scores. If the scores use different scales, set `merge.ranking` to `rank`.
+
+Each engine accepts up to eight multi-search requests at once, including calls that await a worker thread. Each request can contain up to 32 searches and 8 MiB of input. The engine limits candidate work to 100,000 entries and each response to 16 MiB.
+
 ## Use it from asyncio
 
 ```python run
@@ -65,7 +91,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-The program prints `1 heat`. `AsyncNarsil` makes each call on a worker thread, so the event loop keeps serving other tasks while the engine works. When you cancel a call, the waiting task receives `asyncio.CancelledError` at once, while the engine finishes that call on its thread and leaves the index usable.
+The program prints `1 heat`. `AsyncNarsil` makes each call on a worker thread, so the event loop keeps serving other tasks while the engine works. When you cancel a call, the waiting task receives `asyncio.CancelledError` at once. The engine stops scheduling searches for a cancelled `multi_query`. Other calls finish on their threads.
 
 ## Threads and the interpreter lock
 

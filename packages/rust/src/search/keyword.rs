@@ -33,6 +33,7 @@ pub(crate) struct PartitionHits {
 pub(crate) struct SegmentInputs<'a> {
     pub(crate) filters: Option<&'a [Vec<u32>]>,
     pub(crate) work: &'a mut dyn PhraseWork,
+    pub(crate) common: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 impl RankedEntry for KeywordHit {
@@ -73,7 +74,16 @@ pub(crate) fn search_partition(
             .filters
             .and_then(|filters| filters.get(at))
             .map(Vec::as_slice);
-        let fields = field_scoring(entry, query, stats);
+        let mut fields = field_scoring(entry, query, stats);
+        let mapped;
+        if let Some(common) = inputs.common {
+            let paths: Vec<_> = field_names(entry)
+                .iter()
+                .map(|path| common.get(path).unwrap_or(path))
+                .collect();
+            mapped = crate::index::fields::name_ranks(&paths);
+            fields.name_ranks = &mapped;
+        }
         let phrase_matches = match query.phrases.is_empty() {
             true => None,
             false => match match_phrases(

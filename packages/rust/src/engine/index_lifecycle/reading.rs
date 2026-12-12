@@ -20,7 +20,7 @@ pub(crate) trait PreparedRead {
 }
 
 /// An open index that a read holds, which a restore or a shutdown waits for before it closes the index's files.
-struct ReadingIndex {
+pub(crate) struct ReadingIndex {
     index: Arc<IndexState>,
     _scope: CallbackScope,
     _held_on_thread: CallbackScope,
@@ -30,7 +30,7 @@ impl ReadingIndex {
     /// Holds `index` as a read, or returns it where a swap holds the reads that reach it. A read that a callback
     /// starts on a thread that already holds `index` enters during a swap too, because the swap waits for the
     /// read that runs the callback, which keeps the files open until both reads leave.
-    fn enter(
+    pub(crate) fn enter(
         engine: &EngineInner,
         index: Arc<IndexState>,
     ) -> std::result::Result<ReadingIndex, Arc<IndexState>> {

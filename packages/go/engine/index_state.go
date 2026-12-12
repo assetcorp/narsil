@@ -38,6 +38,7 @@ type transition struct {
 
 type indexSlot struct {
 	name       string
+	identity   string
 	lastAccess atomic.Int64
 
 	mu           sync.Mutex
@@ -81,7 +82,7 @@ func (slot *indexSlot) closedView() (closedSummary, bool) {
 }
 
 func newSlot(name string, state slotState) *indexSlot {
-	slot := &indexSlot{name: name, state: state}
+	slot := &indexSlot{name: name, state: state, identity: generateDocumentID()}
 	slot.touch()
 	return slot
 }

@@ -12,6 +12,7 @@ type Config struct {
 	Workers           WorkerConfig
 	Embedding         EmbeddingAdapter
 	EmbeddingAdapters map[string]EmbeddingAdapter
+	VectorSpaces      map[string]map[string]string
 	RerankAdapters    map[string]RerankAdapter
 	Tokenizers        map[string]Tokenizer
 	StopWordSets      map[string]StopWords

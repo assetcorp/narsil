@@ -83,6 +83,37 @@ func (entry *indexEntry) queryEmbedderFor(params model.QueryParams) (model.Embed
 }
 
 func embedQueryText(ctx context.Context, adapter model.EmbeddingAdapter, params model.QueryParams) (model.QueryParams, error) {
+	admission, _ := ctx.Value(multiAdmissionKey{}).(*multiAdmission)
+	if admission == nil {
+		return resolveEmbedding(ctx, adapter, params)
+	}
+	if err := ctx.Err(); err != nil {
+		return params, err
+	}
+	if !admission.hold() {
+		return params, narsilerr.New(CodeTooManyRequests, "The multi-search has too many unfinished adapter calls", nil)
+	}
+	type answer struct {
+		vector *model.VectorQueryConfig
+		err    error
+	}
+	ready := make(chan answer, 1)
+	vector := *params.Vector
+	go func() {
+		defer admission.release()
+		result, err := resolveEmbedding(ctx, adapter, model.QueryParams{Vector: &vector})
+		ready <- answer{vector: result.Vector, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		return params, ctx.Err()
+	case result := <-ready:
+		params.Vector = result.vector
+		return params, result.err
+	}
+}
+
+func resolveEmbedding(ctx context.Context, adapter model.EmbeddingAdapter, params model.QueryParams) (model.QueryParams, error) {
 	vector := params.Vector
 	text, _ := vector.Text.Get()
 	embedder := safeEmbedder{adapter: adapter}
