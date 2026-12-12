@@ -23,7 +23,7 @@ The engine keeps its slow work off the JS thread so that the app can keep drawin
 
 ## What the app needs
 
-The package carries native code, which compiles the C search core for iOS and for 64-bit Android, so it works only in an app build that includes that code. Expo Go has no such build, and neither does a 32-bit Android phone, so in both cases `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING`. The app needs React Native's New Architecture and `react-native-nitro-modules`, which lets JavaScript call the native code.
+The package includes native code, which the app build compiles from the C search core for iOS and for the `arm64-v8a`, `armeabi-v7a`, and `x86_64` Android architectures. Search therefore works only in an app build that includes that code. On a 32-bit Arm device, such as an Android TV that accepts only 32-bit apps, Android loads the `armeabi-v7a` library, and the engine searches as it does on a 64-bit phone. Each vector field can hold fewer vectors on such a device, as [Vector limits in a 32-bit Android app](indexes-and-documents.md#vector-limits-in-a-32-bit-android-app) shows. `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go, which lacks the native code, and on a 32-bit x86 Android device, because the package has no library for that architecture. The app must use React Native's New Architecture and install `react-native-nitro-modules`, through which JavaScript calls the native code.
 
 ## Set up an Expo app
 
@@ -33,7 +33,7 @@ The package carries native code, which compiles the C search core for iOS and fo
    npx expo install @delali/narsil @delali/narsil-react-native react-native-nitro-modules
    ```
 
-2. Add the config plugin to `app.json`, which limits the Android build to 64-bit architectures, because the native module ships no 32-bit library:
+2. Add the config plugin to `app.json`. The plugin limits the Android build to `arm64-v8a`, `armeabi-v7a`, and `x86_64`, because the package has no 32-bit x86 library. When another package adds `x86` libraries to an app without the plugin, Android can install that app on an x86 device, where search cannot start:
 
    ```json skip
    {
@@ -58,7 +58,7 @@ npm install @delali/narsil @delali/narsil-react-native react-native-nitro-module
 Set the Android architectures in `android/gradle.properties`, which the Expo plugin would otherwise set for you:
 
 ```properties skip
-reactNativeArchitectures=arm64-v8a,x86_64
+reactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
 ```
 
 Run `pod install` in the `ios` folder, then rebuild the app for each platform. The app keeps its Babel and Metro settings as they are.

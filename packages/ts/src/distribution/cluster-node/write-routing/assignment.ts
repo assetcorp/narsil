@@ -17,17 +17,26 @@ export async function resolveNodeTargets(nodeId: string, deps: WriteRoutingDeps)
   return targets.length > 0 ? targets : [nodeId]
 }
 
+const refusedFromStaleViews = new WeakSet<NarsilError>()
+
+export function refusedFromStaleView(error: unknown): boolean {
+  return error instanceof NarsilError && refusedFromStaleViews.has(error)
+}
+
 export function requireAssignedPrimary(
   assignment: PartitionAssignment | undefined,
   indexName: string,
   partitionId: number,
+  viewStale = false,
 ): PartitionAssignment & { primary: string } {
   if (assignment === undefined || assignment.primary === null) {
-    throw new NarsilError(
+    const refusal = new NarsilError(
       ErrorCodes.PARTITION_UNASSIGNED,
       `No primary assigned for partition ${partitionId} of index '${indexName}'`,
       { indexName, partitionId },
     )
+    if (viewStale) refusedFromStaleViews.add(refusal)
+    throw refusal
   }
 
   return assignment as PartitionAssignment & { primary: string }
@@ -37,6 +46,25 @@ function leadsPartitionOf(table: AllocationTable | null, docId: string, nodeId: 
   if (table === null) return false
   const assignment = table.assignments.get(resolvePartitionId(docId, table.assignments.size))
   return assignment?.primary === nodeId
+}
+
+export interface CheckedAllocation {
+  table: AllocationTable
+  viewStale: boolean
+}
+
+export async function liveAllocationOf(
+  watched: AllocationTable,
+  indexName: string,
+  deps: WriteRoutingDeps,
+): Promise<CheckedAllocation> {
+  if (deps.readLiveAllocation === undefined) return { table: watched, viewStale: false }
+  try {
+    const live = await deps.readLiveAllocation(indexName)
+    return { table: live !== null && live.assignments.size > 0 ? live : watched, viewStale: false }
+  } catch (_) {
+    return { table: watched, viewStale: true }
+  }
 }
 
 export async function resolvePrimaryAssignment(
@@ -62,9 +90,17 @@ export async function resolvePrimaryAssignment(
     return null
   }
 
-  const partitionCount = table.assignments.size
-  const partitionId = resolvePartitionId(docId, partitionCount)
-  const assignment = requireAssignedPrimary(table.assignments.get(partitionId), indexName, partitionId)
+  let partitionId = resolvePartitionId(docId, table.assignments.size)
+  let held = table.assignments.get(partitionId)
+  let viewStale = false
+  if (!requireLocalPrimary && (held === undefined || held.primary === null)) {
+    const checked = await liveAllocationOf(table, indexName, deps)
+    table = checked.table
+    viewStale = checked.viewStale
+    partitionId = resolvePartitionId(docId, table.assignments.size)
+    held = table.assignments.get(partitionId)
+  }
+  const assignment = requireAssignedPrimary(held, indexName, partitionId, viewStale)
 
   if (requireLocalPrimary && assignment.primary !== deps.nodeId) {
     throw new NarsilError(

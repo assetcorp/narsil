@@ -61,8 +61,8 @@ The engine applies these limits when you create an index or write a document:
 | `vectorPromotion.hnswConfig.m` | A whole number from 2 to 512 | `CONFIG_INVALID` |
 | The length of a document ID | From 1 to 512 UTF-16 code units, which is the `length` of a JavaScript string | `DOC_VALIDATION_FAILED` |
 | The size of a new index's configuration as MessagePack, stop word lists and field names included | 16,777,216 bytes (16 MiB) | `CONFIG_INVALID` |
-| The vectors in one vector field, deleted ones included, until the engine rebuilds the field | 16,777,216 on Node.js, Bun, and Deno, which includes the HTTP server; 1,048,576 in React Native; in a browser, 1,048,576 while `hnswConfig.m` is 16 or less, and fewer as `m` grows, as [Vector limits in a browser](#vector-limits-in-a-browser) shows | `PARTITION_CAPACITY_EXCEEDED` |
-| The UTF-8 bytes of the document IDs in one vector field | 1,073,741,824 (1 GiB) on Node.js, Bun, and Deno; 67,108,864 (64 MiB) in React Native and in a browser | `PARTITION_CAPACITY_EXCEEDED` |
+| The vectors in one vector field, deleted ones included, until the engine rebuilds the field | 16,777,216 on Node.js, Bun, and Deno, which includes the HTTP server; 1,048,576 in React Native on a 64-bit device; in a browser, 1,048,576 while `hnswConfig.m` is 16 or less, and fewer as `m` grows, as [Vector limits in a browser](#vector-limits-in-a-browser) shows; in a 32-bit Android app, 262,144 while `hnswConfig.m` is 16 or less, and fewer as `m` grows, as [Vector limits in a 32-bit Android app](#vector-limits-in-a-32-bit-android-app) shows | `PARTITION_CAPACITY_EXCEEDED` |
+| The UTF-8 bytes of the document IDs in one vector field | 1,073,741,824 (1 GiB) on Node.js, Bun, and Deno; 67,108,864 (64 MiB) in React Native on a 64-bit device and in a browser; 16,777,216 (16 MiB) in a 32-bit Android app | `PARTITION_CAPACITY_EXCEEDED` |
 
 The engine applies the first two limits and the configuration limit only to new indexes and new writes, so an index that you saved with release 0.3 keeps every larger document, every vector field of up to 65,535 dimensions, and a configuration of any size, which a single engine and a cluster can both search. When an import creates an index from an export of such an index, it applies the limits of a new index, so it refuses a larger configuration or a wider vector field. Every import refuses a document above 16 MiB, because it writes each document as a new write. See [Indexes from an earlier release](persistence-and-durability.md#indexes-from-an-earlier-release).
 
@@ -82,6 +82,23 @@ A browser reserves address space for each vector field before the field holds an
 | 512 | 45,019 |
 
 The vectors themselves take memory as you write them, on top of that reservation.
+
+#### Vector limits in a 32-bit Android app
+
+An Android app that loads the `armeabi-v7a` library can address 4 GiB at most, and the app's code and data take part of that space. The engine reserves address space for each vector field from what remains. At the 64-bit limit of 1,048,576 vectors, the base layer of a field with an `m` of 512 takes 4,303,355,904 bytes in one reservation, which is more than the whole app can address.
+
+In a 32-bit app, the engine therefore reserves no more for any field than it reserves for 262,144 vectors at an `m` of 16, which is 69,993,520 bytes before the document IDs. Since the engine stores more links for each vector as `m` grows, fewer vectors fit in that space:
+
+| `hnswConfig.m` | Vectors in one field |
+| --- | --- |
+| 16 or less | 262,144 |
+| 32 | 152,489 |
+| 64 | 83,028 |
+| 128 | 43,447 |
+| 256 | 22,241 |
+| 512 | 11,254 |
+
+The engine reserves separate address space for the vectors themselves. Once a field holds its first vector, the engine reserves a block of up to 16 MiB for the field's vectors. For a field wider than 64,524 dimensions, the engine reserves a block of up to 16.25 MiB, and only an index from release 0.3 can hold a field that wide. In a quantised field, the engine reserves a second block of up to 16 MiB for the codes of those vectors. When a block is full, the engine reserves another block of the same size.
 
 ### IndexConfig
 

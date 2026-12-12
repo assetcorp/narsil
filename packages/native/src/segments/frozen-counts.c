@@ -127,7 +127,7 @@ void frozen_subtract_indexed(const narsil_frozen_segment *segment, narsil_frozen
 static narsil_status remove_paged(narsil_workspace *workspace, frozen_removal_plan *plan,
                                   const narsil_frozen_segment *segment, const narsil_frozen_paged_removals *paged,
                                   uint32_t ordinal) {
-  size_t limit = paged->values->length / sizeof(uint32_t);
+  uint64_t limit = paged->values->length / sizeof(uint32_t);
   narsil_status status = frozen_reserve_words(&plan->words, &plan->word_capacity, 1);
   uint32_t words = 0;
   while (status == NARSIL_OK) {

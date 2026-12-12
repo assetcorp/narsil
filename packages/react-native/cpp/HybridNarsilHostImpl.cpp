@@ -8,6 +8,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -37,7 +38,12 @@ void HybridNarsilHostImpl::loadHybridMethods() {
     prototype.registerRawHybridMethod("installWorkletDispatcher", 0, &HybridNarsilHostImpl::installWorkletDispatcher);
     prototype.registerRawHybridMethod("threadPriority", 0, &HybridNarsilHostImpl::threadPriority);
     prototype.registerRawHybridMethod("adoptAppThreadPriority", 1, &HybridNarsilHostImpl::adoptAppThreadPriority);
+    prototype.registerRawHybridMethod("addressBits", 0, &HybridNarsilHostImpl::addressBits);
   });
+}
+
+jsi::Value HybridNarsilHostImpl::addressBits(jsi::Runtime&, const jsi::Value&, const jsi::Value*, size_t) {
+  return jsi::Value(static_cast<double>(sizeof(void*) * CHAR_BIT));
 }
 
 jsi::Value HybridNarsilHostImpl::installWorkletDispatcher(jsi::Runtime& runtime, const jsi::Value&, const jsi::Value*,
@@ -105,7 +111,7 @@ std::shared_ptr<ArrayBuffer> HybridNarsilHostImpl::inflateRaw(const std::shared_
                                                               double byteOffset, double byteLength,
                                                               double rawByteLength) {
   uint8_t* bytes = bytesWithin(source, byteOffset, byteLength, "The bytes to decompress");
-  size_t limit = requireByteCount(rawByteLength, "The decompressed length");
+  size_t limit = byteLimitOf(rawByteLength, "The decompressed length");
   return inflateBytes(bytes, static_cast<size_t>(byteLength), CompressionFormat::RawDeflate, limit);
 }
 
@@ -119,7 +125,7 @@ std::shared_ptr<ArrayBuffer> HybridNarsilHostImpl::gunzip(const std::shared_ptr<
                                                           double byteOffset, double byteLength,
                                                           double maxByteLength) {
   uint8_t* bytes = bytesWithin(source, byteOffset, byteLength, "The bytes to decompress");
-  size_t limit = requireByteCount(maxByteLength, "The decompressed length limit");
+  size_t limit = byteLimitOf(maxByteLength, "The decompressed length limit");
   return inflateBytes(bytes, static_cast<size_t>(byteLength), CompressionFormat::Gzip, limit);
 }
 

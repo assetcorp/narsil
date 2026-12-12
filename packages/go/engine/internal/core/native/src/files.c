@@ -72,6 +72,9 @@ void narsil_vector_file_unmap(narsil_vector_file *file) {
 static narsil_status map_open_file(int descriptor, narsil_vector_file *file) {
   struct stat status;
   if (fstat(descriptor, &status) != 0 || status.st_size <= 0) { return NARSIL_FILE_UNREADABLE; }
+#if SIZE_MAX < UINT64_MAX
+  if ((uint64_t)status.st_size > SIZE_MAX) { return NARSIL_FILE_UNREADABLE; }
+#endif
   size_t length = (size_t)status.st_size;
   void *view = mmap(NULL, length, PROT_READ, MAP_SHARED, descriptor, 0);
   if (view == MAP_FAILED) { return NARSIL_FILE_UNREADABLE; }

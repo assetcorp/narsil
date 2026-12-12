@@ -15,8 +15,13 @@ def reactNativeArchitectures() {
 }
 
 def supportedArchitectures() {
-  def supportedAbis = ["arm64-v8a", "x86_64"]
+  def supportedAbis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
   return reactNativeArchitectures().collect { it.trim() }.findAll { supportedAbis.contains(it) }
+}
+
+def buildsNativeLibrary = !supportedArchitectures().isEmpty()
+if (!buildsNativeLibrary) {
+  logger.warn("NarsilReactNative builds no native library, because reactNativeArchitectures lists none of arm64-v8a, armeabi-v7a, and x86_64")
 }
 
 def linksWorklets = rootProject.findProject(":react-native-worklets") != null
@@ -79,9 +84,11 @@ android {
     }
   }
 
-  externalNativeBuild {
-    cmake {
-      path "CMakeLists.txt"
+  if (buildsNativeLibrary) {
+    externalNativeBuild {
+      cmake {
+        path "CMakeLists.txt"
+      }
     }
   }
 

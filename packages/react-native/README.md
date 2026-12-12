@@ -8,7 +8,7 @@
 npm install @delali/narsil @delali/narsil-react-native react-native-nitro-modules
 ```
 
-The package carries native code, so it needs a development build with React Native's New Architecture. Expo Go has no such build, and the package compiles for 64-bit Android alone, so `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go and on a 32-bit Android phone.
+The package includes native code, so the app must use a development build with React Native's New Architecture. On Android, the package has libraries for `arm64-v8a`, `armeabi-v7a`, and `x86_64`. `createNarsil` rejects with `NATIVE_DEPENDENCY_MISSING` in Expo Go, which lacks the native code, and on a 32-bit x86 Android device, because the package has no library for that architecture.
 
 ## Use it
 
@@ -31,7 +31,7 @@ The engine works on the app's JS runtime and takes the same settings as on Node.
 
 ## Set up the app
 
-An Expo app adds the config plugin to `app.json`, which limits the Android build to 64-bit architectures, and then makes a development build:
+In an Expo app, add the config plugin to `app.json`, which limits the Android build to the three architectures that have a Narsil library, and then make a development build:
 
 ```json skip
 {
@@ -41,7 +41,7 @@ An Expo app adds the config plugin to `app.json`, which limits the Android build
 }
 ```
 
-An app without Expo sets `reactNativeArchitectures=arm64-v8a,x86_64` in `android/gradle.properties` and runs `pod install` before it rebuilds. Neither kind of app needs a change to its Babel or Metro settings.
+In an app without Expo, set `reactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64` in `android/gradle.properties` and run `pod install` before you rebuild. You can leave the Babel and Metro settings of either kind of app as they are.
 
 An app can also run the engine on a separate [Worklets](https://docs.swmansion.com/react-native-worklets/) runtime through `@delali/narsil-react-native/worklets`, which needs `react-native-worklets` and the Bundle Mode settings in Babel and Metro. The [React Native guide](https://github.com/assetcorp/narsil/blob/main/docs/react-native.md) gives those settings, and it covers where the index lives, snapshots, memory, and errors.
 

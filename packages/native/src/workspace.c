@@ -214,7 +214,9 @@ narsil_status workspace_reserve_entry_points(narsil_workspace *workspace, uint32
   if (count <= workspace->entry_point_capacity) { return NARSIL_OK; }
   uint32_t held = workspace->entry_point_capacity == 0 ? INITIAL_ENTRY_POINT_CAPACITY : workspace->entry_point_capacity;
   uint32_t capacity = grown_capacity(held, count);
-  int32_t *entry_points = core_reallocate(workspace->entry_points, (size_t)capacity * sizeof *entry_points);
+  size_t entries = capacity;
+  if (entries > SIZE_MAX / sizeof *workspace->entry_points) { return NARSIL_OUT_OF_MEMORY; }
+  int32_t *entry_points = core_reallocate(workspace->entry_points, entries * sizeof *entry_points);
   if (entry_points == NULL) { return NARSIL_OUT_OF_MEMORY; }
   workspace->entry_points = entry_points;
   workspace->entry_point_capacity = capacity;

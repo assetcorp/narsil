@@ -12,6 +12,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+_Static_assert(sizeof(off_t) == sizeof(int64_t), "paged reads need a 64-bit off_t, so define _FILE_OFFSET_BITS=64");
+
 narsil_status paged_open(narsil_paged_file *file, const char *path) {
   int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
   if (descriptor < 0) { return NARSIL_PAGE_UNREADABLE; }

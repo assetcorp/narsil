@@ -5,7 +5,7 @@ const NARSIL_ERROR_NAME = 'NarsilError'
 const NATIVE_DEPENDENCY_MISSING = 'NATIVE_DEPENDENCY_MISSING'
 
 const NATIVE_DEPENDENCY_MISSING_MESSAGE =
-  'This app build does not include the Narsil native module, as happens in Expo Go and on 32-bit Android. Install `@delali/narsil-react-native` and `react-native-nitro-modules`, then make a development build with `npx expo run:ios` or `npx expo run:android`, or, in an app without Expo, run `pod install` in the `ios` folder and rebuild the app for each platform.'
+  'This app build lacks the Narsil native module. Expo Go leaves the module out, and the package has no library for a 32-bit x86 Android device. Install `@delali/narsil-react-native` and `react-native-nitro-modules`, then make a development build with `npx expo run:ios` or `npx expo run:android`. In an app without Expo, run `pod install` in the `ios` folder and rebuild the app for each platform.'
 
 /**
  * An error that the engine raised, as it reaches the app's JS thread. `code`

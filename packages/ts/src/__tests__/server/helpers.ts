@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { createNarsil, type Narsil } from '../../narsil'
 import type { NarsilServer, ServerOptions } from '../../server'
 import { createServer } from '../../server'
@@ -102,6 +103,12 @@ export async function waitFor(condition: () => Promise<boolean>, timeoutMs = 30_
     if (Date.now() - start > timeoutMs) throw new Error('Timed out waiting for condition')
     await new Promise(resolve => setTimeout(resolve, 25))
   }
+}
+
+const CORES_FOR_SEVERAL_REQUEST_THREADS = 3
+
+export function requestThreadsServedFor(requested: number): number {
+  return availableParallelism() < CORES_FOR_SEVERAL_REQUEST_THREADS ? 1 : requested
 }
 
 export async function scaledOut(engine: Narsil, indexName: string): Promise<boolean> {

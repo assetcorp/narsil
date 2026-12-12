@@ -129,7 +129,9 @@ static int push_token(narsil_analyser *analyser, uint32_t position, narsil_span 
       if (capacity > UINT32_MAX / 2) { return NARSIL_OUT_OF_MEMORY; }
       capacity *= 2;
     }
-    narsil_token *grown = core_reallocate(analyser->tokens, (size_t)capacity * sizeof(narsil_token));
+    size_t entries = capacity;
+    if (entries > SIZE_MAX / sizeof(narsil_token)) { return NARSIL_OUT_OF_MEMORY; }
+    narsil_token *grown = core_reallocate(analyser->tokens, entries * sizeof(narsil_token));
     if (grown == NULL) { return NARSIL_OUT_OF_MEMORY; }
     analyser->tokens = grown;
     analyser->token_capacity = capacity;

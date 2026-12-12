@@ -41,7 +41,15 @@ export function adoptAppThreadPriorityOn(host: NarsilHost, appThreadPriority: nu
   return Reflect.apply(adopt, host, [appThreadPriority]) === true
 }
 
+function addressBitsOf(host: NarsilHost): number | null {
+  const read: unknown = Reflect.get(host, 'addressBits')
+  if (typeof read !== 'function') return null
+  const bits: unknown = Reflect.apply(read, host, [])
+  return typeof bits === 'number' && Number.isInteger(bits) && bits > 0 ? bits : null
+}
+
 export function adaptHost({ host, files, core }: NativeObjects, nativeThreads: boolean): ReactNativeHost {
+  const addressBits = addressBitsOf(host)
   return {
     reserveMemory(bytes: number): ArrayBuffer {
       try {
@@ -66,6 +74,7 @@ export function adaptHost({ host, files, core }: NativeObjects, nativeThreads: b
     processIsAlive: (processId: number) => host.processIsAlive(processId),
     processMemory: () => host.processMemory(),
     collectGarbage: () => collectGarbageOn(host),
+    addressBits: () => addressBits,
     appStorageDirectory(): string {
       try {
         return host.appStorageDirectory()

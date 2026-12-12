@@ -2,6 +2,7 @@ import { ErrorCodes, NarsilError } from '../../../../errors'
 import type { WriteCondition } from '../../../transport/types'
 import { forwardInterrupted, forwardUnsent } from '../../transport-failure'
 import { abandonedWriteOf, conditionOf } from '../abandoned-write'
+import { refusedFromStaleView } from '../assignment'
 import { interruptedOutcome } from '../forward-window'
 import { refusedWhileInitialising } from '../initialising-partition'
 import { abandonedWithTerm } from '../rollback'
@@ -26,13 +27,14 @@ function refusedForAnotherIndex(error: unknown): boolean {
 }
 
 function cannotHaveApplied(error: unknown): boolean {
-  return refusedAsNotPrimary(error) || forwardUnsent(error)
+  return refusedAsNotPrimary(error) || forwardUnsent(error) || refusedFromStaleView(error)
 }
 
 export function retriedAfterDelay(error: unknown): boolean {
   return (
     refusedForAnotherIndex(error) ||
     refusedWhileInitialising(error) ||
+    refusedFromStaleView(error) ||
     forwardUnsent(error) ||
     forwardInterrupted(error)
   )
@@ -41,6 +43,7 @@ export function retriedAfterDelay(error: unknown): boolean {
 export function retriable(error: unknown, settlesAsEqual: boolean): boolean {
   return (
     refusedByPrimaryChange(error, settlesAsEqual) ||
+    refusedFromStaleView(error) ||
     forwardUnsent(error) ||
     (settlesAsEqual && forwardInterrupted(error))
   )
