@@ -93,7 +93,7 @@ A node that answers a `send` with success must give the answer the type that thi
 | `replication.entry`, `replication.entry_batch` | `replication.ack` |
 | `replication.term_start` | `replication.term_start_ack` |
 | `replication.insync_add`, `replication.insync_remove`, `replication.primary_resign` | `replication.insync_confirm` |
-| `query.search`, `query.fetch`, `query.stats`, `query.count`, `query.list`, `query.suggest`, `query.preflight` | The request's type followed by `_result` |
+| `query.search`, `query.fetch`, `query.stats`, `query.count`, `query.list`, `query.suggest`, `query.preflight`, `query.multi` | The request's type followed by `_result` |
 | `cluster.ping` | `cluster.pong` |
 
 A node that reads an answer must treat it as a failure where its type ends in `.error`, where its type is `error`, or where its payload holds `error: true`. A node must answer a request whose payload breaks the shape of its type with an error reply, and never with a success reply. On every type, the node must use `TRANSPORT_DECODE_FAILED` where the payload is not valid MessagePack, except on a `replication.sync_request`, which the primary refuses with `SNAPSHOT_SYNC_REQUEST_INVALID`. Where the payload decodes but breaks the shape, the node must use the code that the type's section gives for that fault, and where the section gives none, it must use `REPLICATION_ENTRY_INVALID` for a `replication.forward`, a `replication.forward_batch`, a `replication.entry`, a `replication.entry_batch`, or a `replication.term_start`, and `CONFIG_INVALID` for every other type.
@@ -141,6 +141,8 @@ When a primary refuses a forwarded mutation, the node that forwarded it must pas
 | `query.suggest_result` | data node to coordinator | Completions with the document frequencies the coordinator sums |
 | `query.preflight` | coordinator to data node | Match count for a query over named partitions |
 | `query.preflight_result` | data node to coordinator | The match count, without any hits |
+| `query.multi` | coordinator to data node | One [merged search operation](../multi-search.md#messages) on a partition |
+| `query.multi_result` | data node to coordinator | The answer from that partition under the same search context |
 
 ### Cluster Messages
 
