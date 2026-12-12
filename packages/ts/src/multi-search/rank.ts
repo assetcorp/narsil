@@ -29,7 +29,7 @@ import type { FacetResult, Hit } from '../types/results'
 import type { Anchor } from './cursor'
 import { fieldOrder, nativeFusion, nativeRanks } from './identities'
 import { requireBudget } from './independent'
-import { add, statistics, weights } from './statistics'
+import { statistics, sumCounts, weights } from './statistics'
 import type { Target } from './targets'
 
 export interface Candidate extends Hit {
@@ -138,7 +138,14 @@ export async function retrieve(
     )
   }
   const { vector: _, ...params } = query
-  const request = { ...params, mode: 'fulltext' as const, limit, searchAfter: merge.searchAfter, pinned: merge.pinned }
+  const positional = merge.ranking === 'rank' || merge.rerank !== undefined || merge.hybrid !== undefined
+  const request = {
+    ...params,
+    mode: 'fulltext' as const,
+    limit,
+    searchAfter: positional ? undefined : merge.searchAfter,
+    pinned: merge.pinned?.length ? merge.pinned : undefined,
+  }
   requireUsablePhrases(request, context)
   const scoring = stats
     ? { scoringMode: 'broadcast' as const, globalStats: stats, partitionIds }
@@ -224,7 +231,7 @@ export async function combineRankings(
   const vector: Candidate[][] = []
   const facets: Array<Record<string, FacetResult>> = []
   const order = await orderOf(merge)
-  let count = 0
+  const counts: number[] = []
   let exact = true
   let size = 0
   for (const t of targets) {
@@ -234,7 +241,7 @@ export async function combineRankings(
       const answer = await read(t, semantic)
       size += answer.scored.length
       requireBudget(size)
-      count = add(count, answer.totalMatched)
+      counts.push(answer.totalMatched)
       exact &&= answer.matchedExact !== false
       if (answer.facets)
         facets.push(Object.fromEntries(Object.entries(answer.facets).map(([field, data]) => [t.common(field), data])))
@@ -255,7 +262,15 @@ export async function combineRankings(
     )
     return positions ? Array.from(positions, at => entries[at]) : entries.sort(order)
   }
-  return { text: combine(text), vector: combine(vector), count, exact, facets, order }
+  return { text: combine(text), vector: combine(vector), count: sumCounts(counts), exact, facets, order }
+}
+
+export function distinctHits(entries: Candidate[]) {
+  const ranks = nativeRanks(entries)
+  if (!ranks) return new Set(entries.map(identity)).size
+  let count = 0
+  for (const rank of ranks) count = Math.max(count, rank + 1)
+  return count
 }
 
 export function fuse(text: Candidate[], vectors: Candidate[], merge: MergeOptions) {

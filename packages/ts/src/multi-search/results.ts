@@ -78,9 +78,6 @@ export async function reranker(core: EngineCore, targets: Target[], merge: Merge
   const config = merge.rerank
   if (!config) return undefined
   const code = await loadRerankRuntime()
-  const defaults = new Set(targets.map(t => t.target.query.term ?? t.target.query.vector?.text))
-  if (config.query === undefined && defaults.size !== 1)
-    throw new NarsilError(ErrorCodes.RERANK_CONFIG_INVALID, 'Provide a common rerank query')
   const resolved = targets.map(t =>
     code.resolveRerankParams(
       {
@@ -94,6 +91,8 @@ export async function reranker(core: EngineCore, targets: Target[], merge: Merge
     ),
   )
   const { adapter, window, query } = resolved[0]
+  if (resolved.some(entry => entry.query !== query))
+    throw new NarsilError(ErrorCodes.RERANK_CONFIG_INVALID, 'Provide a common rerank query')
   return {
     window,
     async reorder(hits: Candidate[]) {

@@ -153,6 +153,13 @@ function checkFields(targets: Prepared[], merge: MergeOptions) {
   }
 }
 
+function adapterForField(target: Prepared) {
+  const field = target.query.vector?.field
+  const mapping = target.entry.config.embedding?.fields
+  if (field && mapping && Object.hasOwn(mapping, field)) return target.entry.embeddingAdapter
+  return undefined
+}
+
 function checkSpaces(targets: Prepared[], spaces: NarsilConfig['vectorSpaces']) {
   let reference: Prepared | undefined
   const space = (t: Prepared) => {
@@ -173,7 +180,7 @@ function checkSpaces(targets: Prepared[], spaces: NarsilConfig['vectorSpaces']) 
     const sameSpace =
       left !== undefined || right !== undefined
         ? typeof left === 'string' && left.trim().length > 0 && left === right
-        : reference.entry.embeddingAdapter != null && reference.entry.embeddingAdapter === target.entry.embeddingAdapter
+        : adapterForField(reference) != null && adapterForField(reference) === adapterForField(target)
     if (
       !sameSpace ||
       !a?.value ||

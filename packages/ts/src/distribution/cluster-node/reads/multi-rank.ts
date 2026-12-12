@@ -5,7 +5,7 @@ import { ErrorCodes, NarsilError } from '../../../errors'
 import type { Anchor } from '../../../multi-search/cursor'
 import { mergeFacets } from '../../../multi-search/facets'
 import { combineRankings, type rankings } from '../../../multi-search/rank'
-import { add, statistics } from '../../../multi-search/statistics'
+import { add, statistics, sumCounts } from '../../../multi-search/statistics'
 import type { Target } from '../../../multi-search/targets'
 import { type FanOutResult, kWayMerge } from '../../../partitioning/fan-out'
 import { documentFieldValues, documentSortValues } from '../../../partitioning/manager/state-pins'
@@ -197,7 +197,7 @@ async function ranking(
 ): Promise<FanOutResult> {
   const pieces: ScoredDocument[][] = []
   const buckets: Array<Record<string, FacetResult>> = []
-  let totalMatched = 0
+  const counts: number[] = []
   let matchedExact = true
   for (const source of sources) {
     const params = { ...source.params, mode: semantic ? 'vector' : 'fulltext', hybrid: null }
@@ -232,7 +232,7 @@ async function ranking(
     )
       malformed()
     io.charge(part.scored.length)
-    totalMatched = add(totalMatched, part.totalHits)
+    counts.push(part.totalHits)
     matchedExact &&= result.countExact
     const ids = new Set(part.scored.map(r => r.docId))
     if (ids.size !== part.scored.length) malformed()
@@ -267,7 +267,12 @@ async function ranking(
       )
   }
   const facets = buckets.length && target.query.facets ? mergeFacets(buckets, target.query.facets) : undefined
-  return { scored: kWayMerge(pieces), totalMatched, matchedExact, facets }
+  return {
+    scored: target.query.sort ? pieces.flat() : kWayMerge(pieces),
+    totalMatched: sumCounts(counts),
+    matchedExact,
+    facets,
+  }
 }
 
 export function remoteRankings(io: Exchange, all: Map<Target, Source[]>): typeof rankings {

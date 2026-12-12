@@ -16,11 +16,11 @@ import { badCursor, pageOf } from './cursor'
 import { mergeFacets } from './facets'
 import { admit, independent, requireBudget } from './independent'
 import { selectPage } from './page'
-import { fuse, identity, rankings, restrictPins } from './rank'
+import { distinctHits, fuse, identity, rankings, restrictPins } from './rank'
 import { incompatible, type Request, readRequest } from './request'
 import { groupHits, place, project, reranker } from './results'
 import { checkResponse } from './size'
-import { add } from './statistics'
+import { sumCounts } from './statistics'
 import { type Target, withTargets } from './targets'
 
 export async function mergeSearch(
@@ -83,15 +83,18 @@ export async function mergeSearch(
   const groups = merge.group ? await groupHits(first, targets, merge, merge.group) : undefined
   const facets = merge.facets ? mergeFacets(answer.facets, merge.facets) : undefined
   let ranked = first
-  let union: Set<string> | undefined
   if (hybrid) {
     const counted = depth ?? reach
-    const text = answer.text.slice(0, counted)
-    const vector = answer.vector.slice(0, counted)
-    union = new Set([...text, ...vector].map(identity))
-    count = union.size
-    countExact &&= text.length + vector.length === answer.count
-    ranked = fuse(answer.text.slice(0, fusionDepth), answer.vector.slice(0, fusionDepth), merge)
+    const text = answer.text.slice(0, fusionDepth)
+    const vector = answer.vector.slice(0, fusionDepth)
+    ranked = fuse(text, vector, merge)
+    const textCount = Math.min(counted, text.length)
+    const vectorCount = Math.min(counted, vector.length)
+    count =
+      textCount === text.length && vectorCount === vector.length
+        ? ranked.length
+        : distinctHits([...text.slice(0, textCount), ...vector.slice(0, vectorCount)])
+    countExact &&= textCount + vectorCount === answer.count
     if (depth !== undefined) ranked = ranked.slice(0, depth)
   }
   if (rerank) {
@@ -107,10 +110,10 @@ export async function mergeSearch(
         )
   const pinned = await place(ranked, targets, merge)
   if (pinned.extra) {
-    if (union && countExact) {
-      for (const pin of pinned.hits) if (pinned.placed.has(identity(pin))) union.add(identity(pin))
-      count = union.size
-    } else if (!hybrid && ranked.length === count) count = add(count, pinned.extra)
+    if (hybrid && countExact) {
+      const pins = pinned.hits.filter(hit => pinned.placed.has(identity(hit)))
+      count = distinctHits([...answer.text, ...answer.vector, ...pins])
+    } else if (!hybrid && ranked.length === count) count = sumCounts([count, pinned.extra])
     else countExact = false
   }
   const ordered = depth === undefined ? pinned.hits : pinned.hits.slice(0, depth)
@@ -128,7 +131,7 @@ export async function mergeSearch(
   await fetch(selected)
   signal.throwIfAborted()
   const hits = project(selected, targets, merge)
-  const totalPartitions = targets.reduce((n, t) => add(n, t.partitionCount ?? t.manager.partitionCount), 0)
+  const totalPartitions = sumCounts(targets.map(t => t.partitionCount ?? t.manager.partitionCount))
   const result = {
     hits,
     count,

@@ -24,6 +24,15 @@ export function add(total: number, part: number) {
   return total + part
 }
 
+export function sumCounts(parts: number[]) {
+  const native = multiSearchCore()
+  if (!native?.sumStatistics) return parts.reduce(add, 0)
+  const values = BigUint64Array.from(parts, part => BigInt(add(0, part)))
+  const total = new BigUint64Array(1)
+  if (native.sumStatistics(values, total) !== 0) overflow()
+  return Number(total[0])
+}
+
 function signature(t: Target) {
   const { query: q, entry, manager } = t
   const bm = mergeBM25Levels(q.bm25, t.indexBm25 ?? entry.config.bm25)

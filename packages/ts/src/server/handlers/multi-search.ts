@@ -89,7 +89,12 @@ export function multiSearchHandler(deps: HandlerDeps, authorize?: Authorizer) {
       let response: unknown
       if (request.mode === 'merged') {
         const { ranking, k, pinned, ...options } = request.merge ?? {}
-        const settings = withServerQueryLimits(checked(options), limits)
+        const validated = checked(options)
+        const depth = validated.hybrid?.depth
+        const settings = withServerQueryLimits(
+          validated,
+          depth === undefined ? limits : { ...limits, maxRerankWindow: Math.min(limits.maxRerankWindow, depth) },
+        )
         request.merge = { ...settings, ranking, k, pinned }
         for (const target of request.searches) target.query = checked(target.query)
         const first = request.searches[0].query

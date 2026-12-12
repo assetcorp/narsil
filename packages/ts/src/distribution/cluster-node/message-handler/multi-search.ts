@@ -334,29 +334,26 @@ export async function handleMultiSearch(message: TransportMessage, respond: Resp
       })
       requirePinnedState(pin)
       requireBudget(answer.scored.length)
-      const scored = answer.scored.map(row => {
-        if (!vector)
+      const types = paths.map(() => undefined)
+      const scored = answer.scored.map(row => ({
+        docId: row.docId,
+        score: row.score,
+        sortValues: fields.length ? pin.sortValues(row.docId, paths, types, modes) : null,
+      }))
+      if (leg.group) current.rankings.set(vector ? 'vector' : 'fulltext', fields.length ? scored.slice() : scored)
+      if (body.after !== undefined && (vector || leg.group)) invalid('Unexpected merged anchor')
+      const candidates = mergedPage(scored, fields, body.after, leg.limit, !!leg.group)
+      if (!vector) {
+        const kept = candidates.length === scored.length ? undefined : new Set(candidates.map(row => row.docId))
+        for (const row of answer.scored) {
+          if (kept && !kept.has(row.docId)) continue
           current.components.set(row.docId, {
             termFrequencies: row.termFrequencies,
             fieldLengths: row.fieldLengths,
             idf: row.idf,
           })
-        return {
-          docId: row.docId,
-          score: row.score,
-          sortValues: fields.length
-            ? pin.sortValues(
-                row.docId,
-                paths,
-                paths.map(() => undefined),
-                modes,
-              )
-            : null,
         }
-      })
-      current.rankings.set(vector ? 'vector' : 'fulltext', fields.length ? scored.slice() : scored)
-      if (body.after !== undefined && (vector || leg.group)) invalid('Unexpected merged anchor')
-      const candidates = mergedPage(scored, fields, body.after, leg.limit, !!leg.group)
+      }
       return {
         results: [{ partitionId, scored: candidates, totalHits: answer.totalMatched }],
         countExact: answer.matchedExact !== false,
