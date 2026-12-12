@@ -141,7 +141,7 @@ When a primary refuses a forwarded mutation, the node that forwarded it must pas
 | `query.suggest_result` | data node to coordinator | Completions with the document frequencies the coordinator sums |
 | `query.preflight` | coordinator to data node | Match count for a query over named partitions |
 | `query.preflight_result` | data node to coordinator | The match count, without any hits |
-| `query.multi` | coordinator to data node | One [merged search operation](../multi-search.md#messages) on a partition |
+| `query.multi` | coordinator to data node | One [merged search operation](multi-search.md#messages) on a partition |
 | `query.multi_result` | data node to coordinator | The answer from that partition under the same search context |
 
 ### Cluster Messages

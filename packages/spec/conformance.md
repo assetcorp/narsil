@@ -23,6 +23,35 @@ The suite also holds the vectors, the queries, and the expected results that [Co
 
 ---
 
+## Search feature parity
+
+Continuous integration must check [both multi-search modes](multi-search.md#feature-parity) before anyone merges a change to single-index search, even if the change touches no multi-search files.
+
+It must derive the expected options, alternatives, and result fields recursively from each public single-index interface and the published HTTP schema.
+
+It must compare those definitions with both modes, including nested members, list elements, map values, and groups of hits.
+
+The check must fail for a missing or duplicate mapping, a difference in type or presence, or a member without a passing test of its effect.
+
+Only a difference that the specification defines and a test verifies may pass.
+
+The tests must exercise the embedded APIs, HTTP servers, and published clients on each supported path, including native and portable search, workers, and clusters.
+
+| Mode | Required check |
+|------|----------------|
+| Independent | Each entry must match a separate single-index search on the same data, including errors and subsequent pages. |
+| Merged | The tests must check one target and multiple targets against answers that they compute independently under the merge rules. |
+
+Each option must have a case that distinguishes it from omission wherever the two can give different answers.
+
+The tests must check result fields for both presence and value, including any required omission.
+
+They must check elapsed time by its unit and range, and cursors by the pages that they return and the requests that they reject.
+
+A change to defaults, validation, ranking, or other behaviour must include tests for both modes even when the declarations stay the same.
+
+---
+
 ## Same Content
 
 Two files hold the same content where their JSON forms are equal. Two JSON values are equal under these rules:
