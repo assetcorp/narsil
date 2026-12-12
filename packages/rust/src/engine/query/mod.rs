@@ -332,7 +332,7 @@ pub(crate) fn answer_query(
                 return Ok(Err(awaiting));
             }
             let scores = scored?;
-            spread::counted(|| awaiting.finish(current, scores)).map(Ok)
+            spread::counted(|| awaiting.finish(scores)).map(Ok)
         })?;
         let replaced = match finished {
             Ok(mut result) => {

@@ -25,11 +25,7 @@ pub(super) struct Row {
 
 type Leg = (usize, bool, RankedHits);
 
-pub(super) fn rank(
-    ctx: &Context<'_>,
-    cursor: Cursor,
-    rerank: Option<Reranker>,
-) -> Result<MergedResult> {
+pub(super) fn rank(ctx: &Context<'_>, cursor: Cursor, rerank: Option<Reranker>) -> Result<Local> {
     let mut lists = Vec::new();
     let mut size = 0;
     for (i, t) in ctx.targets.iter().enumerate() {
@@ -57,7 +53,19 @@ pub(super) fn rank(
             lists.push((i, true, vector));
         }
     }
-    reduce(ctx, cursor, rerank, lists)
+    let stage = prepare(ctx, cursor, rerank, lists)?;
+    if ctx.merge.rerank.is_some() {
+        let candidates = stage
+            .placement
+            .candidates(ctx, &stage.ranked, stage.cursor.depth)?;
+        return Ok(Local::Rerank(Box::new(stage), candidates));
+    }
+    let (mut result, rows) = stage.select(ctx)?;
+    result.hits = rows
+        .iter()
+        .map(|row| output::hit(ctx, row))
+        .collect::<Result<_>>()?;
+    Ok(Local::Ready(result))
 }
 
 pub(super) fn combine(ctx: &Context<'_>, lists: Vec<Vec<Row>>, grouped: bool) -> Result<Vec<Row>> {
@@ -133,18 +141,38 @@ fn fused(ctx: &Context<'_>, text: &[Row], vector: &[Row]) -> Result<Vec<Row>> {
         .collect()
 }
 
-pub(super) fn reduce(
-    ctx: &Context<'_>,
+pub(super) enum Local {
+    Ready(MergedResult),
+    Rerank(Box<Stage>, output::Candidates),
+}
+
+impl Local {
+    pub(super) fn finish(self, ctx: &Context<'_>) -> Result<MergedResult> {
+        match self {
+            Self::Ready(result) => Ok(result),
+            Self::Rerank(stage, mut candidates) => {
+                let (mut result, rows) = stage.select(ctx)?;
+                for row in rows {
+                    let mut hit = output::metadata(ctx, &row);
+                    candidates[row.target].fill(&mut hit)?;
+                    result.hits.push(super::IndexedHit {
+                        index: ctx.targets[row.target].index.name.clone(),
+                        hit,
+                    });
+                }
+                Ok(result)
+            }
+        }
+    }
+}
+
+pub(super) struct Stage {
+    ranked: Vec<Row>,
+    uncut: Vec<Row>,
+    placement: output::Placement,
+    counts: native::Counts,
     cursor: Cursor,
-    rerank: Option<Reranker>,
-    lists: Vec<Leg>,
-) -> Result<MergedResult> {
-    let (mut result, rows) = select(ctx, cursor, rerank, lists)?;
-    result.hits = rows
-        .iter()
-        .map(|row| output::hit(ctx, row))
-        .collect::<Result<_>>()?;
-    Ok(result)
+    result: MergedResult,
 }
 
 pub(super) fn select(
@@ -153,6 +181,15 @@ pub(super) fn select(
     rerank: Option<Reranker>,
     lists: Vec<Leg>,
 ) -> Result<(MergedResult, Vec<Row>)> {
+    prepare(ctx, cursor, rerank, lists)?.select(ctx)
+}
+
+fn prepare(
+    ctx: &Context<'_>,
+    cursor: Cursor,
+    rerank: Option<Reranker>,
+    lists: Vec<Leg>,
+) -> Result<Stage> {
     let mut text = Vec::new();
     let mut vectors = Vec::new();
     let mut counts = Vec::new();
@@ -247,20 +284,15 @@ pub(super) fn select(
         Vec::new()
     };
     counts.ranked = ranked.len() as u64;
-    let placed = output::finish(ctx, ranked, uncut, &mut counts, rerank, cursor.depth)?;
-    let (count, exact) = native::count(&counts)?;
-    let (positions, cursor) = page::select(ctx, cursor, &placed)?;
-    let mut held: Vec<_> = placed.into_iter().map(Some).collect();
-    let rows = positions
-        .into_iter()
-        .map(|i| held[i].take().ok_or_else(moved))
-        .collect::<Result<_>>()?;
+    let placement = output::prepare(ctx, &ranked, rerank, cursor.depth)?;
     let total = ctx.runs.iter().map(|r| r.snapshots.partitions.len()).sum();
-    Ok((
-        MergedResult {
-            count,
-            count_exact: exact,
-            cursor,
+    Ok(Stage {
+        ranked,
+        uncut,
+        placement,
+        counts,
+        cursor,
+        result: MergedResult {
             groups,
             facets,
             coverage: QueryCoverage {
@@ -271,6 +303,28 @@ pub(super) fn select(
             analysis_stale: ctx.targets.iter().any(|t| t.index.analysis_stale()),
             ..Default::default()
         },
-        rows,
-    ))
+    })
+}
+
+impl Stage {
+    fn select(self, ctx: &Context<'_>) -> Result<(MergedResult, Vec<Row>)> {
+        let Self {
+            placement,
+            ranked,
+            uncut,
+            mut counts,
+            cursor,
+            mut result,
+        } = self;
+        let placed = placement.finish(ctx, ranked, uncut, &mut counts)?;
+        (result.count, result.count_exact) = native::count(&counts)?;
+        let (positions, cursor) = page::select(ctx, cursor, &placed)?;
+        let mut held: Vec<_> = placed.into_iter().map(Some).collect();
+        let rows = positions
+            .into_iter()
+            .map(|i| held[i].take().ok_or_else(moved))
+            .collect::<Result<_>>()?;
+        result.cursor = cursor;
+        Ok((result, rows))
+    }
 }

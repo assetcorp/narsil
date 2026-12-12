@@ -22,6 +22,7 @@ use super::fusion::{fixed_hybrid_depth, require_within_hybrid_depth, resolve_fus
 use super::vector::SearchPlan;
 use super::{IndexState, QueryRun, QueryScope, RunShape, require_within_result_window, spread};
 use crate::engine::index::guarded;
+use crate::engine::index_lifecycle::ReadingIndex;
 use crate::pattern::WorkMeter;
 use crate::{ErrorCode, Narsil, NarsilError, Result, validate_index_name};
 pub use constants::MAX_SEARCHES;
@@ -219,6 +220,7 @@ impl Narsil {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Window {
     offset: usize,
     limit: usize,
@@ -247,17 +249,10 @@ fn merged(
         .map(|t| t.index.multi.identity())
         .collect::<Result<Vec<_>>>()?;
     let (window, cursor, rerank) = plan(scoped, merge, &targets, &ids)?;
-    let _reads = targets
+    let reads = targets
         .iter()
-        .map(|t| {
-            crate::engine::index_lifecycle::ReadingIndex::enter(
-                &control.engine.inner,
-                t.index.clone(),
-            )
-            .map_err(|_| moved())
-        })
+        .map(|t| ReadingIndex::enter(&control.engine.inner, t.index.clone()).map_err(|_| moved()))
         .collect::<Result<Vec<_>>>()?;
-    let needed = window.needed;
     let limits = &control.engine.inner.search_limits;
     let meter = Arc::new(WorkMeter::within(limits));
     let scopes = targets
@@ -279,7 +274,7 @@ fn merged(
         let params = &t.params;
         let shape = RunShape {
             requested: params,
-            limit: needed.saturating_sub(1).min(RESULT_WINDOW),
+            limit: window.needed.saturating_sub(1).min(RESULT_WINDOW),
             offset: 0,
             signature: super::sort_signature_of(params.sort.as_deref())?,
             confinement: None,
@@ -302,11 +297,18 @@ fn merged(
         remote: None,
         control,
         targets: &targets,
-        runs: &runs,
+        runs: &[],
         merge,
         window,
     };
-    let result = ranking::rank(&context, cursor, rerank)?;
+    let reading = Context {
+        runs: &runs,
+        ..context
+    };
+    let ranked = ranking::rank(&reading, cursor, rerank)?;
+    drop(runs);
+    drop(reads);
+    let result = ranked.finish(&context)?;
     for t in &targets {
         if t.index.is_retired()
             || !control

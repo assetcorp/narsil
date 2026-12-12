@@ -20,6 +20,7 @@ use crate::engine::vectors::paths::value_at;
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::pattern::SearchLimits;
 use crate::value::{Map, Value};
+pub(super) use finish::{PageDocuments, page_candidates};
 use finish::{StagedPage, finish_page};
 use order::unordered;
 
@@ -205,14 +206,27 @@ pub(crate) fn reranked_query<'a>(
         analysis_stale,
         ..
     } = first;
-    let page_holds_hits = limit > 0 && start < placed_hits(&ranked, pins.as_deref())?.len();
-    let page = StagedPage {
-        snapshots,
+    let placed = placed_hits(&ranked, pins.as_deref())?;
+    let page_holds_hits = limit > 0 && start < placed.len();
+    let window_size = plan.window.min(ranked.len());
+    let visible = placed.get(start..).unwrap_or_default();
+    let candidates = page_candidates(
+        &visible[..limit.min(visible.len())],
+        &ranked[..window_size],
+        |h| h.id.as_str(),
+    );
+    let mut page = StagedPage {
+        candidates: PageDocuments::read(
+            index,
+            &snapshots,
+            params,
+            &projection,
+            candidates.map(|h| h.id.as_str()),
+        )?,
         pins,
         binding,
         start,
         limit,
-        projection,
         summary: QueryResult {
             hits: Vec::new(),
             count,
@@ -225,16 +239,16 @@ pub(crate) fn reranked_query<'a>(
             coverage,
         },
     };
-    let window_size = plan.window.min(ranked.len());
+    page.prepare_groups(index, &snapshots, &projection)?;
     if window_size == 0 || !page_holds_hits {
         score_documents(registry, &plan.adapter, &plan.query, Vec::new())?;
-        let answered = finish_page(index, params, page, unordered(ranked))?;
+        let answered = finish_page(page, unordered(ranked))?;
         return Ok(QueryStep::Answered(answered));
     }
     let texts = ranked
         .iter()
         .take(window_size)
-        .map(|hit| rerank_text(index, &page.snapshots, &hit.id, &plan.fields))
+        .map(|hit| rerank_text(index, &snapshots, &hit.id, &plan.fields))
         .collect::<Result<Vec<String>>>()?;
     Ok(QueryStep::Reranking(Box::new(AwaitingScores {
         ranked_on: Arc::clone(index),
