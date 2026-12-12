@@ -6,24 +6,27 @@ import (
 	"math/rand"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/assetcorp/narsil/packages/go/engine"
 )
 
 const (
-	overlapWriters             = 2
-	overlapSeedingWriter       = overlapWriters
-	overlapSearchers           = 4
-	overlapReaders             = 4
-	overlapSearchesPerSearcher = 150
-	overlapSlotsPerWriter      = 96
-	overlapWriteBatch          = 8
-	overlapPromotionThreshold  = 16
-	overlapNoPause             = 0
-	overlapWriterSeedBase      = 11_000
-	overlapSearcherSeedBase    = 12_000
-	overlapReaderSeedBase      = 13_000
+	overlapWriters              = 2
+	overlapSeedingWriter        = overlapWriters
+	overlapSearchers            = 4
+	overlapReaders              = 4
+	overlapSearchesPerSearcher  = 150
+	overlapSlotsPerWriter       = 96
+	overlapWriteBatch           = 8
+	overlapUpdateBatches        = 4
+	overlapWritesThroughUpdates = overlapSlotsPerWriter/overlapWriteBatch + overlapUpdateBatches
+	overlapPromotionThreshold   = 16
+	overlapNoPause              = 0
+	overlapWriterSeedBase       = 11_000
+	overlapSearcherSeedBase     = 12_000
+	overlapReaderSeedBase       = 13_000
 )
 
 func overlapID(writer int, slot int) string {
@@ -68,6 +71,15 @@ func overlapWrite(race *placingRace, writer int, random *rand.Rand, first int) e
 	return overlapUpdates(race, writer, random, first)
 }
 
+func everyWriterUpdated(writes []atomic.Int64) bool {
+	for writer := range writes {
+		if writes[writer].Load() < overlapWritesThroughUpdates {
+			return false
+		}
+	}
+	return true
+}
+
 func overlapRead(race *placingRace, random *rand.Rand) error {
 	id := overlapID(random.Intn(overlapSeedingWriter+1), random.Intn(overlapSlotsPerWriter))
 	document, held, err := race.narsil.Get(race.ctx, placingIndexName, id, engine.ReturnVectors(true))
@@ -107,12 +119,13 @@ func TestVectorSearchesStayCorrectWhileDocumentReadsAndVectorUpdatesOverlap(t *t
 	}
 	stop := make(chan struct{})
 	var searchers, background sync.WaitGroup
+	writes := make([]atomic.Int64, overlapWriters)
 	for searcher := range overlapSearchers {
 		searchers.Add(1)
 		go func(searcher int) {
 			defer searchers.Done()
 			random := rand.New(rand.NewSource(int64(overlapSearcherSeedBase + searcher)))
-			for range overlapSearchesPerSearcher {
+			for searched := 0; searched < overlapSearchesPerSearcher || !everyWriterUpdated(writes); searched++ {
 				if race.failed() {
 					return
 				}
@@ -120,15 +133,14 @@ func TestVectorSearchesStayCorrectWhileDocumentReadsAndVectorUpdatesOverlap(t *t
 			}
 		}(searcher)
 	}
-	writes := make([]int, overlapWriters)
 	for writer := range overlapWriters {
 		background.Add(1)
 		go func(writer int) {
 			defer background.Done()
 			random := rand.New(rand.NewSource(int64(overlapWriterSeedBase + writer)))
 			untilStopped(stop, overlapNoPause, func() error {
-				err := overlapWrite(race, writer, random, writes[writer]*overlapWriteBatch)
-				writes[writer]++
+				err := overlapWrite(race, writer, random, int(writes[writer].Load())*overlapWriteBatch)
+				writes[writer].Add(1)
 				return err
 			}, race)
 		}(writer)
@@ -155,9 +167,9 @@ func TestVectorSearchesStayCorrectWhileDocumentReadsAndVectorUpdatesOverlap(t *t
 	if failure := race.failure.Load(); failure != nil {
 		t.Fatalf("a vector search or a document read failed while vector updates ran: %s: %v", codeOrMessage(*failure), *failure)
 	}
-	for writer, finished := range writes {
-		if finished == 0 {
-			t.Fatalf("writer %d finished no write, so no search overlapped a vector update", writer)
+	for writer := range writes {
+		if finished := writes[writer].Load(); finished < overlapWritesThroughUpdates {
+			t.Fatalf("writer %d finished %d writes, short of the %d that reach its vector updates while searches ran", writer, finished, overlapWritesThroughUpdates)
 		}
 	}
 }
