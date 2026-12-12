@@ -145,6 +145,8 @@ def test_reranker_receives_one_window_of_visible_documents_before_projection(eng
     class Editions:
         def score(self, query: str, documents: list[str]) -> list[float]:
             windows.append((query, documents))
+            if documents == ["harbour original"]:
+                engine.update("books", "new", {"title": "restricted replacement", "year": 1990})
             return [float(text.endswith("revised")) for text in documents]
 
     engine.add_plugin(Visibility())
@@ -162,6 +164,12 @@ def test_reranker_receives_one_window_of_visible_documents_before_projection(eng
         "pinned": [{"index": "books", "docId": "old", "position": 0}],
         "limit": 1,
     }
+    pinned = {"term": "harbour", "pinned": [{"docId": "old", "position": 0}]}
+    independent = engine.multi_query({"searches": [{"index": "books", "query": pinned}]})
+    assert "hits" not in independent
+    (entry,) = independent["results"]
+    assert "error" not in entry and entry["result"]["count"] == 1
+    assert [hit["id"] for hit in entry["result"]["hits"]] == ["new"]
     empty = engine.multi_query({"mode": "merged", "searches": searches, "merge": {**merge, "limit": 0}})
     assert "results" not in empty and empty["count"] == 2 and empty["hits"] == []
     assert windows == []
@@ -180,6 +188,14 @@ def test_reranker_receives_one_window_of_visible_documents_before_projection(eng
     assert page["count"] == 2
     (hit,) = page["hits"]
     assert (hit["index"], hit["id"], hit["document"]) == ("films", "new", {})
+    reranked = {**pinned, "rerank": merge["rerank"]}
+    batch = engine.multi_query({"searches": [{"index": "books", "query": reranked}]})
+    assert "hits" not in batch
+    (after_write,) = batch["results"]
+    assert "error" not in after_write
+    (original,) = after_write["result"]["hits"]
+    assert original["document"]["title"] == "harbour original"
+    assert engine.query("books", pinned)["count"] == 0
 
 
 def test_async_hybrid_pages_separate_equal_document_ids_in_a_shared_vector_space() -> None:

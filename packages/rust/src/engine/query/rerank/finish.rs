@@ -10,14 +10,14 @@ use crate::engine::query::embedded::EmbeddedQuery;
 use crate::engine::query::highlight::highlight_hits;
 use crate::engine::query::pagination::{PositionWindow, page_by_position};
 use crate::engine::query::params::{Pin, QueryParams};
-use crate::engine::query::projected::projected_document;
-use crate::engine::query::projection::{Projection, Shape};
+use crate::engine::query::projection::{Projection, Shape, project_document};
 use crate::engine::query::results::{GroupResult, Hit, QueryResult};
 use crate::error::Result;
 
 /// What a reranked query keeps from its first stage to build its page once the rerank adapter has ordered its best
 /// hits: the pins it places, the page it cuts, and the counts, facets, and groups that the first stage gave.
 pub(super) struct StagedPage {
+    pub(super) snapshots: QuerySnapshots,
     pub(super) pins: Option<Vec<Pin>>,
     pub(super) binding: String,
     pub(super) start: usize,
@@ -75,13 +75,21 @@ impl<'a> AwaitingScores<'a> {
     }
 }
 
-fn with_documents(index: &IndexState, hits: Vec<Hit>, projection: &Projection) -> Result<Vec<Hit>> {
+fn with_documents(
+    index: &IndexState,
+    snapshots: &QuerySnapshots,
+    hits: Vec<Hit>,
+    projection: &Projection,
+) -> Result<Vec<Hit>> {
     let mut filled = Vec::with_capacity(hits.len());
     for mut hit in hits {
         hit.document = match projection.shape {
             Shape::Nothing => Default::default(),
-            _ => match projected_document(index, &hit.id, projection)? {
-                Some(document) => document,
+            _ => match snapshots.document(index, &hit.id, None, projection)? {
+                Some(document) if matches!(projection.shape, Shape::Full) => {
+                    Arc::unwrap_or_clone(document)
+                }
+                Some(document) => project_document(&document, &projection.shape),
                 None => continue,
             },
         };
@@ -99,6 +107,7 @@ pub(super) fn finish_page(
     ordered: Reordered,
 ) -> Result<QueryResult> {
     let StagedPage {
+        snapshots,
         pins,
         binding,
         start,
@@ -121,13 +130,12 @@ pub(super) fn finish_page(
             binding: &binding,
         },
     );
-    let mut hits = with_documents(index, placed[cut.range].to_vec(), &projection)?;
+    let mut hits = with_documents(index, &snapshots, placed[cut.range].to_vec(), &projection)?;
     let mut groups = summary.groups;
     for group in groups.iter_mut().flatten() {
         let held = std::mem::take(&mut group.hits);
-        group.hits = with_documents(index, held, &projection)?;
+        group.hits = with_documents(index, &snapshots, held, &projection)?;
     }
-    let snapshots = QuerySnapshots::of(index)?;
     highlight_hits(
         index,
         &snapshots.layout,

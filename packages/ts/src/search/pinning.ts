@@ -1,5 +1,36 @@
+import type { filteredSearchOf } from '../engine/query/filter-subsets'
+import type { PinnedQueryContext, validQueryParams, withPatternWork } from '../engine/query/shared'
 import type { Hit } from '../types/results'
+import type { QueryParams } from '../types/search'
+import type { FilterSubset } from '../vector/ordinal-filter'
 import { pinnedOrder } from './pinned-order'
+
+export function scopePins(
+  request: QueryParams,
+  context: PinnedQueryContext,
+  validate: typeof validQueryParams,
+  work: typeof withPatternWork,
+  collect: typeof filteredSearchOf,
+): { request: QueryParams; context: PinnedQueryContext } {
+  const local = { ...context, restrictPins: false }
+  if (!request.pinned?.length || !request.filters) return { request, context: local }
+  const params = validate(request, context.config)
+  const search = work(context)
+  const subsets = collect(params, search)
+  return {
+    request: { ...params, pinned: visiblePins(request.pinned, subsets?.first) },
+    context: { ...local, patternWork: search.patternWork, workerSearch: undefined },
+  }
+}
+
+export function visiblePins<T extends { docId: string }>(pins: T[], subsets: FilterSubset[] = []): T[] {
+  return pins.filter(pin =>
+    subsets.some(({ owner, bits }) => {
+      const id = owner.docStore.getInternalId(pin.docId)
+      return id !== undefined && (bits[id >>> 5] & (1 << (id & 31))) !== 0
+    }),
+  )
+}
 
 /**
  * Drops every repeated docId from a pinned list, keeping each document's

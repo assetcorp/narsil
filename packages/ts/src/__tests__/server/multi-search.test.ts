@@ -364,14 +364,44 @@ it('preserves the matching rules, scores and projected fields through the server
 })
 
 it('refuses the whole request before disclosing whether a restricted index exists', async () => {
-  const server = await startTestServer({
-    onRequest: ({ path }) => {
-      if (path === '/indexes/private/search') return { status: 403, code: 'FORBIDDEN', message: 'Access denied' }
+  const server = await startTestServer(
+    {
+      onRequest: ({ path }) => {
+        if (path === '/indexes/private/search') return { status: 403, code: 'FORBIDDEN', message: 'Access denied' }
+      },
     },
-  })
+    {
+      plugins: [
+        {
+          name: 'visibility',
+          beforeSearch({ params }) {
+            params.filters = { fields: { visible: { eq: true } } }
+          },
+        },
+      ],
+    },
+  )
   try {
-    await server.engine.createIndex('public', { schema: { title: 'string' } })
-    await server.engine.insert('public', { id: '42', title: 'trail' })
+    await server.engine.createIndex('public', { schema: { title: 'string', visible: 'boolean' } })
+    await server.engine.insert('public', { id: '42', title: 'trail', visible: true })
+    await server.engine.insert('public', { id: 'hidden', title: 'trail', visible: false })
+    await server.engine.insert('public', { id: 'featured', title: 'harbour', visible: true })
+    const client = createNarsilClient({ url: server.base })
+    const pinned = [
+      { docId: 'hidden', position: 0 },
+      { docId: 'featured', position: 0 },
+    ]
+    const query = { term: 'trail', pinned }
+    const batch = await client.multiQuery({ searches: [{ index: 'public', query }] })
+    const expected = { count: 2, hits: [{ id: 'featured' }, { id: '42' }] }
+    expect(batch.results).toMatchObject([{ result: expected }])
+    expect(
+      await client.multiQuery({
+        mode: 'merged',
+        searches: [{ index: 'public', query: { term: 'trail' } }],
+        merge: { pinned: pinned.map(pin => ({ ...pin, index: 'public' })) },
+      }),
+    ).toMatchObject(expected)
     const searches = ['public', 'private'].map(index => ({ index, query: { term: 'trail' } }))
     const duplicate = await postRaw(
       server.base,

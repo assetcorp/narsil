@@ -111,6 +111,7 @@ async function queryUnderHold<T>(
         return executeQuery<T>(resolvedParams, {
           manager,
           pin: attempt.pin,
+          restrictPins: !!resolvedParams.pinned && core.pluginRegistry.hasHooks('beforeSearch'),
           turns: attempt,
           releaseRetrieval: attempt.releaseRetrieval,
           language: manager.language,

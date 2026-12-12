@@ -67,7 +67,7 @@ export async function mergeSearch(
   const seek = !positional && !merge.pinned?.length ? page.anchor : undefined
   const answer = await search(targets, merge, needed, work, seek)
   if (merge.pinned?.length && core.pluginRegistry.hasHooks('beforeSearch'))
-    restrictPins(targets, merge, work, [...answer.text, ...answer.vector])
+    await restrictPins(targets, merge, work, [...answer.text, ...answer.vector])
   for (const target of targets) target.state.releaseRetrieval()
   signal.throwIfAborted()
   const first = answer.text.length || hybrid ? answer.text : answer.vector

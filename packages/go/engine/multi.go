@@ -149,9 +149,8 @@ func (n *Narsil) MultiQuery(ctx context.Context, request MultiQuery) (MultiResul
 }
 
 func (n *Narsil) independent(ctx context.Context, searches []SearchTarget) (MultiResult, error) {
-	results := make([]IndependentEntry, len(searches))
-	remaining, budget := MaxMultiResponseBytes, MaxMultiCandidates
-	for i, target := range searches {
+	budget := MaxMultiCandidates
+	for _, target := range searches {
 		if err := ctx.Err(); err != nil {
 			return MultiResult{}, err
 		}
@@ -169,7 +168,14 @@ func (n *Narsil) independent(ctx context.Context, searches []SearchTarget) (Mult
 			}
 			budget -= max(0, cost)
 		}
-		result, err := n.Query(ctx, target.Index, q)
+	}
+	results := make([]IndependentEntry, len(searches))
+	remaining := MaxMultiResponseBytes
+	for i, target := range searches {
+		if err := ctx.Err(); err != nil {
+			return MultiResult{}, err
+		}
+		result, err := n.Query(ctx, target.Index, target.Query)
 		if ctx.Err() != nil {
 			return MultiResult{}, ctx.Err()
 		}

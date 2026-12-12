@@ -58,6 +58,7 @@ export interface QueryContext {
   /** A search uses these vector fields in place of the vector indexes that the manager holds, as on a request thread. */
   vectorSearchers?: ReadonlyMap<string, VectorSearcher>
   patternWorkCap?: number
+  patternWork?: SearchPatternWork
   clock?: SearchClock
   rerank?: RerankRunner
   requirePhraseReady?: () => void
@@ -68,13 +69,16 @@ export interface SearchContext extends QueryContext {
 }
 
 export interface PinnedQueryContext extends QueryContext {
+  restrictPins?: boolean
   pin: StatePin
 }
 
 export function withPatternWork(context: QueryContext): SearchContext {
   return {
     ...context,
-    patternWork: createPatternWorkMeter(context.patternWorkCap, context.clock, signalOfSearch(context.turns)),
+    patternWork:
+      context.patternWork ??
+      createPatternWorkMeter(context.patternWorkCap, context.clock, signalOfSearch(context.turns)),
   }
 }
 

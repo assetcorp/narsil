@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use super::constants::{DEFAULT_PAGE_SIZE, RESULT_WINDOW};
 use super::cursor::{decode_matching_cursor, query_binding_of};
+use super::documents::QuerySnapshots;
 use super::embedded::EmbeddedQuery;
 use super::fusion::{fixed_hybrid_depth, require_within_hybrid_depth};
 use super::params::{DocumentProjection, Pin, QueryParams, RerankConfig, SearchMode};
@@ -17,7 +18,6 @@ use super::vector::{has_term, window_details};
 use crate::engine::index::IndexState;
 use crate::engine::vectors::paths::value_at;
 use crate::error::{ErrorCode, NarsilError, Result};
-use crate::index::partition::Partition;
 use crate::pattern::SearchLimits;
 use crate::value::{Map, Value};
 use finish::{StagedPage, finish_page};
@@ -30,6 +30,7 @@ pub(crate) use plan::{rerank_query_text, resolve_rerank};
 
 pub(crate) struct RerankRequest<'a> {
     pub(crate) embedded: EmbeddedQuery<'a>,
+    pub(super) read: Option<super::QueryRead>,
     pub(crate) requested: &'a QueryParams,
     pub(crate) rerank: &'a RerankConfig,
     pub(crate) query_text: Option<String>,
@@ -90,19 +91,17 @@ pub(crate) fn rerank_text_of(document: &Map, fields: &[String]) -> String {
 
 fn rerank_text(
     index: &IndexState,
-    partitions: &[Arc<Partition>],
+    snapshots: &QuerySnapshots,
     id: &str,
     fields: &[String],
 ) -> Result<String> {
-    let Some(partition) = index
-        .locate(partitions, id)?
-        .and_then(|at| partitions.get(at))
-    else {
+    let Some(loc) = snapshots.locate(index, id)? else {
         return Ok(String::new());
     };
-    let Some(document) = partition.snapshot().document(id)? else {
+    let Some(entry) = snapshots.entry(loc) else {
         return Ok(String::new());
     };
+    let document = entry.document(loc.ordinal)?;
     Ok(rerank_text_of(&document, fields))
 }
 
@@ -114,14 +113,10 @@ fn cursor_depth(params: &QueryParams, binding: &str) -> Result<usize> {
     Ok(usize::try_from(decoded.depth).unwrap_or(usize::MAX))
 }
 
-fn stored_pins(
-    index: &IndexState,
-    partitions: &[Arc<Partition>],
-    pins: &[Pin],
-) -> Result<Vec<Pin>> {
+fn stored_pins(index: &IndexState, snapshots: &QuerySnapshots, pins: &[Pin]) -> Result<Vec<Pin>> {
     let mut stored = Vec::with_capacity(pins.len());
     for pin in pins {
-        if index.locate(partitions, &pin.doc_id)?.is_some() {
+        if snapshots.locate(index, &pin.doc_id)?.is_some() {
             stored.push(pin.clone());
         }
     }
@@ -136,6 +131,7 @@ pub(crate) fn reranked_query<'a>(
 ) -> Result<QueryStep<'a>> {
     let RerankRequest {
         embedded,
+        read,
         requested,
         rerank,
         query_text,
@@ -174,7 +170,7 @@ pub(crate) fn reranked_query<'a>(
     first_params.document = Some(DocumentProjection::None);
     let places_pins = params.search_after.is_none() && params.pinned.is_some();
     let counts_apart = places_pins || (params.vector.is_some() && !fuses);
-    let first = shaped_query(index, &first_params, requested, limits, None)?;
+    let (first, mut read) = shaped_query(index, &first_params, requested, limits, None, read)?;
     let plain = match counts_apart {
         true => {
             let mut plain_params = first_params.clone();
@@ -185,13 +181,16 @@ pub(crate) fn reranked_query<'a>(
             plain_params.group = None;
             plain_params.offset = Some(start);
             plain_params.limit = Some(limit);
-            Some(shaped_query(index, &plain_params, requested, limits, None)?)
+            let (plain, held) =
+                shaped_query(index, &plain_params, requested, limits, None, Some(read))?;
+            read = held;
+            Some(plain)
         }
         false => None,
     };
-    let partitions = index.partitions();
+    let snapshots = read.snapshots;
     let pins = match params.pinned.as_deref().filter(|_| places_pins) {
-        Some(pins) => Some(stored_pins(index, &partitions, pins)?),
+        Some(pins) => Some(stored_pins(index, &snapshots, pins)?),
         None => None,
     };
     let (count, count_exact) = match &plain {
@@ -208,6 +207,7 @@ pub(crate) fn reranked_query<'a>(
     } = first;
     let page_holds_hits = limit > 0 && start < placed_hits(&ranked, pins.as_deref())?.len();
     let page = StagedPage {
+        snapshots,
         pins,
         binding,
         start,
@@ -234,7 +234,7 @@ pub(crate) fn reranked_query<'a>(
     let texts = ranked
         .iter()
         .take(window_size)
-        .map(|hit| rerank_text(index, &partitions, &hit.id, &plan.fields))
+        .map(|hit| rerank_text(index, &page.snapshots, &hit.id, &plan.fields))
         .collect::<Result<Vec<String>>>()?;
     Ok(QueryStep::Reranking(Box::new(AwaitingScores {
         ranked_on: Arc::clone(index),

@@ -157,8 +157,14 @@ export async function retrieve(
   return fanOutQuery(manager, request, manager.language, manager.schema, scoring, options)
 }
 
-export function restrictPins(targets: Target[], merge: MergeOptions, work: SearchPatternWork, ranked: Candidate[]) {
+export async function restrictPins(
+  targets: Target[],
+  merge: MergeOptions,
+  work: SearchPatternWork,
+  ranked: Candidate[],
+) {
   if (!merge.pinned?.length) return
+  const { visiblePins } = await importOptionalReads()
   for (const t of targets) {
     if (!t.query.filters) continue
     const pins = merge.pinned.filter(pin => pin.index === t.index)
@@ -178,16 +184,7 @@ export function restrictPins(targets: Target[], merge: MergeOptions, work: Searc
       turns: state,
       patternWork: work,
     })
-    t.permittedPins = new Set()
-    for (const pin of pins) {
-      for (const { owner, bits } of subsets?.first ?? []) {
-        const id = owner.docStore.getInternalId(pin.docId)
-        if (id !== undefined && bits[id >>> 5] & (1 << (id & 31))) {
-          t.permittedPins.add(pin.docId)
-          break
-        }
-      }
-    }
+    t.permittedPins = new Set(visiblePins(pins, subsets?.first).map(pin => pin.docId))
   }
 }
 

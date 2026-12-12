@@ -51,7 +51,8 @@ func (n *Narsil) prepareSearch(ctx context.Context, indexName string, entry *ind
 		release()
 		return nil, releasedNothing, params, index.QueryOptions{}, err
 	}
-	if n.plugins.hasHook(hookBeforeSearch) {
+	hooked := n.plugins.hasHook(hookBeforeSearch)
+	if hooked {
 		var err error
 		entry, release, err = n.holderOf(indexName).outside(release, func() error {
 			var hookErr error
@@ -63,7 +64,8 @@ func (n *Narsil) prepareSearch(ctx context.Context, indexName string, entry *ind
 			return nil, releasedNothing, params, index.QueryOptions{}, err
 		}
 	}
-	options := index.QueryOptions{CursorParams: model.Some(params), PhraseReady: entry.phraseReady}
+	options := index.QueryOptions{CursorParams: model.Some(params), PhraseReady: entry.phraseReady,
+		RestrictPins: hooked && len(params.Pinned) > 0 && params.Filters != nil}
 	return entry, release, index.WithRerankQueryText(params), options, nil
 }
 

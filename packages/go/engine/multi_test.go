@@ -148,6 +148,15 @@ func TestMultiSearchRestrictsAdapterInputsAndPins(t *testing.T) {
 		insertEvery(t, n, name, []*engine.Document{engine.NewDocument().Set("id", "secret").Set("title", "restricted").Set("public", false), engine.NewDocument().Set("id", "open").Set("title", name).Set("public", true)})
 		request.Searches = append(request.Searches, engine.SearchTarget{Index: name, Query: engine.QueryParams{Vector: &engine.VectorQueryConfig{Field: "embedding", Text: engine.Some("coast")}}})
 	}
+	batch, err := n.MultiQuery(ctx, engine.MultiQuery{Searches: []engine.SearchTarget{
+		{Index: "maps", Query: engine.QueryParams{Term: "maps", Pinned: []engine.PinnedDocument{{DocID: "secret"}}}},
+	}})
+	if err != nil || len(batch.Results) != 1 || batch.Results[0].Result == nil {
+		t.Fatalf("independent result %+v, %v", batch, err)
+	}
+	if result := batch.Results[0].Result; result.Count != 1 || len(result.Hits) != 1 || result.Hits[0].ID != "open" {
+		t.Fatalf("unexpected visible documents %+v", result)
+	}
 	rerank := &callbackReranker{rerank: func(query string, documents []string) ([]float64, error) {
 		if query != "coast" || len(documents) != 2 || documents[0] != "charts" || documents[1] != "maps" {
 			return nil, context.Canceled

@@ -1,5 +1,6 @@
 use super::super::{
     highlight::highlight_hits,
+    pinned::PinAccess,
     projection::{Projection, project_document, resolve_projection},
     public_components,
     rerank::{rerank_text_of, resolve_rerank, score_documents},
@@ -179,7 +180,7 @@ fn rerank(ctx: &Context<'_>, plan: Reranker, rows: Vec<Row>, has_page: bool) -> 
     order::rerank(ctx, rows, &scores)
 }
 
-fn permitted(ctx: &Context<'_>, target: usize, id: &str) -> Result<bool> {
+fn permitted(ctx: &Context<'_>, access: &mut PinAccess, target: usize, id: &str) -> Result<bool> {
     let run = &ctx.runs[target];
     if let Some(documents) = ctx.remote {
         return Ok(documents[target].documents.contains_key(id));
@@ -187,14 +188,10 @@ fn permitted(ctx: &Context<'_>, target: usize, id: &str) -> Result<bool> {
     let Some(loc) = run.locate(id)? else {
         return Ok(false);
     };
-    if !ctx.control.engine.inner.plugins.is_empty() && run.scope.filters() {
-        let entry = run.snapshots.entry(loc).ok_or_else(moved)?;
-        let bits = run.scope.segment_bits(entry)?.unwrap_or_default();
-        return Ok(bits
-            .get((loc.ordinal / 32) as usize)
-            .is_some_and(|word| word & (1 << (loc.ordinal % 32)) != 0));
+    if ctx.control.engine.inner.plugins.is_empty() {
+        return Ok(true);
     }
-    Ok(true)
+    access.permits(target, run.scope, &run.snapshots, loc)
 }
 
 pub(super) fn finish(
@@ -207,13 +204,14 @@ pub(super) fn finish(
 ) -> Result<Vec<Row>> {
     let mut entries = Vec::new();
     let mut selected = Vec::new();
+    let mut access = PinAccess::default();
     for pin in ctx.merge.pinned.iter().flatten() {
         let target = ctx
             .targets
             .iter()
             .position(|t| t.index.name == pin.index)
             .ok_or_else(moved)?;
-        if !permitted(ctx, target, &pin.doc_id)? {
+        if !permitted(ctx, &mut access, target, &pin.doc_id)? {
             continue;
         }
         entries.push(pin.position as u64);

@@ -14,13 +14,11 @@ func (m *mergedSearch) loadPins() error {
 		return nil
 	}
 	sources := map[string]*mergeTarget{}
-	permitted := map[string]bool{}
+	access := map[string]pinAccess{}
 	for _, s := range m.targets {
 		sources[s.Search.Index] = s
-		if s.RestrictPins && s.accepted.filtered {
-			for _, id := range s.accepted.ids {
-				permitted[s.Search.Index+"\x00"+id] = true
-			}
+		if s.RestrictPins && s.q.filters != nil {
+			access[s.Search.Index] = pinAccess{}
 		}
 	}
 	seen := map[string]bool{}
@@ -31,10 +29,19 @@ func (m *mergedSearch) loadPins() error {
 		s := sources[pin.Index]
 		hit := candidate{source: s, scoredHit: scoredHit{ID: pin.DocID}, pinned: true}
 		key := hit.identity()
-		if seen[key] || s.RestrictPins && s.accepted.filtered && !permitted[key] {
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
+		if check := access[pin.Index]; check != nil {
+			ok, err := check.permits(s.Index, s.q, pin.DocID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+		}
 		if !s.documents.has(pin.DocID) {
 			if err := s.documents.failure(); err != nil {
 				return err

@@ -125,7 +125,7 @@ func (m *mergedSearch) rankings() ([]candidate, []candidate, error) {
 			return nil, nil, err
 		}
 		vector := s.q.vectorOnly || s.q.hybrid
-		if s.q.filters != nil && (vector || s.RestrictPins && len(m.options.Pinned) > 0) {
+		if s.q.filters != nil && vector {
 			if err := m.reserve(0, s.count*32); err != nil {
 				return nil, nil, err
 			}
