@@ -68,7 +68,7 @@ export interface IndependentResult<T = AnyDocument> {
  * @public
  */
 export interface IndexedHit<T = AnyDocument> extends Hit<T> {
-  /** The request selected this index by this name. */
+  /** This is the index name that you supplied in `searches`. */
   index: string
 }
 
@@ -84,28 +84,30 @@ export type MergedResult<T = AnyDocument> = Omit<QueryResult<T>, 'hits' | 'group
 
 /** The engine selects the result type from the requested mode.
  *
- * The engine admits up to eight multi-search requests at once and refuses further requests without queuing.
+ * The engine accepts up to eight multi-search requests at once.
+ * If all eight are in progress, the engine will reject the next request with `TOO_MANY_REQUESTS`.
  * Each request can contain up to 32 searches and 8 MiB of input.
  * The engine limits candidate work to 100,000 entries and each response to 16 MiB.
  * @public
  */
 export interface MultiSearchOperations {
   /**
-   * Returns one page across the requested indexes.
-   * @param request - This sets the targets and the global order.
-   * @returns The merged page with the source index on each hit.
+   * The engine ranks hits across distinct indexes before it selects a page.
+   * @param request - Set `mode` to `merged` and put shared options in `merge`.
+   * @returns Each hit includes its source index. Pass the page's cursor in
+   * `merge.searchAfter` to fetch the next page.
    */
   multiQuery<T = AnyDocument>(request: MergedSearch): Promise<MergedResult<T>>
   /**
-   * Returns each search's answer in request order.
-   * @param request - Each entry selects an index and a query.
-   * @returns One result or error per entry.
+   * The engine answers each query separately, even if another index is missing.
+   * @param request - Each entry selects an index and a query. You can repeat an index.
+   * @returns The engine returns a result or an error for each entry in request order.
    */
   multiQuery<T = AnyDocument>(request: IndependentSearch): Promise<IndependentResult<T>>
   /**
-   * Searches several indexes in one request.
+   * You can search one or more indexes in a single request.
    * @param request - The mode determines whether to merge the results.
-   * @returns A merged page or a list of independent answers.
+   * @returns The engine returns a merged page or a list of independent answers.
    */
   multiQuery<T = AnyDocument>(
     request: IndependentSearch | MergedSearch,

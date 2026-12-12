@@ -47,7 +47,7 @@ _Avoid_: epoch, generation, leader term
 ## Multi-search
 
 **Multi-search**:
-A multi-search is one request for several searches on one or more indexes. The caller chooses independent search or merged search.
+With [multi-search](docs/multi-search.md), a caller can submit one or more queries in a single request. Narsil returns a separate answer for each query by default, or one page if the caller chooses merged search.
 _Avoid_: federated search, which can mean either form
 
 **Independent search**:

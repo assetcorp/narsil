@@ -11,27 +11,27 @@ import { decodeQueryResult } from './query-response'
 import { readBody } from './response-shape'
 
 /**
- * These methods search an index over HTTP.
- *
- * Each one has the name of the {@link Narsil} method it mirrors and takes the
- * same parameters, so a query written against an embedded engine runs against a
- * server unchanged.
+ * Use {@link SearchOperations.query} to search one index over HTTP or
+ * `multiQuery` to send several queries in one request.
+ * The server accepts the same search settings as the embedded engine except
+ * for group reducers, which require functions that JSON cannot represent.
  *
  * @public
  */
 export interface SearchOperations {
   /**
-   * Returns one page across distinct indexes.
-   * @param request - Each entry selects an index and its local query.
+   * The server ranks hits across distinct indexes before it selects a page.
+   * @param request - Set `mode` to `merged` and put shared options in `merge`.
    * @param options - These settings control cancellation, the deadline, and the request headers.
-   * @returns Each hit identifies its source index.
+   * @returns The client returns one page with the source index on each hit.
    */
   multiQuery<T = AnyDocument>(request: MergedSearch, options?: RequestOptions): Promise<MergedResult<T>>
   /**
-   * Returns one answer per search in request order.
-   * @param request - The searches may repeat indexes.
+   * The server answers each query separately, even if another index is missing.
+   * @param request - Each entry selects an index and a query. You can repeat an index.
    * @param options - These settings control cancellation, the deadline, and the request headers.
-   * @returns Each entry holds a result or an error.
+   * @returns The client returns a result or an error for each entry in request order.
+   * @throws The client throws a `NarsilError` if the server refuses the whole request.
    */
   multiQuery<T = AnyDocument>(request: IndependentSearch, options?: RequestOptions): Promise<IndependentResult<T>>
   /**

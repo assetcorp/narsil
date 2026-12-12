@@ -54,13 +54,19 @@ with Narsil() as engine:
         engine.create_index(index, {"schema": {"title": "string"}})
         engine.insert(index, {"title": "Solaris"}, "42")
     searches = [{"index": index, "query": {"term": "solaris"}} for index in ("films", "books")]
-    page = engine.multi_query({"mode": "merged", "searches": searches, "merge": {"limit": 1}})
-    if "results" not in page:
+    merge: dict[str, object] = {"limit": 1}
+    while True:
+        page = engine.multi_query({"mode": "merged", "searches": searches, "merge": merge})
+        if "results" in page:
+            raise RuntimeError("Expected a merged page")
         for hit in page["hits"]:
             print(hit["index"], hit["id"])
+        if page["cursor"] is None:
+            break
+        merge["searchAfter"] = page["cursor"]
 ```
 
-Both documents have the same score and ID, so the engine breaks the tie by index name. The program prints `books 42`. To get `films 42` on the next page, pass `page["cursor"]` as `merge["searchAfter"]` in the same request.
+Both documents have the same score and ID, so the engine breaks the tie by index name. The program prints `books 42` on the first page and `films 42` on the second. The loop stops when the engine returns `None` for the cursor.
 
 When two vector fields use the same embedding space, call `engine.register_vector_space(index, field, space)` for each field with the same identifier before you compare their scores. If the scores use different scales, set `merge.ranking` to `rank`.
 
