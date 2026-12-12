@@ -1,3 +1,19 @@
+## 0.4.10 (2026-12-12)
+
+### 🩹 Fixes
+
+- **cluster:** retry a write within the window when a router's lagging view shows its partition unassigned ([882f6344](https://github.com/assetcorp/narsil/commit/882f6344))
+- **react-native:** reserve 16 MiB vector blocks in a 32-bit app ([cbad6322](https://github.com/assetcorp/narsil/commit/cbad6322))
+- **react-native:** size vector field reservations to a 32-bit app's address space ([9b1d5477](https://github.com/assetcorp/narsil/commit/9b1d5477))
+
+### 🔥 Performance
+
+- **cluster:** read the live allocation only after a write's partition shows no primary in the router's cache ([3a698693](https://github.com/assetcorp/narsil/commit/3a698693))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.4.9 (2026-12-09)
 
 ### 🩹 Fixes
