@@ -1,7 +1,33 @@
 use super::super::constants::DEFAULT_RANK_CONSTANT;
+use super::super::{QueryRun, documents::LocatedFields, sort_keys::SortPlan};
 use super::{Context, capacity, moved, native, ranking::Row};
+use crate::index::core_values::CoreStoredValues;
 use crate::native::{status::query_accepted, workspace::with_workspace};
+use crate::ordering::{KeyBatch, push_reduced};
 use crate::{Result, ffi};
+
+pub(super) fn append_keys<'a>(
+    run: &QueryRun<'_>,
+    plan: &SortPlan<'_>,
+    ids: impl Iterator<Item = &'a str>,
+    batch: &mut KeyBatch,
+) -> Result<()> {
+    let locations = ids.map(|id| run.locate(id)).collect::<Result<Vec<_>>>()?;
+    let fields = LocatedFields::of(
+        &run.snapshots,
+        locations.iter().flatten().copied(),
+        &plan.fields,
+    )?;
+    for (field, column) in batch.columns_mut().iter_mut().enumerate() {
+        let mut stored = CoreStoredValues::default();
+        for (at, location) in locations.iter().enumerate() {
+            let value = location.and_then(|loc| fields.readers(loc)?[field].get(loc.ordinal));
+            stored.push(value.as_deref())?;
+            push_reduced(&stored, at as u32, plan.modes[field], column)?;
+        }
+    }
+    Ok(())
+}
 
 #[repr(C)]
 struct Weighted {

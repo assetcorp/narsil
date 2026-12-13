@@ -80,18 +80,32 @@ pub(super) fn combine(ctx: &Context<'_>, lists: Vec<Vec<Row>>, grouped: bool) ->
     let ids: Vec<_> = rows.iter().map(|row| row.identity).collect();
     let positions = if let Some(order) = &ctx.merge.sort {
         let mut batch = KeyBatch::new(order.len());
-        let plans: Vec<_> = ctx
-            .targets
-            .iter()
-            .map(|t| SortPlan::of(t.params.sort.as_deref().unwrap_or_default()))
-            .collect();
-        for row in &mut rows {
-            let key = ctx.sort_values(row.target, &row.hit.id, &plans[row.target])?;
-            if key.len() != order.len() {
-                return Err(moved());
+        if let Some(remote) = ctx.remote {
+            for row in &mut rows {
+                let key = remote[row.target].sort_key(&row.hit.id)?;
+                if key.len() != order.len() {
+                    return Err(moved());
+                }
+                batch.push_key(&key)?;
+                row.key = Some(key);
             }
-            batch.push_key(&key)?;
-            row.key = Some(key);
+        } else {
+            for group in rows.chunk_by(|a, b| a.target == b.target) {
+                let run = &ctx.runs[group[0].target];
+                let plan = SortPlan::of(run.params.sort.as_deref().ok_or_else(moved)?);
+                if plan.width() != order.len() {
+                    return Err(moved());
+                }
+                super::order::append_keys(
+                    run,
+                    &plan,
+                    group.iter().map(|row| row.hit.id.as_str()),
+                    &mut batch,
+                )?;
+            }
+            for (at, row) in rows.iter_mut().enumerate() {
+                row.key = Some(batch.key(at));
+            }
         }
         batch.select(SortPlan::of(order).descending(), &ids)?
     } else {

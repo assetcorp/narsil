@@ -10,11 +10,13 @@ use support::{Call, RustServer, parsed, send};
 #[tokio::test(flavor = "multi_thread")]
 async fn multi_search_checks_every_index_before_lookup_and_keeps_each_hits_origin() {
     let engine = Narsil::new();
-    for index in ["journals", "books"] {
+    for (index, pages) in [("journals", 320u32), ("books", 180u32)] {
         engine
             .create_index(
                 index,
-                IndexConfig::new(parsed(r#"{"title":"string","year":"number"}"#)),
+                IndexConfig::new(parsed(
+                    r#"{"title":"string","year":"number","pages":"number"}"#,
+                )),
             )
             .unwrap();
         engine
@@ -23,6 +25,7 @@ async fn multi_search_checks_every_index_before_lookup_and_keeps_each_hits_origi
                 [
                     ("title", Value::from("harbour lights")),
                     ("year", Value::from(2017u32)),
+                    ("pages", Value::from(pages)),
                 ]
                 .into_iter()
                 .collect(),
@@ -112,5 +115,22 @@ async fn multi_search_checks_every_index_before_lookup_and_keeps_each_hits_origi
             .collect::<Vec<_>>();
         assert_eq!(origins, [("books", "atlas"), ("journals", "atlas")]);
     }
+    let sorted = post(
+        r#"{
+        "mode":"merged",
+        "searches":[
+            {"index":"journals","query":{"term":"lights"}},
+            {"index":"books","query":{"term":"lights"}}
+        ],
+        "merge":{"sort":[{"field":"pages","direction":"desc"}]}
+    }"#,
+    );
+    let sorted = send(server.port, &sorted).await;
+    assert_eq!(sorted.status, 200);
+    let sorted = sorted.json();
+    let hits = items(field(&sorted, "hits"));
+    assert_eq!(hits.len(), 2);
+    assert_eq!(text(field(&hits[0], "index")), "journals");
+    assert_eq!(text(field(&hits[1], "index")), "books");
     server.stop().await;
 }
