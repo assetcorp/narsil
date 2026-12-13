@@ -1,3 +1,13 @@
+## 0.2.0 (2026-12-13)
+
+### 🚀 Features
+
+- **search:** serve multi-search on Rust clusters and React Native ([c54c29c9](https://github.com/assetcorp/narsil/commit/c54c29c9))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.1.2 (2026-12-04)
 
 ### 🩹 Fixes
