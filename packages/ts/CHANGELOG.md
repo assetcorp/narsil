@@ -1,3 +1,13 @@
+## 0.5.1 (2026-12-13)
+
+### 🩹 Fixes
+
+- **search:** reuse the engine cancellation signal on Worklets ([3ec8950a](https://github.com/assetcorp/narsil/commit/3ec8950a))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.5.0 (2026-12-13)
 
 ### 🚀 Features
