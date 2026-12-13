@@ -1,3 +1,20 @@
+## 0.3.0 (2026-12-13)
+
+### 🚀 Features
+
+- **search:** serve multi-search on Rust clusters and React Native ([c54c29c9](https://github.com/assetcorp/narsil/commit/c54c29c9))
+- **search:** share native ranking across engines and merge distributed groups ([c21c7a5e](https://github.com/assetcorp/narsil/commit/c21c7a5e))
+
+### 🩹 Fixes
+
+- **rust:** refuse a disk restore that would wait for its calling read ([3daf1aa4](https://github.com/assetcorp/narsil/commit/3daf1aa4))
+- **rust:** release index reads and disk snapshots before reranking ([a8f791c1](https://github.com/assetcorp/narsil/commit/a8f791c1))
+- **search:** enforce access filters on pins and retain documents through reranking ([ecf37de2](https://github.com/assetcorp/narsil/commit/ecf37de2))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.5 (2026-12-12)
 
 This was a version bump only for narsil-rust to align it with other projects, there were no code changes.
