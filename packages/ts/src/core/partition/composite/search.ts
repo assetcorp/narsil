@@ -35,8 +35,9 @@ function searchSingleSub(
   layout: OrdinalLayout,
   params: InternalSearchParams,
   index: number,
+  score: typeof searchFulltext,
 ): InternalSearchResult {
-  const result = searchFulltext(subs[index], subParams(params, layout, index, params.globalStats))
+  const result = score(subs[index], subParams(params, layout, index, params.globalStats))
   if (result.matchedOrdinalBitset === undefined) return result
   const matchedOrdinalBitset = createBitSet(layout.totalCapacity)
   placeSubBitset(matchedOrdinalBitset, layout, index, result.matchedOrdinalBitset)
@@ -48,17 +49,26 @@ export function compositeSearchFulltext(
   layout: OrdinalLayout,
   params: InternalSearchParams,
 ): InternalSearchResult {
+  return scoreSegments(subs, layout, params, searchFulltext)
+}
+
+export function scoreSegments(
+  subs: readonly PartitionReadState[],
+  layout: OrdinalLayout,
+  params: InternalSearchParams,
+  score: typeof searchFulltext,
+): InternalSearchResult {
   if (params.queryTokens.length === 0 && params.phrases === undefined) {
     return { scored: [], totalMatched: 0 }
   }
 
   const single = onlyPopulatedSub(subs)
   if (single !== -1) {
-    return searchSingleSub(subs, layout, params, single)
+    return searchSingleSub(subs, layout, params, single, score)
   }
 
   const globalStats = compositeQueryStats(subs, params)
-  const results = subs.map((sub, index) => searchFulltext(sub, subParams(params, layout, index, globalStats)))
+  const results = subs.map((sub, index) => score(sub, subParams(params, layout, index, globalStats)))
 
   const scored = kWayMerge(results.map(result => result.scored))
   if (params.maxResults !== undefined && scored.length > params.maxResults) {

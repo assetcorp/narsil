@@ -9,7 +9,7 @@ import type { LanguageModule } from '../types/language'
 import type { CustomTokenizer, StopWordOverride } from '../types/schema'
 import { addReachedTokens, type QueryExpansion } from './expanded-tokens'
 import type { PartitionManager } from './manager'
-import { partitionsIn } from './partition-selection'
+import { type PartitionSource, partitionsIn } from './partition-selection'
 
 export interface QueryTermAnalysis {
   stopWords?: StopWordOverride
@@ -57,8 +57,6 @@ export function sanitizeGlobalStats(stats: GlobalStatistics): GlobalStatistics {
     docFrequencies: copyNumericRecord(stats.docFrequencies),
     totalFieldLengths: copyNumericRecord(stats.totalFieldLengths),
     averageFieldLengths: copyNumericRecord(stats.averageFieldLengths),
-    ...(stats.commonFields instanceof Map ? { commonFields: stats.commonFields } : {}),
-    ...(stats.merged === true ? { merged: true as const } : {}),
   }
 }
 
@@ -98,7 +96,7 @@ export interface QueryTermStats extends GlobalStatistics {
 }
 
 export function collectQueryTermStats(
-  manager: PartitionManager,
+  manager: PartitionSource,
   term: string,
   language: LanguageModule,
   analysis: QueryTermAnalysis,

@@ -252,6 +252,7 @@ export function createDirectExecutor(
       }
 
       case 'query':
+      case 'mergedQuery':
       case 'preflight': {
         const runQueryAction = options?.runQueryAction
         if (runQueryAction === undefined) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { LIVE_TAIL_FREEZE_FLOOR } from '../../../engine/orchestration/constants'
+import { LIVE_TAIL_FREEZE_FLOOR } from '../../../engine/constants'
 import type { AnyDocument } from '../../../types/schema'
 import { INDEX, registerWorkshopLanguage, TEXT_FIELDS } from './corpus'
 import {

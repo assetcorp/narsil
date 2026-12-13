@@ -29,6 +29,7 @@ import type { FacetResult, Hit } from '../types/results'
 import type { Anchor } from './cursor'
 import { fieldOrder, nativeDistinct, nativeFusion, nativeRanks, nativeWeighted } from './identities'
 import { requireBudget } from './independent'
+import { mergedPartitions } from './partitions'
 import { statistics, sumCounts, weights } from './statistics'
 import type { Target } from './targets'
 
@@ -131,7 +132,7 @@ export async function retrieve(
   }
   requireUsablePhrases(request, context)
   const scoring = stats
-    ? { scoringMode: 'broadcast' as const, globalStats: { ...stats, merged: true as const }, partitionIds }
+    ? { scoringMode: 'broadcast' as const, globalStats: stats, partitionIds }
     : scoringConfigFor(request, context)
   const options = searchOptionsFor(request, context)
   const workers = t.core.orchestrator
@@ -143,7 +144,7 @@ export async function retrieve(
     !request.pinned &&
     !request.searchAfter
   ) {
-    const answer = await workers.searchViaWorker(
+    const answer = await workers.searchMergedViaWorker(
       index,
       { ...request, scoring: scoring.scoringMode },
       scoring.globalStats,
@@ -154,7 +155,14 @@ export async function retrieve(
     state.afterYield()
     if (answer) return answer
   }
-  return fanOutQuery(manager, request, manager.language, manager.schema, scoring, options)
+  return fanOutQuery(
+    mergedPartitions(manager, stats?.commonFields),
+    request,
+    manager.language,
+    manager.schema,
+    scoring,
+    options,
+  )
 }
 
 export async function restrictPins(

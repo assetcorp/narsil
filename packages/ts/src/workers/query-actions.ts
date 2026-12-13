@@ -5,11 +5,13 @@ import { fillHits, rankPage } from '../engine/query/assemble'
 import { documentsOf } from '../engine/query/copy-reads'
 import { answerFromOneState, requirePinnedState } from '../engine/query/state'
 import { ErrorCodes, NarsilError } from '../errors'
+import { loadMultiSearch } from '../narsil/multi-search'
 import { sanitizeGlobalStats } from '../partitioning/distributed-scoring'
 import { type FanOutResult, fanOutQuery } from '../partitioning/fan-out'
 import type { PartitionManager } from '../partitioning/manager'
 import type { StatePin } from '../partitioning/manager/state-pins'
 import { countsWithoutScores, fanOutMatchCount } from '../partitioning/match-count'
+import type { PartitionSource } from '../partitioning/partition-selection'
 import { loadCursorPageFor } from '../search/cursor-page-code'
 import { loadFacetMergesFor } from '../search/facets'
 import type { FulltextSearchOptions } from '../search/fulltext'
@@ -29,11 +31,12 @@ export interface QueryActionEntry {
   copyPublications: { generation: number; failed: boolean }
 }
 
-type QueryAction = Extract<WorkerAction, { type: 'query' | 'preflight' }>
+type RankedAction = Extract<WorkerAction, { type: 'query' | 'mergedQuery' }>
+type QueryAction = RankedAction | Extract<WorkerAction, { type: 'preflight' }>
 
 function withCopyReads(
   result: FanOutResult,
-  action: Extract<WorkerAction, { type: 'query' }>,
+  action: RankedAction,
   manager: PartitionManager,
   pin: StatePin,
 ): FanOutResult {
@@ -73,7 +76,7 @@ export async function runQueryAction(
       throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${action.indexName}" is no longer held by this worker`)
     if (
       entry.copyPublications.failed ||
-      (action.type === 'query' &&
+      (action.type !== 'preflight' &&
         action.readGeneration !== undefined &&
         action.readGeneration !== entry.copyPublications.generation)
     ) {
@@ -114,7 +117,17 @@ export async function runQueryAction(
       loadingPrefixCode,
     ])
   }
-  if (action.type === 'query') {
+  if (action.type === 'query') return searchCopy(action, entry.manager)
+  if (action.type === 'preflight') {
+    return entry.manager.publication.read(() => {
+      requireCurrent()
+      return preflightOnCopy(entry, action, entry.config.bm25)
+    })
+  }
+  const { mergedPartitions } = await loadMultiSearch()
+  return searchCopy(action, mergedPartitions(entry.manager, action.globalStats?.commonFields))
+
+  function searchCopy(action: RankedAction, source: PartitionSource) {
     const { manager } = entry
     return answerFromOneState(manager, async attempt => {
       requireCurrent()
@@ -122,7 +135,7 @@ export async function runQueryAction(
       const patternWork = joinPatternWorkMeter(action.patternWork, action.params.filters)
       requirePinnedState(attempt.pin)
       const result: FanOutResult = await fanOutQuery(
-        manager,
+        source,
         action.params,
         entry.language,
         entry.config.schema,
@@ -137,10 +150,6 @@ export async function runQueryAction(
       return withCopyReads(result, action, manager, attempt.pin)
     })
   }
-  return entry.manager.publication.read(() => {
-    requireCurrent()
-    return preflightOnCopy(entry, action, entry.config.bm25)
-  })
 }
 
 async function preflightOnCopy(

@@ -28,7 +28,7 @@ type WorkerCommand =
       removedSpellings?: RemovedSpellings
     }
   | {
-      type: 'query'
+      type: 'query' | 'mergedQuery'
       indexName: string
       params: QueryParams
       requestId: string
@@ -173,6 +173,7 @@ const KNOWN_ACTION_TYPES: ReadonlyArray<WorkerMessage['type']> = [
   'remove',
   'update',
   'query',
+  'mergedQuery',
   'preflight',
   'get',
   'has',

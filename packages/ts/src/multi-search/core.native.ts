@@ -5,6 +5,8 @@ import { ErrorCodes, NarsilError } from '../errors'
 import { nativeSearchCoreIsEnabled } from '../vector/native/backend'
 import type { MultiSearchCore } from './core'
 
+export { scoreMergedKeywords } from './selection.native'
+
 export function multiSearchCore(): MultiSearchCore | null {
   return nativeSearchCoreIsEnabled() ? loadNativeCore() : null
 }

@@ -79,6 +79,7 @@ function scoresPerPartition(
 }
 
 function queryAction(
+  type: 'query' | 'mergedQuery',
   indexName: string,
   params: QueryParams,
   globalStats: GlobalStatistics | undefined,
@@ -92,7 +93,7 @@ function queryAction(
     params.group?.reduce === undefined ? params : { ...params, group: { ...params.group, reduce: undefined } }
   const workerReads: WorkerHitReads | undefined = params.group?.reduce === undefined ? reads : { kind: 'documents' }
   return {
-    type: 'query' as const,
+    type,
     readGeneration,
     indexName,
     params: workerParams,
@@ -106,6 +107,7 @@ function queryAction(
 }
 
 async function runSplit(
+  type: 'query' | 'mergedQuery',
   leases: WorkerLease[],
   scope: number[],
   indexName: string,
@@ -123,7 +125,17 @@ async function runSplit(
     assignments.map((partitionIds, at) =>
       leases[at].executor
         .execute<FanOutResult>(
-          queryAction(indexName, workerParams, globalStats, partitionIds, patternWork, bm25, reads, readGeneration),
+          queryAction(
+            type,
+            indexName,
+            workerParams,
+            globalStats,
+            partitionIds,
+            patternWork,
+            bm25,
+            reads,
+            readGeneration,
+          ),
         )
         .finally(() => leases[at].release()),
     ),
@@ -169,6 +181,7 @@ function answersFasterOnMainCopy(state: OrchestratorState, pool: WorkerPool, man
 
 export async function searchViaWorker(
   state: OrchestratorState,
+  type: 'query' | 'mergedQuery',
   indexName: string,
   params: QueryParams,
   globalStats: GlobalStatistics | undefined,
@@ -198,6 +211,7 @@ export async function searchViaWorker(
       leases.push(...idle)
       fork = patternWork.fork(leases.length)
       const merged = await runSplit(
+        type,
         leases,
         scope,
         indexName,
@@ -217,7 +231,7 @@ export async function searchViaWorker(
     leases.push(lease)
     fork = patternWork.fork(1)
     const result = await lease.executor.execute<FanOutResult>(
-      queryAction(indexName, params, globalStats, partitionIds, fork.shared, bm25, reads, readGeneration),
+      queryAction(type, indexName, params, globalStats, partitionIds, fork.shared, bm25, reads, readGeneration),
     )
     fork.settle(result.patternWorkSpent ?? 0)
     return result

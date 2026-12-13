@@ -3,7 +3,10 @@ export { generateId } from '../core/id-generator'
 export { mergeEntries } from '../core/merges/entries'
 export { compareCodePoints, exceedsCodePoints, sortModeOf } from '../core/ordering'
 export { compareScores } from '../core/ordering/scores'
+export { computeOrdinalLayout } from '../core/partition/composite/filters'
+export { scoreSegments } from '../core/partition/composite/search'
 export { partitionDocumentFrequency } from '../core/partition/document-frequency'
+export { scoreFulltext } from '../core/partition/search'
 export { createPatternWorkMeter } from '../core/pattern-index/work-meter'
 export { resolveProjection } from '../core/projection'
 export { mergeBM25Levels } from '../core/scorer'
@@ -48,6 +51,9 @@ export type SearchServices = [
   broadcastStatsFor: Host['broadcastStatsFor'],
   phraseReadinessOf: Host['phraseReadinessOf'],
   clampOffset: Host['clampOffset'],
+  computeOrdinalLayout: Host['computeOrdinalLayout'],
+  scoreFulltext: Host['scoreFulltext'],
+  scoreSegments: Host['scoreSegments'],
   partitionDocumentFrequency: Host['partitionDocumentFrequency'],
   encodeScore: Host['encodeScore'],
   decodeScore: Host['decodeScore'],

@@ -193,3 +193,4 @@ export async function observeSearch(core: EngineCore, request: MergedSearch, res
   }
 }
 export { bindMultiSearchHost } from '#platform/multi-search-host'
+export { mergedPartitions } from './partitions'

@@ -158,11 +158,10 @@ export function hasScore(buffer: ScoreBuffer, internalId: number): boolean {
  * @returns The documents in descending score order.
  */
 export function topKFromBuffer(
-  buffer: Pick<ScoreBuffer, 'touched' | 'touchedCount' | 'scores'>,
+  buffer: ScoreBuffer,
   k: number,
   resolver: { toExternal(id: number): string | undefined },
   components: Map<number, ScoreComponents> | null,
-  packed?: boolean,
 ): ScoredDocument[] {
   const wanted = Number.isFinite(k) ? Math.max(0, Math.floor(k)) : 0
   if (wanted <= 0) return []
@@ -174,7 +173,7 @@ export function topKFromBuffer(
 
   for (let index = 0; index < touchedCount; index++) {
     const internalId = touched[index]
-    const score = scores[packed ? index : internalId]
+    const score = scores[internalId]
     if (full && (score < threshold || (Number.isNaN(score) && !Number.isNaN(threshold)))) continue
 
     const externalId = resolver.toExternal(internalId)

@@ -58,3 +58,4 @@ export function multiSearchCore(): MultiSearchCore | null {
   return null
 }
 export const nativeSort: typeof import('./core.native').nativeSort | undefined = undefined
+export const scoreMergedKeywords = null

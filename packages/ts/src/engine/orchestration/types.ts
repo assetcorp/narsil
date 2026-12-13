@@ -52,6 +52,7 @@ export interface WorkerOrchestrator {
     bm25: BM25Params | undefined,
     reads?: WorkerHitReads,
   ): Promise<FanOutResult | null>
+  searchMergedViaWorker: WorkerOrchestrator['searchViaWorker']
   hasWorkerPool(): boolean
   mainCopyQueries(): MainCopyQueries
   shareMainThread(): void
