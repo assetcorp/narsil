@@ -1,4 +1,7 @@
-export const FORWARDED_METHODS = [
+import type { Narsil } from '@delali/narsil'
+import type { PhoneNarsil } from './types'
+
+const forwarded = [
   'createIndex',
   'dropIndex',
   'listIndexes',
@@ -10,6 +13,7 @@ export const FORWARDED_METHODS = [
   'countDocuments',
   'listDocuments',
   'query',
+  'multiQuery',
   'preflight',
   'suggest',
   'rebuildAnalysis',
@@ -36,7 +40,7 @@ export const FORWARDED_METHODS = [
   'getSynonyms',
   'changeAnalysis',
   'updateBM25',
-] as const
+] as const satisfies readonly (keyof Narsil & keyof PhoneNarsil)[]
 
 export const STREAMED_METHODS = [
   'snapshot',
@@ -49,6 +53,10 @@ export const STREAMED_METHODS = [
   'importDocumentExportFromFile',
 ] as const
 
-export type ForwardedMethod = (typeof FORWARDED_METHODS)[number]
+export type ForwardedMethod = (typeof forwarded)[number]
 export type StreamedMethod = (typeof STREAMED_METHODS)[number]
 export type EngineMethod = ForwardedMethod | StreamedMethod | 'shutdown'
+
+type LocalMethod = 'on' | 'off' | 'fetchSnapshot'
+type MissingMethod = Exclude<keyof PhoneNarsil, EngineMethod | LocalMethod>
+export const FORWARDED_METHODS: MissingMethod extends never ? typeof forwarded : never = forwarded
