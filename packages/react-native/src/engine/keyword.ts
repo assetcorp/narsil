@@ -21,6 +21,26 @@ function methodOf(core: NarsilCore, name: string): (...parameters: unknown[]) =>
   }
 }
 
+function mergedMethods(core: NarsilCore) {
+  if (typeof Reflect.get(core, 'identityRanks') !== 'function') return {}
+  return {
+    identityRanks: methodOf(core, 'identityRanks'),
+    countIdentities: methodOf(core, 'countIdentities'),
+    rankWeights: methodOf(core, 'rankWeights'),
+    sparseWeights: methodOf(core, 'sparseWeights'),
+    weightedOrder: methodOf(core, 'weightedOrder'),
+    rerank: methodOf(core, 'rerank'),
+    placeMergedPins: methodOf(core, 'placeMergedPins'),
+    selectMergedPage: methodOf(core, 'selectMergedPage'),
+    resumeMergedPage: methodOf(core, 'resumeMergedPage'),
+    mergedDepths: methodOf(core, 'mergedDepths'),
+    mergedCount: methodOf(core, 'mergedCount'),
+    sumStatistics: methodOf(core, 'sumStatistics'),
+    fieldAverages: methodOf(core, 'fieldAverages'),
+    mergeWideFacets: methodOf(core, 'mergeWideFacets'),
+  }
+}
+
 export function adaptKeyword(
   core: NarsilCore,
 ): Pick<
@@ -75,6 +95,7 @@ export function adaptKeyword(
   | 'writeFieldMerge'
 > {
   return {
+    ...mergedMethods(core),
     keywordScore: methodOf(core, 'keywordScore'),
     fuse: methodOf(core, 'fuse'),
     mergeRankings: methodOf(core, 'mergeRankings'),

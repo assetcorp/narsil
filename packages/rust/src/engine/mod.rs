@@ -136,6 +136,7 @@ pub(crate) struct EngineInner {
     pub(crate) rebuild_queue: stale_review::RebuildQueue,
     pub(crate) self_ref: Weak<EngineInner>,
     pub(crate) suggestions: query_suggestions::runtime::SuggestionsRuntime,
+    multi: query::multi::State,
     shut_down: AtomicBool,
 }
 
@@ -263,6 +264,7 @@ impl Narsil {
                 settings,
                 self_ref: self_ref.clone(),
                 suggestions: query_suggestions::runtime::SuggestionsRuntime::new(scrambler),
+                multi: query::multi::State::default(),
                 shut_down: AtomicBool::new(false),
             }),
         }

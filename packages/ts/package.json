@@ -125,6 +125,16 @@
       "browser": "./src/core/merges/portable.ts",
       "default": "./src/core/merges/native.ts"
     },
+    "#platform/multi-search-core": {
+      "react-native": "./src/multi-search/core.native.ts",
+      "browser": "./src/multi-search/core.ts",
+      "default": "./src/multi-search/core.native.ts"
+    },
+    "#platform/multi-search-host": {
+      "react-native": "./src/multi-search/host.ts",
+      "browser": "./src/multi-search/host.browser.ts",
+      "default": "./src/multi-search/host.ts"
+    },
     "#platform/fusion-core": {
       "react-native": "./src/search/fusion-core.native.ts",
       "browser": "./src/search/fusion-core.ts",

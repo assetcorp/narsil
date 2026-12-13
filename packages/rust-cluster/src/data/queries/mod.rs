@@ -1,6 +1,7 @@
 mod count;
 mod fetch;
 mod list;
+pub(super) mod multi;
 mod payload;
 mod preflight;
 mod projection;
@@ -38,6 +39,7 @@ pub(super) fn answers_query(message_type: &str) -> bool {
     matches!(
         message_type,
         message_types::QUERY_SEARCH
+            | message_types::QUERY_MULTI
             | message_types::QUERY_FETCH
             | message_types::QUERY_STATS
             | message_types::QUERY_COUNT
@@ -53,6 +55,7 @@ pub(super) async fn answer_query(
 ) -> ClusterResult<TransportMessage> {
     match message.message_type.as_str() {
         message_types::QUERY_SEARCH => search::answer_search(deps, message).await,
+        message_types::QUERY_MULTI => multi::answer_multi(deps, message).await,
         message_types::QUERY_FETCH => fetch::answer_fetch(deps, message).await,
         message_types::QUERY_STATS => stats::answer_stats(deps, message).await,
         message_types::QUERY_COUNT => count::answer_count(deps, message).await,

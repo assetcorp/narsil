@@ -62,6 +62,10 @@ impl WorkMeter {
         WorkMeter::new(limits.work_cap, limits.stop.clone())
     }
 
+    pub(crate) fn spent(&self) -> i64 {
+        self.spent.load(Ordering::Acquire)
+    }
+
     pub(crate) fn stop(&self) -> &SearchStop {
         &self.stop
     }

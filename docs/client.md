@@ -12,6 +12,8 @@ const results = await client.query('movies', { term: 'matrix', fields: ['title']
 
 That call takes the arguments [`query`](full-text-search.md#basic-queries) takes on an embedded engine, and it answers with the same `QueryResult`. Every other method follows the same rule, so a module written against an engine moves to a server when you change what it imports.
 
+Use [`client.multiQuery`](multi-search.md) to search several indexes in one request. The client returns one answer per search unless you set `mode` to `merged` for one ranked page.
+
 HTTP forces two differences. Every method takes per-call request settings as a last argument, which hold the signal, the deadline, and any extra headers. The operations that run long enough for the server to answer first come back with a task record while the work carries on, so you follow that record instead of awaiting the work.
 
 A program in another language reaches the same routes through the [Python client](python-client.md) or the [Go client](go-client.md), which follow the same failover rules.
@@ -48,7 +50,7 @@ The client opens no connection, and it holds no state beyond the capabilities it
 
 ## How the client tries a read again
 
-The client tries a read once more when every address has failed its connection or answered 502, 503, or 504. A client with one address sends that read twice, while a client with a list of N addresses can send N + 1 requests. The client counts any `GET` as a read, along with a search, a preflight, a suggestion, a document list, and a `_multi-get`. It sends the extra try straight away and returns the result of that try to you, whether the try succeeds or fails.
+The client treats every `GET` as a read, along with `query`, `multiQuery`, `preflight`, `suggest`, `listDocuments`, and `getMultiple`. The client tries a read once more when every address has failed its connection or answered 502, 503, or 504. A client with one address sends that read twice, while a client with a list of N addresses can send N + 1 requests.
 
 The client takes no extra try for a write, because the first request can have taken effect before the connection failed. A read that times out on any address also takes no extra try, although it can still move on to the next address in a list. When you abort the signal, the call fails with `CLIENT_REQUEST_ABORTED` and the client sends no further request. `timeoutMs` applies to each try, so a read can take up to N + 1 times that limit.
 
@@ -71,7 +73,7 @@ Six methods send or receive a corpus or a whole index, so `importDocuments`, `st
 
 ## Errors
 
-The client throws a `NarsilError` for every failure, under the code the server sent, so a branch written against an embedded engine works here unchanged. `details.status` holds the HTTP status alongside whatever details the server sent.
+When the server rejects a request, the client throws a `NarsilError` with the server's error code and the HTTP status in `details.status`. An independent multi-search can succeed even if one query fails, so check each entry in `results` for an `error`.
 
 <!-- example setup
 import { createNarsilClient } from '@delali/narsil/client'
@@ -103,7 +105,7 @@ Seven codes come from the client side, and no server sends one. They are exporte
 | `CLIENT_UNEXPECTED_ERROR` | Something on this side threw a failure the client cannot place, which is a fault in the library rather than an answer from a server. The React bindings raise this one; the client itself never does. |
 | `SYNC_ANALYSIS_UNAVAILABLE` | A synced device lacks the language, the tokenizer, or the stop words of the server's index, so it keeps its copy. See [Device sync](device-sync.md#the-snapshot). |
 
-A lookup by id answers with nothing instead of failing, so `get` returns `undefined` for an unknown document and `getTask` returns `null` for an unknown task. Every other failure throws.
+For a lookup by ID, `get` returns `undefined` for an unknown document, while `getTask` returns `null` for an unknown task.
 
 The client writes `details.url`, the full address that it sent to, where a request never completes. It writes `details.route`, the path alone, where it rejects a well-formed answer, because that check runs once the request is over.
 
@@ -213,7 +215,7 @@ The client reads the answer once and keeps it, because a server cannot take on a
 | Indexes | `createIndex`, `listIndexes`, `dropIndex`, `getStats`, `getPartitionStats`, `clear`, `open`, `close`, `updateSynonyms`, `getSynonyms`, `updateBM25` |
 | Documents | `insert`, `get`, `has`, `put`, `update`, `remove`, `countDocuments`, `waitForWrites` |
 | Bulk | `insertBatch`, `updateBatch`, `removeBatch`, `getMultiple`, `listDocuments`, `importDocuments`, `startImport` |
-| Search | `query`, `preflight`, `suggest` |
+| Search | `query`, `multiQuery`, `preflight`, `suggest` |
 | Tasks | `getTask`, `listTasks`, `cancelTask`, `waitForTask` |
 | Maintenance | `checkpoint`, `snapshot`, `restore`, `exportDocuments`, `importDocumentExport`, `vectorMaintenanceStatus`, `compactVectors`, `optimizeVectors`, `rebalance`, `updatePartitionConfig`, `rebuildAnalysis`, `changeAnalysis`, `getMemoryStats` |
 | Server | `version`, `capabilities`, `supports`, `isAlive`, `isReady` |

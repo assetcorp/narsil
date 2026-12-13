@@ -159,6 +159,109 @@ static void sort_scores(keyword_scratch *scratch, const uint32_t *id_ranks) {
   scratch->order_spare = target;
 }
 
+static void emit_scores(keyword_scratch *scratch, const uint32_t *ranks, narsil_fusion_output *output) {
+  sort_scores(scratch, ranks);
+  for (uint32_t position = 0; position < scratch->touched_count; position++) {
+    uint32_t key = scratch->order[position];
+    output->keys[position] = key;
+    output->scores[position] = scratch->scores[key];
+  }
+  output->count = scratch->touched_count;
+}
+
+static int valid_order_output(const memory_region inputs[4], const narsil_fusion_output *output) {
+  memory_region keys;
+  memory_region scores;
+  memory_region metadata;
+  if (!region_of(output, 1, sizeof *output, &metadata) ||
+      !region_of(output->keys, output->capacity, sizeof *output->keys, &keys) ||
+      !region_of(output->scores, output->capacity, sizeof *output->scores, &scores) || overlaps(keys, scores) ||
+      overlaps(keys, metadata) || overlaps(scores, metadata)) {
+    return 0;
+  }
+  for (size_t i = 0; i < 4; i++) {
+    if (overlaps(inputs[i], keys) || overlaps(inputs[i], scores) || overlaps(inputs[i], metadata)) { return 0; }
+  }
+  return 1;
+}
+
+static narsil_status prepare_scores(keyword_scratch *scratch, uint32_t count) {
+  keyword_needs needs = {count, 0, 0, count, 0, 0};
+  narsil_status status = keyword_reserve(scratch, &needs);
+  if (status != NARSIL_OK) { return status; }
+  keyword_begin(scratch);
+  for (uint32_t i = 0; i < count; i++) { scratch->touched[i] = i; }
+  scratch->touched_count = count;
+  return NARSIL_OK;
+}
+
+narsil_status narsil_weighted_order(narsil_workspace *workspace, const narsil_weighted_rankings *request,
+                                    narsil_fusion_output *output) {
+  memory_region inputs[4];
+  if (workspace == NULL || request == NULL || request->constant == 0 || request->lists == UINT32_MAX ||
+      !region_of(request, 1, sizeof *request, &inputs[0]) ||
+      !region_of(request->offsets, (size_t)request->lists + 1, sizeof *request->offsets, &inputs[1]) ||
+      !region_of(request->weights, request->lists, sizeof *request->weights, &inputs[2]) ||
+      !region_of(request->id_ranks, request->count, sizeof *request->id_ranks, &inputs[3]) ||
+      !valid_order_output(inputs, output) || request->offsets[0] != 0 ||
+      request->offsets[request->lists] != request->count) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  if (output->capacity < request->count) { return NARSIL_NEEDS_ROOM; }
+  keyword_scratch *scratch = workspace_keyword_scratch(workspace);
+  narsil_status status = prepare_scores(scratch, request->count);
+  if (status != NARSIL_OK) { return status; }
+  for (uint32_t i = 0; i < request->lists; i++) {
+    uint32_t start = request->offsets[i];
+    uint32_t end = request->offsets[i + 1];
+    if (end < start || end > request->count) { return NARSIL_INVALID_ARGUMENT; }
+    status = narsil_rank_weights(request->weights[i], request->constant, start == end ? NULL : scratch->scores + start,
+                                 end - start);
+    if (status != NARSIL_OK) { return status; }
+  }
+  emit_scores(scratch, request->id_ranks, output);
+  return NARSIL_OK;
+}
+
+narsil_status narsil_rerank(narsil_workspace *workspace, const narsil_rerank_request *request,
+                            narsil_fusion_output *output) {
+  memory_region inputs[4];
+  if (workspace == NULL || request == NULL || request->window > request->count ||
+      !region_of(request, 1, sizeof *request, &inputs[0]) ||
+      !region_of(request->scores, request->count, sizeof *request->scores, &inputs[1]) ||
+      !region_of(request->adapter, request->window, sizeof *request->adapter, &inputs[2]) ||
+      !region_of(request->id_ranks, request->window, sizeof *request->id_ranks, &inputs[3]) ||
+      !valid_order_output(inputs, output)) {
+    return NARSIL_INVALID_ARGUMENT;
+  }
+  if (output->capacity < request->count) { return NARSIL_NEEDS_ROOM; }
+  keyword_scratch *scratch = workspace_keyword_scratch(workspace);
+  narsil_status status = prepare_scores(scratch, request->window);
+  if (status != NARSIL_OK) { return status; }
+  level_range initial = {HUGE_VAL, -HUGE_VAL};
+  level_range final = {HUGE_VAL, -HUGE_VAL};
+  for (uint32_t i = 0; i < request->window; i++) {
+    double score = request->adapter[i];
+    double first = request->scores[i];
+    if (!isfinite(score)) { return NARSIL_INVALID_ARGUMENT; }
+    if (first < initial.lower) { initial.lower = first; }
+    if (first > initial.upper) { initial.upper = first; }
+    if (score < final.lower) { final.lower = score; }
+    if (score > final.upper) { final.upper = score; }
+    scratch->scores[i] = score;
+  }
+  emit_scores(scratch, request->id_ranks, output);
+  int rescale = initial.lower > final.lower;
+  double scale = rescale ? fmax(final.upper - final.lower, 1) / fmax(initial.upper - initial.lower, 1) : 1;
+  double bias = rescale ? final.lower - (initial.lower * scale) : 0;
+  for (uint32_t i = request->window; i < request->count; i++) {
+    output->keys[i] = i;
+    output->scores[i] = rescale ? (request->scores[i] * scale) + bias : request->scores[i];
+  }
+  output->count = request->count;
+  return NARSIL_OK;
+}
+
 narsil_status narsil_fuse(narsil_workspace *workspace, const narsil_fusion_request *request,
                           narsil_fusion_output *output) {
   if (workspace == NULL || !valid_request(request, output)) { return NARSIL_INVALID_ARGUMENT; }
@@ -181,12 +284,6 @@ narsil_status narsil_fuse(narsil_workspace *workspace, const narsil_fusion_reque
       scratch->scores[key] = (request->alpha * vector) + ((1 - request->alpha) * text);
     }
   }
-  sort_scores(scratch, request->id_ranks);
-  for (uint32_t position = 0; position < scratch->touched_count; position++) {
-    uint32_t key = scratch->order[position];
-    output->keys[position] = key;
-    output->scores[position] = scratch->scores[key];
-  }
-  output->count = scratch->touched_count;
+  emit_scores(scratch, request->id_ranks, output);
   return NARSIL_OK;
 }

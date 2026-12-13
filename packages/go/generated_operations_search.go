@@ -6,6 +6,32 @@ import (
 	"context"
 )
 
+// MultiQuery sends POST /multi-search: Search several indexes independently or return one merged page.
+//
+// Parameters:
+//   - body: The body that the server accepts at `POST /multi-search`.
+//
+// Answers:
+//   - HTTP 200: The server answered the request.
+func (o *Operations) MultiQuery(ctx context.Context, body HTTPMultiQuery, options ...CallOption) (*HTTPMultiResult, error) {
+	request := exchange{
+		method:     "POST",
+		path:       "/multi-search",
+		repeatable: true,
+	}
+	request.contentType = "application/json"
+	payload, err := encodeJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	request.payload = payload
+	answer, err := o.transport.exchange(ctx, request, options)
+	if err != nil {
+		return nil, err
+	}
+	return decodePointer[HTTPMultiResult](answer)
+}
+
 // Query sends POST /indexes/{name}/search: Search an index.
 //
 // Parameters:

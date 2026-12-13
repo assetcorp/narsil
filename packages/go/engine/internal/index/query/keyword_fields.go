@@ -39,7 +39,16 @@ func (f *fieldScoring) rank(names []string) {
 func (f *fieldScoring) load(names []string, query *KeywordQuery, averages []float64) {
 	count := len(names)
 	f.names = names
-	f.rank(names)
+	order := names
+	if query.Global != nil && len(query.Global.CommonFields) != 0 {
+		order = slices.Clone(names)
+		for i, path := range names {
+			if common, ok := query.Global.CommonFields[path]; ok {
+				order[i] = common
+			}
+		}
+	}
+	f.rank(order)
 	f.searchable = slices.Grow(f.searchable[:0], count)[:count]
 	f.partialMarks = slices.Grow(f.partialMarks[:0], count)[:count]
 	f.numbers = slices.Grow(f.numbers[:0], count*core.KeywordFieldNumberCols)[:count*core.KeywordFieldNumberCols]

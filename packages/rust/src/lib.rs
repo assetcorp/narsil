@@ -42,6 +42,7 @@ pub mod replication {
 }
 #[doc(hidden)]
 pub mod partitions {
+    pub use crate::engine::query::multi::{cluster::*, merged_binding, validate_multi_request};
     pub use crate::engine::{
         PartitionQuery, PartitionStatistics, StatsExpansion, SuppliedStatistics,
     };
@@ -79,6 +80,10 @@ pub use config::{
 pub use durability::persistence::{FilesystemPersistence, MemoryPersistence, PersistenceAdapter};
 #[doc(hidden)]
 pub use durability::platform::rename_replacing;
+pub use engine::query::multi::{
+    IndependentEntry, IndexedGroup, IndexedHit, IndexedPin, MAX_SEARCHES, MergeOptions,
+    MergedResult, MultiQuery, MultiResult, MultiSearchMode, Ranking, SearchTarget,
+};
 pub use engine::{
     AnalysisChange, AnalysisSetting, BatchFailure, BatchResult, DocumentImportResult,
     DocumentProjection, DurabilityConfig, DurabilityMode, DurabilityTier, EarlierLayout,

@@ -21,7 +21,7 @@ pub(crate) use crate::error::index_not_found;
 use crate::error::{NarsilError, Result};
 pub(crate) use close::{close_index, closed_facts};
 pub(crate) use limits::enforce_limits;
-pub(crate) use reading::PreparedRead;
+pub(crate) use reading::{PreparedRead, ReadingIndex};
 pub(crate) use reopen::reopen_index;
 use residency::WritableIndex;
 pub(crate) use sweep::Sweeper;

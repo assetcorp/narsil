@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -20,12 +21,13 @@ type Narsil struct {
 	config      model.Config
 	idGenerator func() string
 
-	lifeMu   sync.Mutex
-	active   int
-	retired  retirements
-	closed   bool
-	drained  chan struct{}
-	shutdown sync.Once
+	lifeMu      sync.Mutex
+	active      int
+	multiActive int
+	retired     retirements
+	closed      bool
+	drained     chan struct{}
+	shutdown    sync.Once
 
 	indexesMu  sync.RWMutex
 	indexes    map[string]*indexEntry
@@ -56,6 +58,10 @@ type Narsil struct {
 // every index saved there before it returns, so the first call after New
 // sees them. The context bounds that loading.
 func New(ctx context.Context, config Config) (*Narsil, error) {
+	config.VectorSpaces = maps.Clone(config.VectorSpaces)
+	for name, fields := range config.VectorSpaces {
+		config.VectorSpaces[name] = maps.Clone(fields)
+	}
 	engine := &Narsil{
 		config:        config,
 		idGenerator:   config.IDGenerator,
@@ -253,6 +259,7 @@ func (n *Narsil) install(entry *indexEntry) {
 		return
 	}
 	slot.mu.Lock()
+	slot.identity = generateDocumentID()
 	slot.state = slotOpen
 	slot.failures, slot.nextReopenAt, slot.cachedErr = 0, time.Time{}, nil
 	slot.mu.Unlock()

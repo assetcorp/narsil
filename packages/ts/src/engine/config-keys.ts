@@ -17,6 +17,7 @@ const NARSIL_CONFIG_KEYS: Record<keyof NarsilConfig, true> = {
   workers: true,
   embedding: true,
   embeddingAdapters: true,
+  vectorSpaces: true,
   rerankAdapters: true,
   rerankTimeout: true,
   maxRerankWindow: true,

@@ -2,6 +2,9 @@ use narsil::{ErrorCode, Map, Value};
 
 use crate::errors::{Outcome, ServerError};
 
+mod options;
+pub(crate) use options::check_options;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Scalar {
     Text,

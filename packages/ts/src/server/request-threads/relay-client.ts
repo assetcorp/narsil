@@ -246,7 +246,8 @@ export function createRelayClient(port: MessagePort, touchIntervalMs: number): R
     },
     async request(route, ctx, onUnavailable) {
       if (ctx.abort.aborted) return
-      const stop = route === 'search' || route === 'preflight' ? responseStopOf(ctx.abort) : undefined
+      const stop =
+        route === 'search' || route === 'preflight' || route === 'multiQuery' ? responseStopOf(ctx.abort) : undefined
       let reply: RelayReply | null
       let sentRequestId = 0
       const body = relayedBody(ctx.rawBody, onUnavailable !== undefined)
@@ -284,6 +285,7 @@ export function createRelayClient(port: MessagePort, touchIntervalMs: number): R
               spooledBody:
                 ctx.spooledBody === null ? null : { path: ctx.spooledBody.path, bytes: ctx.spooledBody.bytes },
               hookContext: ctx.hookContext,
+              accessExpiresAt: ctx.accessExpiresAt,
               requestHeaders: { ...ctx.requestHeaders },
             }
           }, body.moved).then(resolve, reject)

@@ -41,6 +41,8 @@ pub const REPLICATION_INSYNC_CONFIRM: &str = "replication.insync_confirm";
 pub const REPLICATION_PRIMARY_RESIGN: &str = "replication.primary_resign";
 /// The first phase of a search, which names the partitions to search.
 pub const QUERY_SEARCH: &str = "query.search";
+pub const QUERY_MULTI: &str = "query.multi";
+pub const QUERY_MULTI_RESULT: &str = "query.multi_result";
 /// The answer to a `query.search`, with scored document ids and facet counts.
 pub const QUERY_SEARCH_RESULT: &str = "query.search_result";
 /// A request for the term statistics of named partitions, which a distributed-frequency search sends first.
@@ -102,7 +104,7 @@ pub const SUGGESTIONS_COUNTS: &str = "suggestions.counts";
 /// A request that the controller build the query suggestions of an index.
 pub const SUGGESTIONS_BUILD: &str = "suggestions.build";
 
-const SPECIFIED: [&str; 51] = [
+const SPECIFIED: [&str; 53] = [
     CLUSTER_PING,
     CLUSTER_PONG,
     REPLICATION_FORWARD,
@@ -124,6 +126,8 @@ const SPECIFIED: [&str; 51] = [
     REPLICATION_INSYNC_CONFIRM,
     REPLICATION_PRIMARY_RESIGN,
     QUERY_SEARCH,
+    QUERY_MULTI,
+    QUERY_MULTI_RESULT,
     QUERY_SEARCH_RESULT,
     QUERY_STATS,
     QUERY_STATS_RESULT,

@@ -8,18 +8,13 @@ import {
   splitWorkerBudget,
   workersEnabledByDefault,
 } from '#platform/worker-copies-host'
-import type { SearchPatternWork } from '../../core/pattern-index/work-meter'
-import type { FanOutResult } from '../../partitioning/fan-out'
 import type { MainCopyQueries, NarsilConfig } from '../../types/config'
-import type { GlobalStatistics } from '../../types/internal'
 import type { MemoryStats, WorkerCopyReport } from '../../types/memory'
-import type { BM25Params } from '../../types/schema'
-import type { QueryParams } from '../../types/search'
 import type { VectorWorkerCopyPolicy } from '../../vector/vector-index/shared'
 import type { DirectExecutorExtensions } from '../../workers/direct-executor'
 import type { Executor } from '../../workers/executor'
 import { DEFAULT_MAX_THREADS_LEFT_RUNNING } from '../../workers/liveness/constants'
-import type { WorkerAction, WorkerHitReads } from '../../workers/protocol'
+import type { WorkerAction } from '../../workers/protocol'
 import { transferIndexToPool } from '../worker-resync'
 import { awaitCompactions, cancelIdleMerge, maybeCompactSegments, scheduleIdleMerge } from './compaction'
 import { isIndexBusy, noteAccess, startIdleSweep, stopIdleSweep } from './idle'
@@ -330,16 +325,8 @@ export function createWorkerOrchestrator(
     isIndexBusy: (indexName: string): boolean => isIndexBusy(state, indexName),
     buildSegments: (requests: SegmentBuildRequest[]): Promise<BuiltSegment[] | null> => buildSegments(state, requests),
     segmentBuildConcurrency: (indexName: string): number => segmentBuildConcurrency(state, indexName),
-    searchViaWorker: (
-      indexName: string,
-      params: QueryParams,
-      globalStats: GlobalStatistics | undefined,
-      partitionIds: number[] | undefined,
-      patternWork: SearchPatternWork,
-      bm25: BM25Params | undefined,
-      reads?: WorkerHitReads,
-    ): Promise<FanOutResult | null> =>
-      searchViaWorker(state, indexName, params, globalStats, partitionIds, patternWork, bm25, reads),
+    searchViaWorker: searchViaWorker.bind(undefined, state, 'query'),
+    searchMergedViaWorker: searchViaWorker.bind(undefined, state, 'mergedQuery'),
     hasWorkerPool: (): boolean => state.workerPool !== null,
     mainCopyQueries: (): MainCopyQueries => state.mainCopyQueries ?? 'lone',
     shareMainThread: (): void => {

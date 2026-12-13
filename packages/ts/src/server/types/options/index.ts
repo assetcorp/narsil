@@ -42,11 +42,13 @@ export interface RequestDenial {
 }
 
 /**
- * Returned by an {@link OnRequestHook} to admit a request under a credential
- * that expires. The server closes a device sync feed or a change feed with
- * close code 4401 at `expiresAt`, so that the peer has to reconnect with a
- * fresh credential, and it treats the grant on every other route as
- * `undefined`.
+ * The server uses the earliest expiry across the multi-search request and
+ * its index checks. If access expires before the server sends the results,
+ * the server rejects the request with `FORBIDDEN`.
+ *
+ * When a credential expires, the server closes a device sync feed or a
+ * change feed with code 4401. For other routes, reject expired credentials
+ * in your {@link OnRequestHook} because the server ignores `expiresAt`.
  *
  * @public
  */
@@ -56,17 +58,19 @@ export interface RequestGrant {
 }
 
 /**
- * Runs before every routed request, which is where authentication, rate
- * limiting, and any other admission rule goes. It also runs on the upgrade
- * of a device sync feed or a change feed, where a browser can carry its
- * credential as a `Sec-WebSocket-Protocol` value after `narsil.sync.v1` or
- * `narsil.changes.v1`, because a browser can set no other header on a
- * WebSocket.
+ * Use this hook to check access before the server admits a request.
+ * For `POST /multi-search`, the server also calls the hook with the search
+ * path of each distinct index before it opens any index. A refusal on any
+ * path blocks the whole request.
+ *
+ * The server also calls the hook when a client opens a device sync feed
+ * or a change feed. A browser can send its credential in
+ * `Sec-WebSocket-Protocol` after `narsil.sync.v1` or `narsil.changes.v1`.
  *
  * @param ctx - The request's method, path, headers, and peer address.
- * @returns A {@link RequestDenial} to reject the request, a
- * {@link RequestGrant} to let it through until its credential expires, or
- * `undefined` to let it through.
+ * @returns Return a {@link RequestDenial} to reject the request or `undefined`
+ * to allow it. Return a {@link RequestGrant} to set an expiry for a feed or
+ * a multi-search.
  *
  * @public
  */

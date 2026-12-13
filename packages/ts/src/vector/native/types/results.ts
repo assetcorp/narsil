@@ -1,5 +1,22 @@
 /** The native operations that assemble search results. @internal */
 export interface NativeResultCore {
+  /** Combines counts and error bounds in unsigned 64-bit columns and writes the kept keys in facet order. */
+  mergeWideFacets?(
+    keys: Uint32Array,
+    counts: BigUint64Array,
+    ranks: Uint32Array,
+    ascending: boolean,
+    order: Uint32Array,
+    totals: BigUint64Array,
+  ): number
+  /** Orders each pair of UTF-16 document and index strings and gives equal pairs the same rank. */
+  identityRanks?(units: Uint16Array, offsets: Uint32Array, ranks: Uint32Array): number
+  /** Selects a page and returns the count, last ordinary position plus one, and continuation flag before its positions. */
+  selectMergedPage?(eligible: Uint8Array, offset: number, positions: Uint32Array): number
+  /** Writes the weighted scores in rank order and returns zero on success. */
+  rankWeights?(weight: number, k: number, scores: Float64Array): number
+  /** Adds the rows of integer statistics into one row and rejects totals above the exact transport range. */
+  sumStatistics?(parts: BigUint64Array, totals: BigUint64Array): number
   /**
    * Places pins in a ranking and returns the source position of each entry.
    *

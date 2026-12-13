@@ -21,7 +21,8 @@ import {
   typoMatchesFor,
 } from './group-scoring'
 import { multiTermTopK, prunableMultiTermLists } from './multi-term-topk'
-import type { PhraseMatches, PhraseRows } from './phrase-matching'
+import { type NativeKeywordSearch, nativeKeywordSearch } from './native-keywords'
+import type { PhraseRows } from './phrase-matching'
 import { postingColumns } from './posting-columns'
 import { addScore, beginScoring, createScoreBuffer, topKFromBuffer } from './score-buffer'
 import {
@@ -35,27 +36,25 @@ import { prunableSingleTermList, singleTermTopK } from './single-term-topk'
 import { termCoverage } from './term-coverage'
 import type { PartitionReadState } from './utils'
 
+export { installNativeKeywordSearch } from './native-keywords'
 export { prunableSingleTermList } from './single-term-topk'
 
 type ResolvedMatch = ResolvedTokenPostings['matches'][number]
-
-export type NativeKeywordSearch = (
-  state: PartitionReadState,
-  params: InternalSearchParams,
-  phraseMatches: PhraseMatches | null,
-) => InternalSearchResult | null
-
-let nativeKeywordSearch: NativeKeywordSearch | null = null
-
-export function installNativeKeywordSearch(search: NativeKeywordSearch): void {
-  nativeKeywordSearch = search
-}
 
 function globalDocFreqFor(docFreqs: Record<string, number>, term: string, fallback: number): number {
   return Object.hasOwn(docFreqs, term) ? docFreqs[term] : fallback
 }
 
 export function searchFulltext(state: PartitionReadState, params: InternalSearchParams): InternalSearchResult {
+  return scoreFulltext(state, params, state.fieldNameTable.names, nativeKeywordSearch)
+}
+
+export function scoreFulltext(
+  state: PartitionReadState,
+  params: InternalSearchParams,
+  fieldOrder: readonly string[],
+  nativeSearch: NativeKeywordSearch | null,
+): InternalSearchResult {
   const {
     queryTokens,
     termGroups,
@@ -86,7 +85,7 @@ export function searchFulltext(state: PartitionReadState, params: InternalSearch
 
   const fieldNames = state.fieldNameTable.names
   const resolver = state.docStore.resolver()
-  const fieldScoring = loadFieldScoring(state, fields, boost, avgFieldLengths, bm25Params)
+  const fieldScoring = loadFieldScoring(state, fields, boost, avgFieldLengths, bm25Params, fieldOrder)
   const { searchable, boosts, averageLengths, lengthColumns, k1s, bs, boundPairs, nameRanks } = fieldScoring
   const onePair = boundPairs.length === 2
   const onlyK1 = boundPairs[0]
@@ -107,7 +106,7 @@ export function searchFulltext(state: PartitionReadState, params: InternalSearch
   if (phraseMatches !== null && bitsetIsEmpty(phraseMatches.matched)) {
     return { scored: [], totalMatched: 0 }
   }
-  const inTheCore = nativeKeywordSearch?.(state, params, phraseMatches)
+  const inTheCore = nativeSearch?.(state, params, phraseMatches, fieldOrder)
   if (inTheCore) return inTheCore
   const filterBitset = phraseMatches?.matched ?? params.filterBitset
 

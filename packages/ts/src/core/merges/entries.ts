@@ -10,6 +10,7 @@ export function mergeEntries<Entry extends RankedEntry>(
   limit: number,
   compareRanks: (left: Entry, right: Entry) => number,
   scored: boolean,
+  identityRanks?: (entries: readonly Entry[]) => Uint32Array | undefined,
 ): Entry[] {
   let count = 0
   for (const entries of arrays) count += entries.length
@@ -29,14 +30,18 @@ export function mergeEntries<Entry extends RankedEntry>(
     }
   }
   offsets[arrays.length] = count
-  const ordered = new Uint32Array(count)
-  for (let index = 0; index < count; index++) ordered[index] = index
-  ordered.sort((left, right) => compareRanks(entries[left], entries[right]))
-  const ranks = new Uint32Array(count)
-  let rank = 0
-  for (let index = 0; index < count; index++) {
-    if (index > 0 && compareRanks(entries[ordered[index - 1]], entries[ordered[index]]) !== 0) rank++
-    ranks[ordered[index]] = rank
+  const ranks = identityRanks?.(entries) ?? ranksOf(entries, compareRanks)
+  function ranksOf(entries: Entry[], compareRanks: (a: Entry, b: Entry) => number) {
+    const ordered = new Uint32Array(count)
+    for (let index = 0; index < count; index++) ordered[index] = index
+    ordered.sort((left, right) => compareRanks(entries[left], entries[right]))
+    const ranks = new Uint32Array(count)
+    let rank = 0
+    for (let index = 0; index < count; index++) {
+      if (index > 0 && compareRanks(entries[ordered[index - 1]], entries[ordered[index]]) !== 0) rank++
+      ranks[ordered[index]] = rank
+    }
+    return ranks
   }
   const needed = Math.min(count, limit)
   const lists = new Uint32Array(needed)

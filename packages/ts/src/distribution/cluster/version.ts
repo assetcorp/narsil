@@ -1,4 +1,5 @@
-export const SPEC_VERSION = '1.6'
+export const SPEC_VERSION = '1.7'
+export const MULTI_SEARCH_SPEC_VERSION = '1.7'
 export const PHRASE_SEARCH_SPEC_VERSION = '1.1'
 export const BM25_TUNING_SPEC_VERSION = '1.1'
 export const BACKUP_SPEC_VERSION = '1.2'

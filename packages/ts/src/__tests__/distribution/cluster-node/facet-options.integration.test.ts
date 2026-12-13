@@ -96,7 +96,66 @@ describe('facet ranges and lowest-first facets across a cluster', () => {
     const local = await single.query('boots', params)
     expect(clustered.count).toBe(local.count)
     expect(clustered.facets).toEqual(local.facets)
+    const independent = await router.multiQuery({ searches: [{ index: 'boots', query: params }] })
+    expect(independent.results).toMatchObject([
+      { index: 'boots', result: { count: local.count, facets: local.facets } },
+    ])
+    const { facets, limit, ...query } = params
+    const combined = await router.multiQuery({
+      mode: 'merged',
+      searches: [{ index: 'boots', query }],
+      merge: { facets, limit },
+    })
+    expect(combined.count).toBe(local.count)
+    expect(combined.facets).toEqual(local.facets)
+    expect(combined.coverage).toEqual({
+      totalPartitions: PARTITION_COUNT,
+      queriedPartitions: PARTITION_COUNT,
+      timedOutPartitions: 0,
+      failedPartitions: 0,
+    })
   }
+
+  it('keeps the original rank of a group member beyond the page in each index', async () => {
+    await router.createIndex('shoes', { schema: SCHEMA }, { partitionCount: PARTITION_COUNT, replicationFactor: 0 })
+    await waitForActiveAllocation(coordinator, 'shoes')
+    const docs = bootDocuments().map(doc => ({ ...doc, id: String(doc.id), brand: String(doc.brand) }))
+    expect((await router.insertBatch('shoes', docs)).failed).toEqual([])
+    const query = {
+      term: 'trail',
+      scoring: 'dfs' as const,
+      includeScoreComponents: true,
+      document: { include: ['brand'] },
+    }
+    const result = await router.multiQuery({
+      mode: 'merged',
+      searches: [
+        { index: 'boots', query },
+        { index: 'shoes', query, weight: 2 },
+      ],
+      merge: { ranking: 'rank', limit: 1, group: { fields: ['brand'], maxPerGroup: 2 } },
+    })
+    const ranked = docs.sort((a, b) => (a.id < b.id ? -1 : 1))
+    const expected = ranked
+      .flatMap(({ id, brand }, i) =>
+        ['boots', 'shoes'].map(index => ({
+          id,
+          index,
+          document: { brand },
+          score: (index === 'boots' ? 1 : 2) / (61 + i),
+        })),
+      )
+      .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
+    expect(result.hits).toMatchObject(expected.slice(0, 1))
+    expect(result.groups).toMatchObject(
+      [...new Set(expected.map(row => row.document.brand))].map(brand => ({
+        values: { brand },
+        hits: expected.filter(row => row.document.brand === brand).slice(0, 2),
+      })),
+    )
+    for (const group of result.groups ?? [])
+      for (const hit of group.hits) expect(hit.scoreComponents?.termFrequencies['title:trail']).toBe(1)
+  }, 30_000)
 
   it('counts price ranges and the rarest brands exactly as one engine does', async () => {
     await expectSameFacets({

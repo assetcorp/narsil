@@ -20,7 +20,11 @@ impl ClusterNode {
         name: &str,
         adapter: Arc<dyn RerankAdapter>,
     ) -> ClusterResult<()> {
-        Ok(self.inner.rerank.register(name, adapter)?)
+        self.inner.rerank.register(name, adapter.clone())?;
+        crate::controller::lock(&self.inner.multi.settings)
+            .rerank_adapters
+            .insert(name.to_owned(), adapter);
+        Ok(())
     }
 
     /// Returns the most hits that one search through this node may rerank, as

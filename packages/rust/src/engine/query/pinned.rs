@@ -1,10 +1,43 @@
 use std::collections::HashMap;
 
+use super::documents::{Location, QuerySnapshots};
 use super::params::Pin;
+use super::scope::QueryScope;
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::ffi;
 use crate::native::status::core_refused;
 use crate::native::workspace::with_workspace;
+
+#[derive(Default)]
+pub(super) struct PinAccess {
+    segments: HashMap<(usize, u32, u32), Vec<u32>>,
+}
+
+impl PinAccess {
+    pub(super) fn permits(
+        &mut self,
+        target: usize,
+        scope: &QueryScope,
+        snapshots: &QuerySnapshots,
+        loc: Location,
+    ) -> Result<bool> {
+        if !scope.filters() {
+            return Ok(true);
+        }
+        let bits = match self.segments.entry((target, loc.partition, loc.segment)) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let Some(entry) = snapshots.entry(loc) else {
+                    return Ok(false);
+                };
+                e.insert(scope.segment_bits(entry)?.unwrap_or_default())
+            }
+        };
+        Ok(bits
+            .get((loc.ordinal / 32) as usize)
+            .is_some_and(|word| word & (1 << (loc.ordinal % 32)) != 0))
+    }
+}
 
 const MAX_PLACED_ENTRIES: usize = i32::MAX as usize;
 

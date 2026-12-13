@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ClusterCoordinator } from '../../../distribution/coordinator'
 import { generateTlsBundles, type TlsBundles } from '../../distribution/transport/tcp-tls/fixtures'
 import { placementFaults } from './allocation-oracle'
+import { EXPECTED_SPEC_VERSION } from './constants'
 import { type EtcdMembers, startEtcdMembers } from './etcd-members'
 import { type Fleet, RUST_NODE_VARIABLE, startFleet } from './fleet'
 import { connectCoordinator, createIndex, insertEntries, leaseHolder, searchCount, waitFor } from './mixed-cluster'
@@ -136,7 +137,9 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined).each(['tcp', 'grp
       expect(refused).toBeInstanceOf(Error)
       const output = started().fleet.nodes[RUST_NODE_ON_ANOTHER_MAJOR]?.output() ?? ''
       expect(output).toContain('NODE_VERSION_INCOMPATIBLE')
-      expect(output).toContain(`the active controller '${nodeIdOf(FIRST_RUST_CONTROLLER)}' follows 1.6`)
+      expect(output).toContain(
+        `the active controller '${nodeIdOf(FIRST_RUST_CONTROLLER)}' follows ${EXPECTED_SPEC_VERSION}`,
+      )
       const registered = (await started().coordinator.listNodes()).map(node => node.version)
       expect(registered).not.toContain('2.0')
     }, 120_000)

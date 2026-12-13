@@ -51,7 +51,7 @@ const ROUTES_THAT_NO_ONE_CLIENT_METHOD_COVERS = new Set([
   'writeBatch',
   'importNdjson',
 ])
-const REPEATABLE_OPERATIONS = ['getMultiple', 'listDocuments', 'preflight', 'query', 'suggest']
+const REPEATABLE_OPERATIONS = ['getMultiple', 'listDocuments', 'multiQuery', 'preflight', 'query', 'suggest']
 const FIELD_TYPES_WITH_NO_OPTIONS = [
   'number',
   'boolean',

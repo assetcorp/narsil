@@ -84,7 +84,7 @@ function byScoreThenId(left: ScoredDocument, right: ScoredDocument): number {
   return compareScores(left.score, right.score) || compareCodePoints(left.docId, right.docId)
 }
 
-function pageOf(
+export function pageOf(
   state: PartitionReadState,
   written: KeywordOutput,
   count: number,
@@ -134,6 +134,7 @@ function plannedRequest(
   phraseMatches: PhraseMatches | null,
   storage: SegmentStorage,
   capacity: number,
+  fieldOrder: readonly string[],
 ): { request: KeywordRequest; labels: readonly string[] } {
   const { queryTokens, globalStats, maxResults, termMatch } = params
   const fields = loadKeywordFields(
@@ -143,6 +144,7 @@ function plannedRequest(
     globalStats?.averageFieldLengths ?? state.stats.averageFieldLengths,
     params.bm25Params,
     params.partialFields,
+    fieldOrder,
   )
   builder.begin(storage.pool)
   const planned = planKeywordSlots(state, params, builder, phraseMatches)
@@ -171,6 +173,17 @@ export function searchInTheCore(
   state: PartitionReadState,
   params: InternalSearchParams,
   phraseMatches: PhraseMatches | null,
+  fieldOrder: readonly string[],
+): InternalSearchResult | null {
+  return scoreKeywordPage(state, params, phraseMatches, fieldOrder, pageOf)
+}
+
+export function scoreKeywordPage(
+  state: PartitionReadState,
+  params: InternalSearchParams,
+  phraseMatches: PhraseMatches | null,
+  fieldOrder: readonly string[],
+  selectPage: typeof pageOf,
 ): InternalSearchResult | null {
   if (!nativeSearchCoreIsEnabled()) return null
   const core = loadNativeCore()
@@ -180,10 +193,19 @@ export function searchInTheCore(
 
   const capacity = state.docStore.internalIdCapacity()
   const written = outputFor(capacity)
-  const components = componentsScoredByTheCore(core, state, params, phraseMatches, storage, capacity, written)
+  const components = componentsScoredByTheCore(
+    core,
+    state,
+    params,
+    phraseMatches,
+    storage,
+    capacity,
+    written,
+    fieldOrder,
+  )
   if (components === undefined) return null
   const totalMatched = written.outcome[OUTCOME_TOTAL_MATCHED]
-  const scored = pageOf(state, written, written.outcome[OUTCOME_COUNT], params.maxResults, components)
+  const scored = selectPage(state, written, written.outcome[OUTCOME_COUNT], params.maxResults, components)
   const result: InternalSearchResult =
     params.collectMatchedSet === undefined
       ? { scored, totalMatched }
@@ -202,9 +224,10 @@ function componentsScoredByTheCore(
   storage: SegmentStorage,
   capacity: number,
   written: KeywordOutput,
+  fieldOrder: readonly string[],
 ): Map<number, ScoreComponents> | null | undefined {
   try {
-    const { request, labels } = plannedRequest(state, params, phraseMatches, storage, capacity)
+    const { request, labels } = plannedRequest(state, params, phraseMatches, storage, capacity, fieldOrder)
     if (!scoredByTheCore(core, request, written)) return undefined
     if (params.collectComponents === false) return null
     const count = written.outcome[OUTCOME_COUNT]

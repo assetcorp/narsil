@@ -6,6 +6,7 @@ import type { ChangesOperations } from './changes'
 import type { NarsilEventMap } from './events'
 import type { IndexLifecycleOperations } from './lifecycle'
 import type { MemoryStats } from './memory'
+import type { MultiSearchOperations } from './multi-search'
 import type {
   DocumentImportResult,
   IndexInfo,
@@ -39,17 +40,15 @@ export interface SnapshotOptions {
 }
 
 /**
- * The search engine, and everything you do with it.
- *
- * One instance holds every index you create, so an application usually keeps a
- * single engine for its lifetime and reaches each index by name. Build one
- * with {@link createNarsil}. Its write, open and close, synonym, analysis, BM25,
+ * Search one or more indexes in the same engine.
+ * Use {@link createNarsil} to open one engine for all your indexes.
+ * Its write, open and close, synonym, analysis, BM25,
  * device sync, change capture, vector maintenance, and adapter registration
  * methods come from {@link DocumentWriteOperations},
  * {@link IndexLifecycleOperations}, {@link SynonymOperations},
  * {@link AnalysisOperations}, {@link BM25Operations}, {@link SyncOperations},
- * {@link ChangesOperations}, {@link VectorMaintenanceOperations}, and
- * {@link AdapterRegistrationOperations}.
+ * {@link ChangesOperations}, {@link VectorMaintenanceOperations},
+ * {@link AdapterRegistrationOperations}, and {@link MultiSearchOperations}.
  *
  * @public
  */
@@ -62,7 +61,8 @@ export interface Narsil
     SyncOperations,
     ChangesOperations,
     VectorMaintenanceOperations,
-    AdapterRegistrationOperations {
+    AdapterRegistrationOperations,
+    MultiSearchOperations {
   /**
    * Creates an index you can insert documents into and query.
    *

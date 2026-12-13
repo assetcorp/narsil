@@ -1,5 +1,5 @@
 import type { NarsilConfig } from '../../types/config'
-import { DEFAULT_COPY_IDLE_TIMEOUT_MS } from './constants'
+import { DEFAULT_COPY_IDLE_TIMEOUT_MS } from '../constants'
 import type { IndexRegistry, WorkerOrchestrator } from './types'
 
 export function createLocalOrchestrator(config: NarsilConfig | undefined, indexes: IndexRegistry): WorkerOrchestrator {
@@ -24,6 +24,7 @@ export function createLocalOrchestrator(config: NarsilConfig | undefined, indexe
     buildSegments: () => Promise.resolve(null),
     segmentBuildConcurrency: () => 0,
     searchViaWorker: () => Promise.resolve(null),
+    searchMergedViaWorker: () => Promise.resolve(null),
     hasWorkerPool: () => false,
     mainCopyQueries: () => mainCopyQueries ?? 'lone',
     shareMainThread() {

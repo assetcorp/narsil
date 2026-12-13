@@ -35,6 +35,7 @@ type BM25 struct {
 }
 
 type Statistics struct {
+	CommonFields        map[string]string
 	TotalDocuments      float64
 	FieldLengths        map[string]float64
 	AverageLengths      map[string]float64

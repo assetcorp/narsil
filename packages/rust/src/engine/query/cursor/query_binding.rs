@@ -1,3 +1,6 @@
+mod merged;
+pub use merged::merged_binding;
+
 use super::binding::{
     ABSENT_TAG, FALSE_TAG, LIST_TAG, MAP_TAG, TRUE_TAG, write_length, write_number, write_string,
     write_value,

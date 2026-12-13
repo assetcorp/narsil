@@ -15,7 +15,9 @@ use crate::value::Value;
 pub(crate) struct QueryScope {
     filter: Option<CompiledFilter>,
     meter: WorkMeter,
+    shared: Option<std::sync::Arc<WorkMeter>>,
     confined: bool,
+    pub(crate) common: Option<std::sync::Arc<std::collections::BTreeMap<String, String>>>,
 }
 
 /// The bitset of the live ordinals that a filter accepts in each segment of one partition, in segment order.
@@ -57,8 +59,34 @@ impl QueryScope {
         Ok(QueryScope {
             filter,
             meter: WorkMeter::within(limits),
+            shared: None,
             confined: false,
+            common: None,
         })
+    }
+
+    pub(crate) fn sharing(mut self, meter: std::sync::Arc<WorkMeter>) -> Self {
+        self.shared = Some(meter);
+        self
+    }
+
+    pub(crate) fn common_fields(
+        mut self,
+        fields: &std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        if !fields.is_empty() {
+            self.common = Some(std::sync::Arc::new(
+                fields
+                    .iter()
+                    .map(|(common, path)| (path.clone(), common.clone()))
+                    .collect(),
+            ));
+        }
+        self
+    }
+
+    fn meter(&self) -> &WorkMeter {
+        self.shared.as_deref().unwrap_or(&self.meter)
     }
 
     pub(crate) fn confined_to_partitions(mut self, confined: bool) -> QueryScope {
@@ -72,7 +100,7 @@ impl QueryScope {
 
     /// Returns the word that the engine sets to stop every search in flight.
     pub(crate) fn stop(&self) -> &SearchStop {
-        self.meter.stop()
+        self.meter().stop()
     }
 
     /// Returns true where the search carries a filter.
@@ -82,14 +110,14 @@ impl QueryScope {
 
     /// Returns the phrase work of the search, counted against the meter of its pattern tests.
     pub(crate) fn phrase_work(&self) -> MeteredWork<'_> {
-        MeteredWork::new(&self.meter)
+        MeteredWork::new(self.meter())
     }
 
     /// Returns the bitset of the live ordinals of `entry` that the filter accepts, or `None` without a filter.
     pub(crate) fn segment_bits(&self, entry: &SegmentEntry) -> Result<Option<Vec<u32>>> {
         match &self.filter {
             None => Ok(None),
-            Some(filter) => filter.evaluate_segment(entry, &self.meter).map(Some),
+            Some(filter) => filter.evaluate_segment(entry, self.meter()).map(Some),
         }
     }
 

@@ -45,6 +45,7 @@ pub(super) fn operation_of(route: Route) -> &'static str {
         Patch => "update",
         Remove => "remove",
         Search => "query",
+        MultiSearch => "multiQuery",
         Preflight => "preflight",
         Suggest => "suggest",
         Checkpoint => "checkpoint",

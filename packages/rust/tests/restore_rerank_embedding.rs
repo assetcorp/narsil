@@ -5,8 +5,9 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use narsil::{
-    AdapterSetting, DurabilityConfig, EmbeddingConfig, ErrorCode, IndexConfig, Map, Narsil,
-    NarsilConfig, QueryParams, RerankConfig, Storage, Value, VectorQuery, parse_json,
+    AdapterSetting, DurabilityConfig, EmbeddingConfig, ErrorCode, IndexConfig, Map, MergeOptions,
+    MultiQuery, MultiSearchMode, Narsil, NarsilConfig, QueryParams, RerankConfig, SearchTarget,
+    Storage, Value, VectorQuery, parse_json,
 };
 use support::ScratchDirectory;
 use support::adapters::{EmbedWith, RerankWith};
@@ -135,10 +136,38 @@ fn require_embedding_from_rerank(preflight: bool) {
         .recv_timeout(CALLBACK_TIMEOUT)
         .expect("the nested search reaches its embedding callback");
     assert_eq!(finishing.recv_timeout(CALLBACK_TIMEOUT).unwrap(), 1);
-    target.shutdown().unwrap();
     let error = outcome.expect_err("the outer query refuses once every rerank call restores");
     assert_eq!(error.code(), ErrorCode::WORKER_BUSY, "{error}");
     assert_eq!(reranks.load(Ordering::SeqCst), QUERY_RERANKS_BEFORE_REFUSAL);
+    if !preflight {
+        let merged = target.multi_query(&MultiQuery {
+            mode: Some(MultiSearchMode::Merged),
+            searches: vec![SearchTarget {
+                index: INDEX.into(),
+                query: QueryParams {
+                    term: Some("wanted".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            merge: Some(MergeOptions {
+                rerank: Some(RerankConfig {
+                    adapter: "searching".into(),
+                    fields: vec!["title".into()],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+        });
+        let error =
+            merged.expect_err("the merged query refuses the index that the reranker replaced");
+        assert_eq!(error.code(), ErrorCode::MULTI_SEARCH_NOT_READY, "{error}");
+        assert_eq!(
+            reranks.load(Ordering::SeqCst),
+            QUERY_RERANKS_BEFORE_REFUSAL + 1
+        );
+    }
+    target.shutdown().unwrap();
 }
 
 #[test]

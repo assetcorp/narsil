@@ -144,12 +144,14 @@ type TokenVisitor<'a> = dyn FnMut(&str, u32, Option<&str>, &str) + 'a;
 pub(crate) struct Analyser {
     language: Language,
     stop_words: Option<Arc<CoreStopWords>>,
+    custom_stops: Option<Arc<HashSet<String>>>,
     sets_stop_words: bool,
     tokenizer: Option<Arc<dyn Tokenizer>>,
 }
 
 impl Analyser {
     pub(crate) fn new(language: Language, resolved: &ResolvedAnalysis) -> Result<Analyser> {
+        let mut custom_stops = None;
         let stop_words = match &resolved.stop_words {
             None => None,
             Some(stop_words) => {
@@ -159,18 +161,30 @@ impl Analyser {
                 {
                     None
                 } else {
-                    Some(Arc::new(CoreStopWords::of(
-                        words.iter().map(String::as_str),
-                    )?))
+                    let compiled = CoreStopWords::of(words.iter().map(String::as_str))?;
+                    custom_stops = Some(Arc::new(words));
+                    Some(Arc::new(compiled))
                 }
             }
         };
         Ok(Analyser {
             language,
             stop_words,
+            custom_stops,
             sets_stop_words: resolved.stop_words.is_some(),
             tokenizer: resolved.tokenizer.clone(),
         })
+    }
+
+    pub(crate) fn compatible(&self, other: &Self) -> bool {
+        self.language.name() == other.language.name()
+            && self.language.revision() == other.language.revision()
+            && self.custom_stops == other.custom_stops
+            && match (&self.tokenizer, &other.tokenizer) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
     }
 
     pub(crate) fn sets_tokenizer_or_stop_words(&self) -> bool {

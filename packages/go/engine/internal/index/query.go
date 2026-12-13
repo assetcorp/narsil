@@ -24,6 +24,7 @@ type preparedQuery struct {
 	filters       *filterRun
 	reads         *queryReads
 	term          *analysedTerm
+	borrowedWork  bool
 	vectorOnly    bool
 	hybrid        bool
 	ctx           context.Context
@@ -44,7 +45,7 @@ func (q *preparedQuery) close() {
 		q.reads.release()
 		q.reads = nil
 	}
-	if q.work != nil {
+	if q.work != nil && !q.borrowedWork {
 		q.work.Close()
 		q.work = nil
 	}
@@ -81,10 +82,12 @@ func groupFieldsOf(params *model.QueryParams) []string {
 
 func (ix *Index) prepareQuery(request model.QueryParams, options QueryOptions) (*preparedQuery, error) {
 	prepared := &preparedQuery{
-		limit:       cursor.ClampLimit(request.Limit),
-		offset:      cursor.ClampOffset(request.Offset),
-		phraseReady: options.PhraseReady,
-		binding:     cursor.NewQueryBinding(options.CursorParams.Or(request)),
+		limit:        cursor.ClampLimit(request.Limit),
+		offset:       cursor.ClampOffset(request.Offset),
+		phraseReady:  options.PhraseReady,
+		work:         options.work,
+		borrowedWork: options.work != nil,
+		binding:      cursor.NewQueryBinding(options.CursorParams.Or(request)),
 	}
 	if err := cursor.RequireWithinResultWindow(prepared.limit, prepared.offset); err != nil {
 		return nil, err
@@ -124,7 +127,9 @@ func (ix *Index) openQuery(ctx context.Context, prepared *preparedQuery) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	prepared.work = query.NewWork(ctx, ix.settings.SearchWorkCap)
+	if prepared.work == nil {
+		prepared.work = query.NewWork(ctx, ix.settings.SearchWorkCap)
+	}
 	if err := ix.openReads(prepared, groupFieldsOf(&prepared.params)); err != nil {
 		prepared.close()
 		return err
@@ -169,6 +174,9 @@ func (ix *Index) requireUsablePhrases(term analysedTerm, phraseReady func() erro
 }
 
 type QueryOptions struct {
+	work         *query.Work
+	visiblePins  *[]model.PinnedDocument
+	RestrictPins bool
 	CursorParams model.Optional[model.QueryParams]
 	PhraseReady  func() error
 }
@@ -203,6 +211,14 @@ func (ix *Index) QueryWith(ctx context.Context, request model.QueryParams, optio
 		return model.QueryResult{}, err
 	}
 	defer prepared.close()
+	if options.RestrictPins {
+		if err := ix.restrictPins(prepared); err != nil {
+			return model.QueryResult{}, err
+		}
+		if options.visiblePins != nil {
+			*options.visiblePins = prepared.params.Pinned
+		}
+	}
 	found, err := ix.rankedResults(prepared, pass)
 	if err != nil {
 		return model.QueryResult{}, stoppedSearchFailure(ctx, err)

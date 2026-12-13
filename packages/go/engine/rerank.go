@@ -110,7 +110,20 @@ func (n *Narsil) rerankScorer(ctx context.Context, name, query string, documents
 	stopWatch := context.AfterFunc(n.stopping, cancel)
 	defer stopWatch()
 	answered := make(chan rerankAnswer, 1)
-	go func() { answered <- callRerankAdapter(call, adapter, name, query, documents) }()
+	admission, _ := ctx.Value(multiAdmissionKey{}).(*multiAdmission)
+	if admission != nil && admission.owner == n {
+		if !admission.hold() {
+			return nil, narsilerr.New(CodeTooManyRequests, "The multi-search has too many unfinished adapter calls", nil)
+		}
+	} else {
+		admission = nil
+	}
+	go func() {
+		if admission != nil {
+			defer admission.release()
+		}
+		answered <- callRerankAdapter(call, adapter, name, query, documents)
+	}()
 	select {
 	case answer := <-answered:
 		if answer.err != nil {

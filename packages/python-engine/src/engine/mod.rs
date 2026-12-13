@@ -1,12 +1,13 @@
 mod documents;
 mod events;
 mod maintenance;
+mod multi;
 mod portability;
 mod search;
 mod suggestions;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use narsil::{ErrorCode, ListenerId, Narsil, NarsilError};
@@ -14,6 +15,7 @@ use pyo3::gc::{PyTraverseError, PyVisit};
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 
+pub(crate) use multi::SearchCancellation;
 pub(crate) use suggestions::PyQuerySuggestions;
 
 use crate::callbacks::functions::event_listener;
@@ -27,6 +29,7 @@ use crate::errors::to_py_err;
 pub(crate) struct EngineHandle {
     engine: Option<Narsil>,
     mark: EngineMark,
+    multi_requests: AtomicUsize,
 }
 
 impl EngineHandle {
@@ -106,6 +109,7 @@ impl PyNarsil {
             handle: Arc::new(EngineHandle {
                 engine: Some(engine),
                 mark: retained.engine(),
+                multi_requests: AtomicUsize::new(0),
             }),
             listeners: Mutex::new(HashMap::new()),
             next_listener: AtomicU64::new(1),

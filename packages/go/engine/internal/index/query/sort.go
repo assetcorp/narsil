@@ -137,6 +137,10 @@ func rankOfValue(column *core.SortColumn, value text.SortValue) (int32, error) {
 	return int32(low*2 + 1), nil
 }
 
+func SortValues(keys []text.SortValue) core.SortValues {
+	return anchorValues(keys, len(keys))
+}
+
 func anchorValues(anchor []text.SortValue, fields int) core.SortValues {
 	values := core.SortValues{
 		Kinds: make([]uint8, fields), Numbers: make([]float64, fields),

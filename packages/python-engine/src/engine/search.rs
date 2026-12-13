@@ -8,7 +8,7 @@ use crate::convert::query::{ConvertedQuery, converted_query};
 use crate::convert::results::{list_result, preflight_result, query_result, suggest_result};
 use crate::errors::to_py_err;
 
-fn text_refusal_on(
+pub(super) fn text_refusal_on(
     engine: &Narsil,
     index: &str,
     params_with_empty_text: &QueryParams,

@@ -52,7 +52,7 @@ async function embeddedFor(
   return embedQueryWithAdapterOf(indexName, params, core.requireIndex(indexName), signal, earlier)
 }
 
-function phraseReadinessOf(core: EngineCore, indexName: string, config: IndexConfig): () => void {
+export function phraseReadinessOf(core: EngineCore, indexName: string, config: IndexConfig): () => void {
   return () => {
     if (!core.analysisRebuild.isStale(indexName) || !holdsStringArrayField(config.schema)) return
     requireLoadedPhraseCode().refusePhraseUntilRebuilt(indexName, core.analysisRebuild.rebuildMode)
@@ -66,7 +66,7 @@ function scopedParams(params: QueryParams, options: ScopedReadOptions | undefine
   return { ...params, scoring: 'broadcast' }
 }
 
-function broadcastStatsFor(core: EngineCore, options: ScopedReadOptions | undefined) {
+export function broadcastStatsFor(core: EngineCore, options: ScopedReadOptions | undefined) {
   const supplied = options?.globalStats
   if (supplied !== undefined) {
     return () => supplied
@@ -111,6 +111,7 @@ async function queryUnderHold<T>(
         return executeQuery<T>(resolvedParams, {
           manager,
           pin: attempt.pin,
+          restrictPins: !!resolvedParams.pinned && core.pluginRegistry.hasHooks('beforeSearch'),
           turns: attempt,
           releaseRetrieval: attempt.releaseRetrieval,
           language: manager.language,

@@ -32,6 +32,8 @@ export function requireGroupableFields(
 }
 
 export interface GroupedDocuments {
+  ordered?: boolean
+  idRanks?: Uint32Array
   fieldValues(docId: string, fieldPaths: readonly string[]): unknown[] | undefined
   storedFields(docId: string, fieldPaths: readonly string[]): StoredFieldReference[] | undefined
   document(docId: string): AnyDocument | undefined
@@ -63,16 +65,8 @@ export function applyGrouping<T = AnyDocument>(
     hits.map(hit => documents.storedFields(hit.id, group.fields)),
     group.fields.length,
   )
-  const scores = Float64Array.from(hits, hit => hit.score ?? 0)
-  const order = Uint32Array.from(hits, (_, position) => position).sort((left, right) =>
-    compareCodePoints(hits[left].id, hits[right].id),
-  )
-  const idRanks = new Uint32Array(hits.length)
-  let rank = 0
-  for (let at = 0; at < order.length; at++) {
-    if (at > 0 && hits[order[at - 1]].id !== hits[order[at]].id) rank++
-    idRanks[order[at]] = rank
-  }
+  const scores = Float64Array.from(hits, (hit, i) => (documents.ordered ? -i : (hit.score ?? 0)))
+  const idRanks = documents.idRanks ?? ranksForGrouping(hits)
   const heads = new Uint32Array(hits.length)
   const offsets = new Uint32Array(hits.length + 1)
   const positions = new Uint32Array(hits.length)
@@ -103,6 +97,19 @@ export function applyGrouping<T = AnyDocument>(
   if (limit !== null && groups.length > limit) groups.length = limit
 
   return groups
+}
+
+function ranksForGrouping<T>(hits: Array<Hit<T>>) {
+  const order = Uint32Array.from(hits, (_, position) => position).sort((left, right) =>
+    compareCodePoints(hits[left].id, hits[right].id),
+  )
+  const idRanks = new Uint32Array(hits.length)
+  let rank = 0
+  for (let at = 0; at < order.length; at++) {
+    if (at > 0 && hits[order[at - 1]].id !== hits[order[at]].id) rank++
+    idRanks[order[at]] = rank
+  }
+  return idRanks
 }
 
 function reducedGroup(

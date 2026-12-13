@@ -1,6 +1,8 @@
 import { DEFAULT_PAGE_SIZE } from '../search/constants'
 
 export const MIN_DOCUMENTS_FOR_SEGMENTS = 64
+export const LIVE_TAIL_FREEZE_FLOOR = MIN_DOCUMENTS_FOR_SEGMENTS
+export const DEFAULT_COPY_IDLE_TIMEOUT_MS = 300_000
 export const BATCH_CHUNK_SIZE = 1000
 export const ANALYSIS_HOLD_APPLY_INTERVAL_MS = 100
 export const ANALYSIS_CHANGE_MEMBERS: readonly string[] = ['language', 'tokenizer', 'stopWords', 'foldMarks']

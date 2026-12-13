@@ -5,6 +5,49 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
 )
 
+type pinAccess map[int][][]uint32
+
+func (access pinAccess) permits(ix *Index, q *preparedQuery, id string) (bool, error) {
+	if q.filters == nil {
+		return true, nil
+	}
+	at := ix.partitionOf(id)
+	segment, ordinal, found, err := q.reads.reading.Snapshots[at].Locate(id)
+	if err != nil || !found {
+		return false, err
+	}
+	matched, ok := access[at]
+	if !ok {
+		views, err := q.reads.views.all()
+		if err != nil {
+			return false, err
+		}
+		matched, err = q.filters.evaluate(views[at])
+		if err != nil {
+			return false, err
+		}
+		access[at] = matched
+	}
+	return segment >= 0 && segment < len(matched) && int(ordinal>>5) < len(matched[segment]) &&
+		matched[segment][ordinal>>5]&(1<<(ordinal&31)) != 0, nil
+}
+
+func (ix *Index) restrictPins(q *preparedQuery) error {
+	access := pinAccess{}
+	visible := make([]model.PinnedDocument, 0, len(q.params.Pinned))
+	for _, pin := range q.params.Pinned {
+		ok, err := access.permits(ix, q, pin.DocID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			visible = append(visible, pin)
+		}
+	}
+	q.params.Pinned = visible
+	return nil
+}
+
 func pinsOf(pinned []model.PinnedDocument) []query.Pin {
 	pins := make([]query.Pin, len(pinned))
 	for at, entry := range pinned {

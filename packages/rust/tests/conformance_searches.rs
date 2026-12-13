@@ -4,9 +4,13 @@ use std::io::Read;
 use std::process::Command;
 
 use flate2::read::GzDecoder;
-use narsil::{GroupConfig, IndexConfig, Map, Narsil, QueryParams, Value, parse_json};
+use narsil::{
+    GroupConfig, IndexConfig, Map, MergeOptions, MultiQuery, MultiResult, MultiSearchMode, Narsil,
+    QueryParams, SearchTarget, Value, parse_json,
+};
 use support::{conformance_root, repository_root};
 
+const COLLECTIONS: [&str; 2] = ["recent", "archived"];
 const INDEX_NAME: &str = "bills";
 const INSERT_BATCH_DOCUMENTS: usize = 500;
 const SCORE_RELATIVE_TOLERANCE: f64 = 1e-9;
@@ -120,16 +124,23 @@ fn filled_engine(searches: &Value) -> Narsil {
         language: Some(text_of(searches, "index.language").to_string()),
         ..IndexConfig::default()
     };
-    engine
-        .create_index(INDEX_NAME, config)
-        .expect("the index is created");
+    for index in [INDEX_NAME, COLLECTIONS[0], COLLECTIONS[1]] {
+        engine
+            .create_index(index, config.clone())
+            .expect("the index is created");
+    }
     let documents = dataset_documents();
     assert_eq!(
         documents.len(),
         10_000,
         "the pinned dataset holds 10,000 documents"
     );
-    for batch in documents.chunks(INSERT_BATCH_DOCUMENTS) {
+    for (position, batch) in documents.chunks(INSERT_BATCH_DOCUMENTS).enumerate() {
+        let collection = COLLECTIONS[usize::from(position > 0)];
+        let inserted = engine
+            .insert_batch(collection, batch.to_vec())
+            .expect("each document belongs to one collection");
+        assert!(inserted.failed.is_empty());
         let result = engine
             .insert_batch(INDEX_NAME, batch.to_vec())
             .expect("the batch is inserted");
@@ -140,6 +151,77 @@ fn filled_engine(searches: &Value) -> Narsil {
         );
     }
     engine
+}
+
+fn checked_page(engine: &Narsil, params: &QueryParams) -> narsil::QueryResult {
+    let result = engine.query(INDEX_NAME, params).expect("the query runs");
+    let single = SearchTarget {
+        index: INDEX_NAME.into(),
+        query: params.clone(),
+        ..Default::default()
+    };
+    let MultiResult::Independent(entries) = engine
+        .multi_query(&MultiQuery {
+            searches: vec![single],
+            ..Default::default()
+        })
+        .expect("independent search")
+    else {
+        panic!("expected independent search")
+    };
+    let answer = entries
+        .into_iter()
+        .next()
+        .expect("one result")
+        .result
+        .expect("the index exists");
+    assert_eq!(answer.hits, result.hits);
+    assert_eq!(answer.groups, result.groups);
+    assert_eq!(answer.count, result.count);
+    let searches = COLLECTIONS
+        .iter()
+        .map(|name| SearchTarget {
+            index: (*name).into(),
+            query: QueryParams {
+                term: params.term.clone(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .collect();
+    let merge = MergeOptions {
+        limit: params.limit,
+        group: params.group.clone(),
+        ..Default::default()
+    };
+    let MultiResult::Merged(page) = engine
+        .multi_query(&MultiQuery {
+            searches,
+            mode: Some(MultiSearchMode::Merged),
+            merge: Some(merge),
+        })
+        .expect("merged search")
+    else {
+        panic!("expected merged search")
+    };
+    assert_eq!(page.count, result.count);
+    assert!(page.count_exact);
+    let mut actual = result.clone();
+    actual.hits = page.hits.into_iter().map(|item| item.hit).collect();
+    actual.groups = page.groups.map(|groups| {
+        groups
+            .into_iter()
+            .map(|g| narsil::GroupResult {
+                values: g.values,
+                hits: g.hits.into_iter().map(|item| item.hit).collect(),
+                reduced: g.reduced,
+                reducer_error: g.reducer_error,
+            })
+            .collect()
+    });
+    assert_eq!(actual.hits, result.hits);
+    assert_eq!(actual.groups, result.groups);
+    actual
 }
 
 fn crate_hits(searches: &Value) -> Vec<(String, RankedHits)> {
@@ -161,7 +243,7 @@ fn crate_hits(searches: &Value) -> Vec<(String, RankedHits)> {
                 limit: Some(limit),
                 ..QueryParams::default()
             };
-            let result = engine.query(INDEX_NAME, &params).expect("the query runs");
+            let result = checked_page(&engine, &params);
             let hits = result
                 .hits
                 .into_iter()
@@ -249,9 +331,7 @@ fn group_difference(
         group: Some(config),
         ..QueryParams::default()
     };
-    let result = engine
-        .query(INDEX_NAME, &params)
-        .expect("the grouped query runs");
+    let result = checked_page(engine, &params);
     let found: Vec<(Map, Vec<String>)> = result
         .groups
         .unwrap_or_default()

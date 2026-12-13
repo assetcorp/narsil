@@ -1,4 +1,6 @@
+import { ClientErrorCodes, NarsilError } from '../errors'
 import { encodeJson } from '../json-encoding'
+import type { IndependentResult, IndependentSearch, MergedResult, MergedSearch } from '../types/multi-search'
 import type { PreflightResult, QueryResult, SuggestResult } from '../types/results'
 import type { AnyDocument } from '../types/schema'
 import type { QueryParams, SuggestParams } from '../types/search'
@@ -9,15 +11,29 @@ import { decodeQueryResult } from './query-response'
 import { readBody } from './response-shape'
 
 /**
- * These methods search an index over HTTP.
- *
- * Each one has the name of the {@link Narsil} method it mirrors and takes the
- * same parameters, so a query written against an embedded engine runs against a
- * server unchanged.
+ * Use {@link SearchOperations.query} to search one index over HTTP or
+ * `multiQuery` to send several queries in one request.
+ * The server accepts the same search settings as the embedded engine except
+ * for group reducers, which require functions that JSON cannot represent.
  *
  * @public
  */
 export interface SearchOperations {
+  /**
+   * The server ranks hits across distinct indexes before it selects a page.
+   * @param request - Set `mode` to `merged` and put shared options in `merge`.
+   * @param options - These settings control cancellation, the deadline, and the request headers.
+   * @returns The client returns one page with the source index on each hit.
+   */
+  multiQuery<T = AnyDocument>(request: MergedSearch, options?: RequestOptions): Promise<MergedResult<T>>
+  /**
+   * The server answers each query separately, even if another index is missing.
+   * @param request - Each entry selects an index and a query. You can repeat an index.
+   * @param options - These settings control cancellation, the deadline, and the request headers.
+   * @returns The client returns a result or an error for each entry in request order.
+   * @throws The client throws a `NarsilError` if the server refuses the whole request.
+   */
+  multiQuery<T = AnyDocument>(request: IndependentSearch, options?: RequestOptions): Promise<IndependentResult<T>>
   /**
    * Runs a search and returns the ranked hits.
    *
@@ -80,6 +96,40 @@ export function createSearchOperations(transport: Transport): SearchOperations {
   }
 
   return {
+    multiQuery: (async (request: IndependentSearch | MergedSearch, options?: RequestOptions) => {
+      const path = '/multi-search'
+      const answer = await post<IndependentResult | MergedResult>(path, request, options)
+      function invalid(): never {
+        throw new NarsilError(ClientErrorCodes.CLIENT_INVALID_RESPONSE, 'Invalid multi-search response')
+      }
+      if (request.mode === 'merged') {
+        const result = decodeQueryResult(answer, path) as MergedResult
+        const indexes = new Set(request.searches.map(s => s.index))
+        for (const hit of [...result.hits, ...(result.groups?.flatMap(group => group.hits) ?? [])])
+          if (!indexes.has(hit.index)) invalid()
+        return result
+      }
+      if (
+        !answer ||
+        typeof answer !== 'object' ||
+        !('results' in answer) ||
+        !Array.isArray(answer.results) ||
+        answer.results.length !== request.searches.length
+      )
+        invalid()
+      for (const [i, item] of answer.results.entries()) {
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          item.index !== request.searches[i].index ||
+          Object.hasOwn(item, 'result') === Object.hasOwn(item, 'error')
+        )
+          invalid()
+        if ('result' in item) decodeQueryResult(item.result, path)
+        else if (typeof item.error?.code !== 'string' || typeof item.error.message !== 'string') invalid()
+      }
+      return answer
+    }) as SearchOperations['multiQuery'],
     async query<T = AnyDocument>(indexName: string, params: QueryParams, options?: RequestOptions) {
       const path = `${indexPath(indexName)}/search`
       return decodeQueryResult<T>(await post<unknown>(path, params, options), path)

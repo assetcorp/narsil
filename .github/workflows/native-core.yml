@@ -302,6 +302,14 @@ jobs:
           name: narsil-ts-dist
           path: packages/ts/dist
 
+      - name: Check merged pages and index access with the native core
+        if: matrix.label == 'linux-x64'
+        working-directory: packages/ts
+        env:
+          NARSIL_NATIVE_CORE_PATH: ${{ github.workspace }}/${{ matrix.output }}/narsil-core.node
+          NARSIL_REQUIRE_NATIVE_CORE: '1'
+        run: pnpm run test src/__tests__/server/multi-search.test.ts src/__tests__/server/rerank.test.ts src/__tests__/distribution/cluster-node/facet-options.integration.test.ts
+
       - name: Accept writes beside vector files mapped from disk and refuse them once anonymous memory passes the block
         if: startsWith(matrix.label, 'linux-')
         working-directory: packages/ts

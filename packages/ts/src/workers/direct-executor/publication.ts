@@ -118,6 +118,7 @@ export function publishWorkerAction<T>(
   manager: PartitionManager | undefined,
   work: () => Promise<T>,
 ): Promise<T> {
-  if (manager === undefined || action.type === 'query' || action.type === 'preflight') return work()
+  if (manager === undefined || action.type === 'query' || action.type === 'preflight' || action.type === 'mergedQuery')
+    return work()
   return READ_ACTIONS.has(action.type) ? manager.publication.read(work) : manager.publication.write(work)
 }

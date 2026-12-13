@@ -36,6 +36,19 @@ typedef struct {
   uint32_t count;
 } narsil_facet_merge_output;
 
+typedef struct {
+  const uint32_t *keys;
+  const uint64_t *counts;
+  size_t count;
+  const uint32_t *ranks;
+  uint32_t distinct;
+  uint32_t ascending;
+  uint32_t limit;
+} narsil_merged_buckets;
+
+narsil_status narsil_merge_wide_facets(narsil_workspace *workspace, const narsil_merged_buckets *input, uint32_t *order,
+                                       uint64_t *totals);
+
 narsil_status narsil_merge_facets(narsil_workspace *workspace, const narsil_facet_merge_request *request,
                                   narsil_facet_merge_output *output);
 

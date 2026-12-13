@@ -36,6 +36,7 @@ impl Drop for WriteTurn<'_> {
 /// One index of an engine: its settings and its partitions, which searches read and its one writer changes.
 pub(crate) struct IndexState {
     pub(crate) name: String,
+    pub(crate) multi: super::query::multi::IndexMetadata,
     config: RwLock<Arc<IndexConfig>>,
     pub(crate) schema: CompiledSchema,
     pub(crate) track_positions: bool,
@@ -95,6 +96,7 @@ impl IndexState {
         };
         IndexState {
             name,
+            multi: Default::default(),
             config: RwLock::new(Arc::new(config)),
             schema,
             track_positions,

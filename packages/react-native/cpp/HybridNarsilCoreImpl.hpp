@@ -219,6 +219,11 @@ public:
   void releaseBackgroundSlot(uint32_t threadSlot);
 
 private:
+  static void registerMergedMethods(Prototype& prototype);
+  template <size_t Expected, auto Operation>
+  static void registerMerged(Prototype& prototype, const char* name);
+  template <size_t Expected, auto Operation>
+  jsi::Value merged(jsi::Runtime& runtime, const jsi::Value&, const jsi::Value* arguments, size_t count);
   narsil_workspace* pagedWorkspace(jsi::Runtime& runtime);
   narsil_status updateFoldTables(jsi::Runtime& runtime, narsil_fold_table* const* tables,
                                  const narsil_expansion_segment* segments, size_t count, uint32_t language,

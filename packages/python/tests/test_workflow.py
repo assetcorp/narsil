@@ -103,7 +103,18 @@ async def test_a_client_runs_the_whole_index_lifecycle_on_a_live_server(
         restored_hits = await settle(client.query(restored_name, {"term": "mountain"}))
         assert {hit.id for hit in restored_hits.hits} == MOUNTAIN_IDS
 
+        searches = [{"index": name, "query": {"term": "mountain"}} for name in (restored_name, index_name)]
+        page = await settle(client.multi_query({"mode": "merged", "searches": searches}))
+        assert page.count == 4 and page.count_exact
+        assert [(hit.index, hit.id) for hit in page.hits] == [
+            (name, doc_id) for doc_id in (ACCENTED_ID, SLASHED_ID) for name in (index_name, restored_name)
+        ]
         assert (await settle(client.drop_index(index_name))).dropped is True
+        batch = await settle(client.multi_query({"searches": searches}))
+        restored_entry, missing = batch.results
+        assert missing.index == index_name and missing.error.code == "INDEX_NOT_FOUND"
+        assert restored_entry.index == restored_name
+        assert {hit.id for hit in restored_entry.result.hits} == MOUNTAIN_IDS
         await settle(client.drop_index(restored_name))
 
 

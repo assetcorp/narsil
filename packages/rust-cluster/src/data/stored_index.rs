@@ -5,9 +5,11 @@ use crate::controller::{IndexMetadata, stored_index_metadata, stored_settings_re
 use crate::coordinator::etcd::EtcdCoordinator;
 use crate::error::{ClusterError, ClusterResult, codes};
 
-pub(super) struct StoredIndex {
-    pub(super) index_uuid: String,
-    pub(super) config: IndexConfig,
+pub(crate) struct StoredIndex {
+    pub(crate) index_uuid: String,
+    pub(crate) config: IndexConfig,
+    pub(crate) generation: u64,
+    pub(crate) partition_count: usize,
 }
 
 fn settings_invalid(index_name: &str, message: &str) -> ClusterError {
@@ -108,7 +110,7 @@ fn references_same_set(
         .is_some_and(|current| current.generation == reference.generation)
 }
 
-pub(super) async fn stored_index(
+pub(crate) async fn stored_index(
     coordinator: &EtcdCoordinator,
     index_name: &str,
     schema: &Value,
@@ -116,9 +118,16 @@ pub(super) async fn stored_index(
     let mut stored = stored_index_metadata(coordinator, index_name).await?;
     while let Some((record, settings)) = &stored {
         let (mut config, synonyms) = config_of(index_name, schema, settings.as_ref())?;
+        let generation = crate::reads::analysis_generation_of(settings.as_ref());
+        let partition_count = record.partition_count as usize;
         let index_uuid = record.index_uuid.clone();
         let Some(reference) = synonyms else {
-            return Ok(Some(StoredIndex { index_uuid, config }));
+            return Ok(Some(StoredIndex {
+                index_uuid,
+                config,
+                generation,
+                partition_count,
+            }));
         };
         let reject = |message: &str| settings_invalid(index_name, message);
         if let StoredSet::Read(rules) =
@@ -127,7 +136,12 @@ pub(super) async fn stored_index(
             if !rules.is_empty() {
                 config.synonyms = Some(rules);
             }
-            return Ok(Some(StoredIndex { index_uuid, config }));
+            return Ok(Some(StoredIndex {
+                index_uuid,
+                config,
+                generation,
+                partition_count,
+            }));
         }
         stored = stored_index_metadata(coordinator, index_name).await?;
         if let Some(current) = &stored

@@ -731,6 +731,165 @@ type HTTPIndexBody struct {
 	VectorPromotion *VectorIndexConfig `json:"vectorPromotion,omitempty"`
 }
 
+// HTTPIndexedHit: Each hit includes the index that supplied the document.
+type HTTPIndexedHit struct {
+	// This is the stored document.
+	Document AnyDocument `json:"document"`
+	// The document is stored under this id.
+	ID string `json:"id"`
+	// These are the parts the score was built from, which arrive when the query asked for them.
+	ScoreComponents *ScoreComponents `json:"scoreComponents,omitempty"`
+	// These highlighted snippets are keyed by field, and arrive when the query asked for highlighting.
+	Highlights map[string]HighlightMatch `json:"highlights,omitzero"`
+	// The client decodes this value to a numeric score, or leaves it absent when the search returns no
+	// score.
+	Score *HTTPIndexedHitScore `json:"score,omitempty"`
+	Index string               `json:"index"`
+}
+
+// HTTPMergedResult: The server returns one combined page with the source index on every hit.
+type HTTPMergedResult struct {
+	// These facet counts are keyed by the field each facet was asked for.
+	Facets map[string]FacetResult `json:"facets,omitzero"`
+	// This many documents match in total, before the engine applies `limit` and `offset`. For a keyword
+	// search the engine counts every match. For a vector search it counts every vector that passes the
+	// query's filter and its `similarity` floor, which is every vector in the field where the query sets
+	// neither of them. The engine also counts each pinned document that the query does not match, since it
+	// places that document among the hits.
+	Count float64 `json:"count"`
+	// `count` holds the exact number of matches where this is true, and a number at or below the true
+	// total where it is false. Where a query sets a `similarity` floor on a vector field that holds a
+	// graph, the engine counts only the vectors that it fetches, because it compares the query with only a
+	// fraction of that field's vectors. For a hybrid query the engine fuses two rankings, so the count is
+	// exact only where each of those rankings contains every matching document. Where you pin a document
+	// from outside the hits that the engine fetches, the engine reports true only where it holds every
+	// match of the query, because only then can it test whether the query matches that document.
+	CountExact bool `json:"countExact"`
+	// The engine spent this many milliseconds on the search.
+	Elapsed float64 `json:"elapsed"`
+	// This opaque cursor reaches the next page. Pass it back as `searchAfter`.
+	Cursor *string `json:"cursor,omitempty"`
+	// This turns true when the index's terms came from an older analysis than its language module produces
+	// now.
+	AnalysisStale *bool `json:"analysisStale,omitempty"`
+	// The search read this much of the index, which is how you spot a degraded answer.
+	Coverage QueryCoverage                `json:"coverage"`
+	Hits     []HTTPIndexedHit             `json:"hits"`
+	Groups   []HTTPMergedResultGroupsItem `json:"groups,omitzero"`
+}
+
+// HTTPMergedResultGroupsItem: The shape of one item of the `groups` field of `HttpMergedResult`.
+type HTTPMergedResultGroupsItem struct {
+	// This holds one value for each grouping field, keyed by field, with `null` for a field where the
+	// group's documents hold no value.
+	Values map[string]any   `json:"values"`
+	Hits   []HTTPIndexedHit `json:"hits"`
+}
+
+// HTTPMergeOptions: These settings control the combined order, page, and aggregations over HTTP.
+type HTTPMergeOptions struct {
+	// The engine counts the values of these fields across the matching documents, and each entry sets how
+	// it cuts and sorts that field's counts. For a field outside the schema, it counts the values that the
+	// documents store. It throws `SEARCH_INVALID_FIELD` for a `geopoint` or a vector field.
+	Facets FacetConfig `json:"facets,omitzero"`
+	// The engine sorts the hits by the values of these fields, in place of the relevance ranking. Pass an
+	// object keyed by field, or a list of fields in the order that the engine compares them. The engine
+	// sorts by a `number`, `boolean`, or `enum` field, by a text field whose type includes `sortable`, or
+	// by a list of any of these, which it reduces to one value by the entry's `mode`. It throws
+	// `SEARCH_INVALID_FIELD` for a sort on a `geopoint` or a vector field, because neither type has an
+	// order. It throws the same code for a sort on any other text field, since the engine keeps up to the
+	// first 512 code points of every document's value in memory to sort by a text field. The engine orders
+	// hybrid results by fusion, so it throws `SEARCH_INVALID_MODE` for a sort on a hybrid query. It also
+	// throws that code for a direction other than `asc` and `desc`.
+	Sort *HTTPMergeOptionsSort `json:"sort,omitempty"`
+	// The query returns this many hits, and 10 by default. Pass 0 to read the match count with no hits.
+	// The engine reads a value below 0 as 0. It falls back to the default for `NaN` and for an infinite
+	// value, so a page size that you compute from user input never fails the query.
+	Limit *float64 `json:"limit,omitempty"`
+	// The query skips this many hits before returning. A deep offset costs more than a cursor.
+	Offset *float64 `json:"offset,omitempty"`
+	// This cursor comes from a previous result's `cursor`, and pages without an offset's cost.
+	SearchAfter *string `json:"searchAfter,omitempty"`
+	// Each pin identifies its index as well as its document.
+	Pinned []HTTPMergeOptionsPinnedItem `json:"pinned,omitzero"`
+	// These settings control how the keyword and vector rankings merge in `hybrid` mode.
+	Hybrid *HybridConfig `json:"hybrid,omitempty"`
+	// These settings reorder the top hits with a rerank adapter, such as a cross-encoder, after the
+	// keyword, vector, or hybrid ranking. The count matches the count of the same query without `rerank`,
+	// while the facets and the groups come from the first ranking. The engine throws `SEARCH_INVALID_MODE`
+	// for a query that also sets a sort, and `RERANK_FAILED` where the adapter fails or outlasts the
+	// engine's `rerankTimeout`.
+	Rerank *RerankConfig `json:"rerank,omitempty"`
+	// Setting this returns relevance scores on a sorted query. A query that names a sort ranks by sort
+	// values alone and computes no scores, so its hits carry none until this restores them. A query
+	// without a sort ignores this and always carries scores.
+	IncludeScores *bool `json:"includeScores,omitempty"`
+	// Choose rank when the indexes use different scoring scales. One of `score`, `rank`.
+	Ranking *string `json:"ranking,omitempty"`
+	// Rank order divides each weight by this constant plus the hit's rank. The default is 60.
+	K *float64 `json:"k,omitempty"`
+	// These settings collapse the hits into groups by field value.
+	Group *HTTPMergeOptionsGroup `json:"group,omitempty"`
+}
+
+// HTTPMergeOptionsPinnedItem: The shape of one item of the `pinned` field of `HttpMergeOptions`.
+type HTTPMergeOptionsPinnedItem struct {
+	// The engine places the document with this id.
+	DocID string `json:"docId"`
+	// The document takes this place in the results, counting from zero.
+	Position float64 `json:"position"`
+	Index    string  `json:"index"`
+}
+
+// HTTPMergeOptionsGroup: These settings collapse the hits into groups by field value.
+type HTTPMergeOptionsGroup struct {
+	// The values of these fields define a group, and several fields group by their combination.
+	Fields []string `json:"fields"`
+	// The engine returns this many groups, best first, and every group where you leave this out.
+	Limit *float64 `json:"limit,omitempty"`
+	// The engine returns this many hits from each group, best first, and one hit where you leave this out.
+	MaxPerGroup *float64 `json:"maxPerGroup,omitempty"`
+}
+
+// HTTPMultiQueryVariant1: The shape of one form of `HttpMultiQuery`.
+type HTTPMultiQueryVariant1 struct {
+	Mode     *string                              `json:"mode,omitempty"`
+	Searches []HTTPMultiQueryVariant1SearchesItem `json:"searches"`
+}
+
+// HTTPMultiQueryVariant1SearchesItem: The shape of one item of the `searches` field of
+// `HttpMultiQueryVariant1`.
+type HTTPMultiQueryVariant1SearchesItem struct {
+	Index string          `json:"index"`
+	Query HTTPQueryParams `json:"query"`
+}
+
+// HTTPMultiQueryVariant2: The shape of one form of `HttpMultiQuery`.
+type HTTPMultiQueryVariant2 struct {
+	Mode     string            `json:"mode"`
+	Searches []MergeTarget     `json:"searches"`
+	Merge    *HTTPMergeOptions `json:"merge,omitempty"`
+}
+
+// HTTPMultiResultObject: The shape of one form of `HttpMultiResult`.
+type HTTPMultiResultObject struct {
+	Results []HTTPMultiResultObjectResultsItem `json:"results"`
+}
+
+// HTTPMultiResultObjectResultsItemVariant1: The shape of one form of one item of the `results` field
+// of `HttpMultiResultObject`.
+type HTTPMultiResultObjectResultsItemVariant1 struct {
+	Index  string          `json:"index"`
+	Result HTTPQueryResult `json:"result"`
+}
+
+// HTTPMultiResultObjectResultsItemVariant2: The shape of one form of one item of the `results` field
+// of `HttpMultiResultObject`.
+type HTTPMultiResultObjectResultsItemVariant2 struct {
+	Index string      `json:"index"`
+	Error ErrorDetail `json:"error"`
+}
+
 // HTTPQueryParams: Everything `POST /indexes/{name}/search` accepts, which is QueryParams with a
 // `group` that holds no reducer, because a function cannot cross JSON.
 type HTTPQueryParams struct {
@@ -1240,6 +1399,111 @@ type MemoryStatsResponseWorkersItem struct {
 	HeapLimit *float64 `json:"heapLimit"`
 	// That worker holds this much outside its heap.
 	External float64 `json:"external"`
+}
+
+// MergeTarget: Each entry gives the index and its local search settings.
+type MergeTarget struct {
+	// The index must appear once in the request.
+	Index string `json:"index"`
+	// The query uses the field paths in this index.
+	Query MergeTargetQuery `json:"query"`
+	// Each common field path maps to a local field path.
+	FieldMap map[string]string `json:"fieldMap,omitzero"`
+	// Rank order gives this index a positive weight, which defaults to one.
+	Weight *float64 `json:"weight,omitempty"`
+}
+
+// MergeTargetQuery: The query uses the field paths in this index.
+type MergeTargetQuery struct {
+	// The engine analyses this text with the index's language module and searches for the terms that
+	// result. Words inside double quotes form a phrase, which a document has to hold side by side and in
+	// that order inside one field. The engine throws `SEARCH_INVALID_PHRASE` for a phrase of more than 32
+	// words, for more than 32 phrases, and for a phrase on an index with `trackPositions` off. It throws
+	// `SEARCH_PHRASE_NOT_READY` while an index with a `string[]` field waits for a rebuild.
+	Term *string `json:"term,omitempty"`
+	// The engine searches the term in these fields, and in every text field in the schema by default.
+	Fields []string `json:"fields,omitzero"`
+	// The engine scores only the documents that pass this filter. It throws `SEARCH_INVALID_FILTER` for an
+	// operand of the wrong shape, and for an operator on a field of another type, such as `startsWith` on
+	// a number field.
+	Filters *FilterExpression `json:"filters,omitempty"`
+	// The engine multiplies the score from each named field by its weight. It throws
+	// `SEARCH_INVALID_FIELD` for any field other than a text field that the schema declares, and
+	// `CONFIG_INVALID` for a weight that is not a finite number.
+	Boost map[string]float64 `json:"boost,omitzero"`
+	// These BM25 parameters score this search alone, and they override the index's parameters, so a `k1`
+	// here also overrides a `k1` that the index sets for a field. The engine validates them on every
+	// search, and it throws the same errors as IndexConfig.bm25 , except `SEARCH_INVALID_FIELD` for a name
+	// in `fields` that is not a text field. They change no score on a vector search, and on a hybrid
+	// search they apply to the keyword ranking alone. A cursor pages only a search with the same
+	// parameters.
+	BM25 *BM25Params `json:"bm25,omitempty"`
+	// The engine gathers term statistics this way, and follows the index's `defaultScoring` where the
+	// query sets none. One of `local`, `dfs`, `broadcast`.
+	Scoring *string `json:"scoring,omitempty"`
+	// The engine drops any hit scoring below this value. It ranks with BM25, which has no fixed upper
+	// bound, so a floor that suits one index and one query can reject every hit in another.
+	MinScore *float64 `json:"minScore,omitempty"`
+	// The engine keeps a document only where the document matches this many query terms, under the same
+	// `tolerance` and `prefixLength` that the search uses. One term is enough by default.
+	TermMatch *MergeTargetQueryTermMatch `json:"termMatch,omitempty"`
+	// The engine matches an indexed term within this edit distance of a query term, so it finds a document
+	// for a query with a typo. It counts each Unicode code point as one character. Set an integer from 0
+	// to 10.
+	Tolerance *float64 `json:"tolerance,omitempty"`
+	// The engine applies `tolerance` only to the indexed terms that share this many leading characters
+	// with the query term, or to the terms that start with the whole query term when the query term is
+	// shorter. Set an integer from 0 to 1,024; the default is 2.
+	PrefixLength *float64 `json:"prefixLength,omitempty"`
+	// With this set, the engine treats the last query term as an unfinished word, so `secur` matches
+	// `security`. The engine matches that last term by its stem or by completing it, while `tolerance`
+	// applies only to the earlier terms, which have to match whole. The engine scores completions against
+	// a shared document frequency. It also ranks them below whole-word matches. The engine ignores this
+	// setting where `exact` is true, and the setting is false by default.
+	Prefix *bool `json:"prefix,omitempty"`
+	// With this set, the engine also matches each query word of three or more characters inside the longer
+	// words of every field whose type includes `partial`, so a search for `proof` matches a document with
+	// `waterproof` in such a field. The engine counts each Unicode code point as one character. It looks
+	// for the query word, before stemming, inside each word exactly as that word appears in a document.
+	// The engine adds at most 50 such words to a query, which it divides as evenly as it can among the
+	// query words. Within the share of each query word, it adds first the words that the most documents
+	// contain. It scores a match inside a longer word in proportion to the part of that word that the
+	// query word makes up, so it scores such a match below a whole-word match at the same frequency in a
+	// field of the same length. With `highlight`, it tags each whole word that contains a query word in a
+	// searched `partial` field. The engine applies no `tolerance` to these matches. It ignores this
+	// setting where `exact` is true or where the searched fields include no `partial` field. Where the
+	// setting is absent, the engine treats it as false, while it throws `CONFIG_INVALID` for any value
+	// other than `true` or `false`.
+	PartialWords *bool `json:"partialWords,omitempty"`
+	// With this set, the engine matches each query term only against an equal indexed term, so it turns
+	// off fuzzy matching, prefix completion, partial-word matching, and synonyms. The engine still stems
+	// the query, because the index stores stemmed terms, so a search for `running` matches a document that
+	// contains `runs` through the stem that both words share.
+	Exact *bool `json:"exact,omitempty"`
+	// These settings name the fields that come back with highlighted snippets.
+	Highlight *HighlightConfig `json:"highlight,omitempty"`
+	// This picks which engine answers the query. Keyword search runs by default. One of `vector`,
+	// `hybrid`, `fulltext`.
+	Mode *string `json:"mode,omitempty"`
+	// These vector-search inputs are required in `vector` and `hybrid` mode.
+	Vector *VectorQueryConfig `json:"vector,omitempty"`
+	// Setting this returns the numbers behind each hit's score, which is what you read when a ranking
+	// surprises you.
+	IncludeScoreComponents *bool `json:"includeScoreComponents,omitempty"`
+	// This chooses how much of each stored document comes back. By default a hit carries every field apart
+	// from the vector fields, which come back only where DocumentProjection or the index asks for them.
+	Document *MergeTargetQueryDocument `json:"document,omitempty"`
+}
+
+// MergeTargetQueryDocumentObject: The shape of one form of the `document` field of `MergeTargetQuery`.
+type MergeTargetQueryDocumentObject struct {
+	// Names the fields to keep, so every field left out of this list is dropped.
+	Include []string `json:"include,omitzero"`
+	// Names the fields to drop, so every other field is kept.
+	Exclude []string `json:"exclude,omitzero"`
+	// Setting this to true returns every vector field, and false leaves every one out, whatever `include`
+	// and the index setting say. `include` and `exclude` then apply to the vector fields that this keeps.
+	Vectors *bool `json:"vectors,omitempty"`
 }
 
 // MultiGetBody: The body of `POST /indexes/{name}/documents/_multi-get`.
@@ -2442,6 +2706,162 @@ func (u *HTTPIndexBodyStopWords) UnmarshalJSON(data []byte) error {
 	return unionMismatch("HTTPIndexBodyStopWords", data)
 }
 
+// HTTPIndexedHitScore holds one of several forms.
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type HTTPIndexedHitScore struct {
+	String *string
+	Number *float64
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u HTTPIndexedHitScore) MarshalJSON() ([]byte, error) {
+	return marshalUnion("HTTPIndexedHitScore", u.String, u.Number)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *HTTPIndexedHitScore) UnmarshalJSON(data []byte) error {
+	*u = HTTPIndexedHitScore{}
+	switch jsonKindOf(data) {
+	case "string":
+		return json.Unmarshal(data, &u.String)
+	case "number":
+		return json.Unmarshal(data, &u.Number)
+	case "null":
+		return nil
+	}
+	return unionMismatch("HTTPIndexedHitScore", data)
+}
+
+// HTTPMergeOptionsSort holds one of several forms.
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type HTTPMergeOptionsSort struct {
+	Map  map[string]string
+	List []SortField
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u HTTPMergeOptionsSort) MarshalJSON() ([]byte, error) {
+	return marshalUnion("HTTPMergeOptionsSort", u.Map, u.List)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *HTTPMergeOptionsSort) UnmarshalJSON(data []byte) error {
+	*u = HTTPMergeOptionsSort{}
+	switch jsonKindOf(data) {
+	case "array":
+		return json.Unmarshal(data, &u.List)
+	case "object":
+		return json.Unmarshal(data, &u.Map)
+	case "null":
+		return nil
+	}
+	return unionMismatch("HTTPMergeOptionsSort", data)
+}
+
+// HTTPMultiQuery: The body that the server accepts at `POST /multi-search`.
+//
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type HTTPMultiQuery struct {
+	HTTPMultiQueryVariant1 *HTTPMultiQueryVariant1
+	HTTPMultiQueryVariant2 *HTTPMultiQueryVariant2
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u HTTPMultiQuery) MarshalJSON() ([]byte, error) {
+	return marshalUnion("HTTPMultiQuery", u.HTTPMultiQueryVariant1, u.HTTPMultiQueryVariant2)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *HTTPMultiQuery) UnmarshalJSON(data []byte) error {
+	*u = HTTPMultiQuery{}
+	switch jsonKindOf(data) {
+	case "object":
+		switch chooseVariant(data, hTTPMultiQueryShapes) {
+		case 0:
+			return json.Unmarshal(data, &u.HTTPMultiQueryVariant1)
+		case 1:
+			return json.Unmarshal(data, &u.HTTPMultiQueryVariant2)
+		}
+	case "null":
+		return nil
+	}
+	return unionMismatch("HTTPMultiQuery", data)
+}
+
+var hTTPMultiQueryShapes = []variantShape{
+	{required: []string{"searches"}, known: []string{"mode", "searches"}},
+	{required: []string{"mode", "searches"}, known: []string{"mode", "searches", "merge"}},
+}
+
+// HTTPMultiResultObjectResultsItem holds one of several forms.
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type HTTPMultiResultObjectResultsItem struct {
+	HTTPMultiResultObjectResultsItemVariant1 *HTTPMultiResultObjectResultsItemVariant1
+	HTTPMultiResultObjectResultsItemVariant2 *HTTPMultiResultObjectResultsItemVariant2
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u HTTPMultiResultObjectResultsItem) MarshalJSON() ([]byte, error) {
+	return marshalUnion("HTTPMultiResultObjectResultsItem", u.HTTPMultiResultObjectResultsItemVariant1, u.HTTPMultiResultObjectResultsItemVariant2)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *HTTPMultiResultObjectResultsItem) UnmarshalJSON(data []byte) error {
+	*u = HTTPMultiResultObjectResultsItem{}
+	switch jsonKindOf(data) {
+	case "object":
+		switch chooseVariant(data, hTTPMultiResultObjectResultsItemShapes) {
+		case 0:
+			return json.Unmarshal(data, &u.HTTPMultiResultObjectResultsItemVariant1)
+		case 1:
+			return json.Unmarshal(data, &u.HTTPMultiResultObjectResultsItemVariant2)
+		}
+	case "null":
+		return nil
+	}
+	return unionMismatch("HTTPMultiResultObjectResultsItem", data)
+}
+
+var hTTPMultiResultObjectResultsItemShapes = []variantShape{
+	{required: []string{"index", "result"}, known: []string{"index", "result"}},
+	{required: []string{"index", "error"}, known: []string{"index", "error"}},
+}
+
+// HTTPMultiResult: The results that the server returns for independent or merged searches.
+//
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type HTTPMultiResult struct {
+	HTTPMergedResult      *HTTPMergedResult
+	HTTPMultiResultObject *HTTPMultiResultObject
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u HTTPMultiResult) MarshalJSON() ([]byte, error) {
+	return marshalUnion("HTTPMultiResult", u.HTTPMergedResult, u.HTTPMultiResultObject)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *HTTPMultiResult) UnmarshalJSON(data []byte) error {
+	*u = HTTPMultiResult{}
+	switch jsonKindOf(data) {
+	case "object":
+		switch chooseVariant(data, hTTPMultiResultShapes) {
+		case 0:
+			return json.Unmarshal(data, &u.HTTPMergedResult)
+		case 1:
+			return json.Unmarshal(data, &u.HTTPMultiResultObject)
+		}
+	case "null":
+		return nil
+	}
+	return unionMismatch("HTTPMultiResult", data)
+}
+
+var hTTPMultiResultShapes = []variantShape{
+	{required: []string{"count", "countExact", "elapsed", "coverage", "hits"}, known: []string{"facets", "count", "countExact", "elapsed", "cursor", "analysisStale", "coverage", "hits", "groups"}},
+	{required: []string{"results"}, known: []string{"results"}},
+}
+
 // HTTPQueryParamsTermMatch holds one of several forms.
 // Set exactly one field. A value with no field set, or with two, fails to encode.
 type HTTPQueryParamsTermMatch struct {
@@ -2570,6 +2990,58 @@ func (u *ListParamsDocument) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	return unionMismatch("ListParamsDocument", data)
+}
+
+// MergeTargetQueryTermMatch holds one of several forms.
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type MergeTargetQueryTermMatch struct {
+	String *string
+	Number *float64
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u MergeTargetQueryTermMatch) MarshalJSON() ([]byte, error) {
+	return marshalUnion("MergeTargetQueryTermMatch", u.String, u.Number)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *MergeTargetQueryTermMatch) UnmarshalJSON(data []byte) error {
+	*u = MergeTargetQueryTermMatch{}
+	switch jsonKindOf(data) {
+	case "string":
+		return json.Unmarshal(data, &u.String)
+	case "number":
+		return json.Unmarshal(data, &u.Number)
+	case "null":
+		return nil
+	}
+	return unionMismatch("MergeTargetQueryTermMatch", data)
+}
+
+// MergeTargetQueryDocument holds one of several forms.
+// Set exactly one field. A value with no field set, or with two, fails to encode.
+type MergeTargetQueryDocument struct {
+	Bool                           *bool
+	MergeTargetQueryDocumentObject *MergeTargetQueryDocumentObject
+}
+
+// MarshalJSON writes the one field that is set, and fails when none or several are set.
+func (u MergeTargetQueryDocument) MarshalJSON() ([]byte, error) {
+	return marshalUnion("MergeTargetQueryDocument", u.Bool, u.MergeTargetQueryDocumentObject)
+}
+
+// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.
+func (u *MergeTargetQueryDocument) UnmarshalJSON(data []byte) error {
+	*u = MergeTargetQueryDocument{}
+	switch jsonKindOf(data) {
+	case "bool":
+		return json.Unmarshal(data, &u.Bool)
+	case "object":
+		return json.Unmarshal(data, &u.MergeTargetQueryDocumentObject)
+	case "null":
+		return nil
+	}
+	return unionMismatch("MergeTargetQueryDocument", data)
 }
 
 // MultiGetBodyDocument holds one of several forms.

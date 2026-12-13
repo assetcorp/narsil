@@ -278,6 +278,7 @@ pub(crate) fn search_partition_text(
     search: &TextSearch<'_>,
     filter: Option<&PartitionFilter>,
     work: &mut dyn PhraseWork,
+    common: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<PartitionText> {
     if filter.is_some_and(PartitionFilter::accepts_nothing) {
         return Ok(PartitionText {
@@ -312,7 +313,11 @@ pub(crate) fn search_partition_text(
             &local
         }
     };
-    let inputs = SegmentInputs { filters, work };
+    let inputs = SegmentInputs {
+        filters,
+        work,
+        common,
+    };
     let found = search_partition(snapshot, &query, stats, inputs)?;
     let mut hits = found.hits;
     if policy != TermMatch::Any && !search.text.tokens.is_empty() {

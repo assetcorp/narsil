@@ -16,6 +16,7 @@ mod groups;
 mod highlight;
 mod hybrid;
 pub(crate) mod listing;
+pub(crate) mod multi;
 mod page_start;
 pub(crate) mod pagination;
 pub(crate) mod params;
@@ -53,6 +54,7 @@ use crate::value::Value;
 use confined::PartitionQuery;
 use constants::{DEFAULT_PAGE_SIZE, MAX_PREFIX_LENGTH, MAX_TOLERANCE, RESULT_WINDOW};
 use cursor::sort_signature_of;
+use documents::QuerySnapshots;
 use embedded::{EmbeddedQuery, resolve_vector_text};
 use gather::{QueryRun, RunShape};
 use params::QueryParams;
@@ -108,13 +110,19 @@ fn public_components(components: SegmentComponents) -> ScoreComponents {
     }
 }
 
+struct QueryRead {
+    snapshots: QuerySnapshots,
+    scope: QueryScope,
+}
+
 fn shaped_query(
     index: &IndexState,
     params: &QueryParams,
     requested: &QueryParams,
     limits: &SearchLimits,
     confinement: Option<&PartitionQuery>,
-) -> Result<QueryResult> {
+    read: Option<QueryRead>,
+) -> Result<(QueryResult, QueryRead)> {
     let limit = params.limit.unwrap_or(DEFAULT_PAGE_SIZE);
     let offset = params.offset.unwrap_or(0);
     require_within_result_window(limit, offset)?;
@@ -123,8 +131,14 @@ fn shaped_query(
     require_integer_up_to("tolerance", params.tolerance, MAX_TOLERANCE)?;
     require_integer_up_to("prefixLength", params.prefix_length, MAX_PREFIX_LENGTH)?;
     require_sortable_fields(index, params.sort.as_deref())?;
-    let scope = QueryScope::new(index, params.filters.as_ref(), limits)?
-        .confined_to_partitions(confinement.is_some());
+    let (scope, snapshots) = match read {
+        Some(read) => (read.scope, Some(read.snapshots)),
+        None => (
+            QueryScope::new(index, params.filters.as_ref(), limits)?
+                .confined_to_partitions(confinement.is_some()),
+            None,
+        ),
+    };
     require_usable_query_fields(index, params)?;
     require_vector_searchable(index, params, search)?;
     let shape = RunShape {
@@ -134,7 +148,10 @@ fn shaped_query(
         signature,
         confinement,
     };
-    let run = QueryRun::new(index, params, &scope, shape)?;
+    let run = match snapshots {
+        Some(held) => QueryRun::from_snapshots(index, params, &scope, shape, held),
+        None => QueryRun::new(index, params, &scope, shape)?,
+    };
     if search != SearchPlan::Vector {
         require_usable_phrases(
             &run.snapshots.layout.analyser,
@@ -152,22 +169,28 @@ fn shaped_query(
         ),
         None => (partitions, partitions),
     };
-    Ok(QueryResult {
-        hits: page.hits,
-        count: page.count,
-        count_exact: page.count_exact,
-        elapsed: Duration::ZERO,
-        cursor: page.cursor,
-        facets: page.facets,
-        groups: page.groups,
-        analysis_stale: index.analysis_stale(),
-        coverage: QueryCoverage {
-            total_partitions,
-            queried_partitions,
-            timed_out_partitions: 0,
-            failed_partitions: total_partitions.saturating_sub(queried_partitions),
+    Ok((
+        QueryResult {
+            hits: page.hits,
+            count: page.count,
+            count_exact: page.count_exact,
+            elapsed: Duration::ZERO,
+            cursor: page.cursor,
+            facets: page.facets,
+            groups: page.groups,
+            analysis_stale: index.analysis_stale(),
+            coverage: QueryCoverage {
+                total_partitions,
+                queried_partitions,
+                timed_out_partitions: 0,
+                failed_partitions: total_partitions.saturating_sub(queried_partitions),
+            },
         },
-    })
+        QueryRead {
+            snapshots: run.snapshots,
+            scope,
+        },
+    ))
 }
 
 /// Returns the result of `params` on the partitions of the index called `name` that `confinement` lists, scored
@@ -196,7 +219,9 @@ pub(crate) fn answer_partition_query(
                     &unpinned,
                     limits,
                     Some(confinement),
+                    None,
                 )
+                .map(|(result, _)| result)
             })
         },
     )?;
@@ -207,16 +232,38 @@ pub(crate) fn answer_partition_query(
 fn run_query<'a>(
     index: &Arc<IndexState>,
     params: &'a QueryParams,
-    embedded: EmbeddedQuery<'a>,
+    mut embedded: EmbeddedQuery<'a>,
     limits: &'a SearchLimits,
+    restrict_pins: bool,
 ) -> Result<QueryStep<'a>> {
     spread::counted(|| {
+        let mut read = None;
+        if restrict_pins && let Some(pins) = params.pinned.as_ref().filter(|pins| !pins.is_empty())
+        {
+            let scope = QueryScope::new(index, params.filters.as_ref(), limits)?;
+            let held = QuerySnapshots::of(index)?;
+            let mut access = pinned::PinAccess::default();
+            let mut visible = Vec::new();
+            for pin in pins {
+                if let Some(loc) = held.locate(index, &pin.doc_id)?
+                    && access.permits(0, &scope, &held, loc)?
+                {
+                    visible.push(pin.clone());
+                }
+            }
+            embedded.params.to_mut().pinned = Some(visible);
+            read = Some(QueryRead {
+                snapshots: held,
+                scope,
+            });
+        }
         let Some(rerank) = &params.rerank else {
-            let answered = shaped_query(index, &embedded.params, params, limits, None)?;
+            let (answered, _) = shaped_query(index, &embedded.params, params, limits, None, read)?;
             return Ok(QueryStep::Answered(answered));
         };
         let request = RerankRequest {
             embedded,
+            read,
             requested: params,
             rerank,
             query_text: rerank_query_text(params),
@@ -260,7 +307,17 @@ pub(crate) fn answer_query(
             name,
             earlier.take(),
             |current, earlier| resolve_vector_text(current, params, earlier),
-            |current, embedded| run_query(current, params, embedded, limits),
+            |current, embedded| {
+                run_query(
+                    current,
+                    params,
+                    embedded,
+                    limits,
+                    params.pinned.is_some()
+                        && params.filters.is_some()
+                        && !engine.plugins.is_empty(),
+                )
+            },
         )?;
         let mut awaiting = match step {
             QueryStep::Answered(mut result) => {
@@ -275,7 +332,7 @@ pub(crate) fn answer_query(
                 return Ok(Err(awaiting));
             }
             let scores = scored?;
-            spread::counted(|| awaiting.finish(current, scores)).map(Ok)
+            spread::counted(|| awaiting.finish(scores)).map(Ok)
         })?;
         let replaced = match finished {
             Ok(mut result) => {

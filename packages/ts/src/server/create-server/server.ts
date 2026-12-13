@@ -276,7 +276,7 @@ class NarsilHttpServer implements NarsilServer {
     const gate = createSharedGateBuffer(gateSlotOfWorker(threadCount))
     const bodyBudget = createBodyBudgetBuffer(gateSlotOfWorker(threadCount))
     const { limits, build, allowRegex } = this.deps
-    const handlers = mainThreadHandlers(this.deps, () => this.syncServing)
+    const handlers = mainThreadHandlers(this.deps, () => this.syncServing, authorize)
     const closingRequests = watchClosingRequests()
     this.closingRequests = closingRequests
     this.startFeeds(app, authorize, core)

@@ -1,28 +1,28 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::call::score_documents;
 use super::order::{Reordered, placed_hits, reorder_by_rerank};
 use super::plan::RerankPlan;
+use crate::Map;
 use crate::engine::index::IndexState;
 use crate::engine::query::documents::QuerySnapshots;
 use crate::engine::query::embedded::EmbeddedQuery;
 use crate::engine::query::highlight::highlight_hits;
 use crate::engine::query::pagination::{PositionWindow, page_by_position};
 use crate::engine::query::params::{Pin, QueryParams};
-use crate::engine::query::projected::projected_document;
-use crate::engine::query::projection::{Projection, Shape};
-use crate::engine::query::results::{GroupResult, Hit, QueryResult};
+use crate::engine::query::projection::{Projection, Shape, project_document};
+use crate::engine::query::results::{GroupResult, HighlightMatch, Hit, QueryResult};
 use crate::error::Result;
 
 /// What a reranked query keeps from its first stage to build its page once the rerank adapter has ordered its best
 /// hits: the pins it places, the page it cuts, and the counts, facets, and groups that the first stage gave.
 pub(super) struct StagedPage {
+    pub(super) candidates: PageDocuments,
     pub(super) pins: Option<Vec<Pin>>,
     pub(super) binding: String,
     pub(super) start: usize,
     pub(super) limit: usize,
-    pub(super) projection: Projection,
     pub(super) summary: QueryResult,
 }
 
@@ -55,17 +55,11 @@ impl<'a> AwaitingScores<'a> {
         std::ptr::eq(index, Arc::as_ptr(&self.ranked_on))
     }
 
-    /// Returns the page of the query with its best hits in the order of `scores`, filled from `index`, the index
-    /// that [`AwaitingScores::ranked_on`] reports the first stage ranked them on, which a read holds now.
-    pub(crate) fn finish(
-        self: Box<Self>,
-        index: &IndexState,
-        scores: Vec<f64>,
-    ) -> Result<QueryResult> {
+    pub(crate) fn finish(self: Box<Self>, scores: Vec<f64>) -> Result<QueryResult> {
         let awaiting = *self;
         let window_size = scores.len();
         let ordered = reorder_by_rerank(awaiting.ranked, window_size, &scores);
-        finish_page(index, &awaiting.embedded.params, awaiting.page, ordered)
+        finish_page(awaiting.page, ordered)
     }
 
     /// Returns the embedded query that the first stage ran, so that a query that runs again on an index that a
@@ -75,38 +69,137 @@ impl<'a> AwaitingScores<'a> {
     }
 }
 
-fn with_documents(index: &IndexState, hits: Vec<Hit>, projection: &Projection) -> Result<Vec<Hit>> {
-    let mut filled = Vec::with_capacity(hits.len());
-    for mut hit in hits {
-        hit.document = match projection.shape {
-            Shape::Nothing => Default::default(),
-            _ => match projected_document(index, &hit.id, projection)? {
-                Some(document) => document,
-                None => continue,
-            },
-        };
-        filled.push(hit);
+fn projected(
+    index: &IndexState,
+    snapshots: &QuerySnapshots,
+    id: &str,
+    projection: &Projection,
+) -> Result<Option<Arc<Map>>> {
+    if matches!(projection.shape, Shape::Nothing) {
+        return Ok(Some(Arc::default()));
     }
-    Ok(filled)
+    Ok(snapshots
+        .document(index, id, None, projection)?
+        .map(|doc| match projection.shape {
+            Shape::Full => doc,
+            _ => Arc::new(project_document(&doc, &projection.shape)),
+        }))
 }
 
-/// Returns the page that `params` asks for from `ordered`, with the pins of `page` placed, each hit's document filled
-/// from `index`, and the highlights drawn, while a read holds `index`.
-pub(super) fn finish_page(
-    index: &IndexState,
-    params: &QueryParams,
-    page: StagedPage,
-    ordered: Reordered,
-) -> Result<QueryResult> {
+pub(in crate::engine::query) fn page_candidates<'a, T, K: Eq + std::hash::Hash + 'a>(
+    page: &'a [T],
+    window: &'a [T],
+    key: impl Fn(&'a T) -> K + 'a,
+) -> impl Iterator<Item = &'a T> + 'a {
+    let keys: HashSet<_> = page.iter().map(&key).collect();
+    let intersects = !keys.is_empty() && window.iter().any(|hit| keys.contains(&key(hit)));
+    page.iter().chain(
+        window
+            .iter()
+            .take(if intersects { window.len() } else { 0 })
+            .filter(move |hit| !keys.contains(&key(hit))),
+    )
+}
+
+struct PageDocument {
+    document: Arc<Map>,
+    highlights: Option<Vec<(String, HighlightMatch)>>,
+}
+
+#[derive(Default)]
+pub(in crate::engine::query) struct PageDocuments(HashMap<String, PageDocument>);
+
+impl PageDocuments {
+    pub(in crate::engine::query) fn read<'a>(
+        index: &IndexState,
+        snapshots: &QuerySnapshots,
+        params: &QueryParams,
+        projection: &Projection,
+        ids: impl Iterator<Item = &'a str>,
+    ) -> Result<Self> {
+        let mut documents = HashMap::new();
+        let mut hits = Vec::new();
+        for id in ids {
+            let Some(document) = projected(index, snapshots, id, projection)? else {
+                continue;
+            };
+            if params.highlight.is_some() {
+                hits.push(Hit {
+                    id: id.to_owned(),
+                    document: Arc::unwrap_or_clone(document),
+                    ..Hit::default()
+                });
+            } else {
+                documents.insert(
+                    id.to_owned(),
+                    PageDocument {
+                        document,
+                        highlights: None,
+                    },
+                );
+            }
+        }
+        if params.highlight.is_some() {
+            highlight_hits(
+                index,
+                &snapshots.layout,
+                &snapshots.partitions,
+                params,
+                &mut hits,
+                projection,
+            )?;
+            for hit in hits {
+                documents.insert(
+                    hit.id,
+                    PageDocument {
+                        document: Arc::new(hit.document),
+                        highlights: hit.highlights,
+                    },
+                );
+            }
+        }
+        Ok(Self(documents))
+    }
+
+    pub(in crate::engine::query) fn fill(&mut self, hit: &mut Hit) -> Result<()> {
+        let held = self.0.remove(&hit.id).ok_or_else(|| {
+            crate::NarsilError::new(crate::ErrorCode::RERANK_FAILED, "Missing reranked document")
+        })?;
+        hit.document = Arc::unwrap_or_clone(held.document);
+        hit.highlights = held.highlights;
+        Ok(())
+    }
+}
+
+impl StagedPage {
+    pub(super) fn prepare_groups(
+        &mut self,
+        index: &IndexState,
+        snapshots: &QuerySnapshots,
+        projection: &Projection,
+    ) -> Result<()> {
+        for group in self.summary.groups.iter_mut().flatten() {
+            for mut hit in std::mem::take(&mut group.hits) {
+                if let Some(document) = projected(index, snapshots, &hit.id, projection)? {
+                    hit.document = Arc::unwrap_or_clone(document);
+                    group.hits.push(hit);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn finish_page(page: StagedPage, ordered: Reordered) -> Result<QueryResult> {
     let StagedPage {
+        mut candidates,
         pins,
         binding,
         start,
         limit,
-        projection,
         summary,
     } = page;
-    let placed = placed_hits(&ordered.hits, pins.as_deref())?;
+    let mut placed = placed_hits(&ordered.hits, pins.as_deref())?;
     let pinned_ids: Option<HashSet<&str>> = pins
         .as_ref()
         .map(|pins| pins.iter().map(|pin| pin.doc_id.as_str()).collect());
@@ -121,21 +214,11 @@ pub(super) fn finish_page(
             binding: &binding,
         },
     );
-    let mut hits = with_documents(index, placed[cut.range].to_vec(), &projection)?;
-    let mut groups = summary.groups;
-    for group in groups.iter_mut().flatten() {
-        let held = std::mem::take(&mut group.hits);
-        group.hits = with_documents(index, held, &projection)?;
+    let mut hits: Vec<_> = placed.drain(cut.range).collect();
+    for hit in &mut hits {
+        candidates.fill(hit)?;
     }
-    let snapshots = QuerySnapshots::of(index)?;
-    highlight_hits(
-        index,
-        &snapshots.layout,
-        &snapshots.partitions,
-        params,
-        &mut hits,
-        &projection,
-    )?;
+    let mut groups = summary.groups;
     share_highlights(&mut groups, &hits, &ordered.shared_ids, pinned_ids.as_ref());
     Ok(QueryResult {
         hits,

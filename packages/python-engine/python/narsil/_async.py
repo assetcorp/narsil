@@ -17,6 +17,7 @@ from narsil._types import (
     IndexStats,
     ListResult,
     MemoryStats,
+    MultiResult,
     PartitionStats,
     PreflightResult,
     QueryResult,
@@ -35,6 +36,11 @@ async def _off_loop(
     call: Callable[Parameters, Returned], *args: Parameters.args, **kwargs: Parameters.kwargs
 ) -> Returned:
     return await asyncio.to_thread(call, *args, **kwargs)
+
+
+def _discard_cancelled_search(task: asyncio.Task[MultiResult]) -> None:
+    if not task.cancelled():
+        task.exception()
 
 
 class AsyncQuerySuggestions:
@@ -82,8 +88,9 @@ class AsyncNarsil:
     The class makes each call on a worker thread of the event loop's default executor, and the engine releases the
     interpreter lock while it works, so the event loop keeps serving other tasks. Open one with
     ``await AsyncNarsil.open(config)``, or wrap an engine that you already hold with ``AsyncNarsil(engine)``. When
-    you cancel a call, the awaiting task receives ``asyncio.CancelledError`` at once, while the engine finishes the
-    call on its thread, so a cancelled insert can store its document, and the index stays usable either way.
+    you cancel a call, the awaiting task receives ``asyncio.CancelledError`` at once. The engine stops scheduling
+    searches for a cancelled ``multi_query``. Other calls finish on their threads, so a cancelled insert can
+    store its document.
     """
 
     __slots__ = ("_engine",)
@@ -131,6 +138,9 @@ class AsyncNarsil:
 
     async def register_embedding_adapter(self, name: str, adapter: Any) -> None:
         await _off_loop(self._engine.register_embedding_adapter, name, adapter)
+
+    async def register_vector_space(self, index: str, field: str, space: str) -> None:
+        await _off_loop(self._engine.register_vector_space, index, field, space)
 
     async def register_rerank_adapter(self, name: str, adapter: Any) -> None:
         await _off_loop(self._engine.register_rerank_adapter, name, adapter)
@@ -193,6 +203,17 @@ class AsyncNarsil:
 
     async def query(self, index: str, params: Settings) -> QueryResult:
         return await _off_loop(self._engine.query, index, params)
+
+    async def multi_query(self, request: Settings) -> MultiResult:
+        cancellation = self._engine._reserve_multi_query()
+        search = asyncio.create_task(_off_loop(self._engine._multi_query, request, cancellation))
+        try:
+            await asyncio.wait((search,))
+            return search.result()
+        except asyncio.CancelledError:
+            cancellation.cancel()
+            search.add_done_callback(_discard_cancelled_search)
+            raise
 
     async def preflight(self, index: str, params: Settings) -> PreflightResult:
         return await _off_loop(self._engine.preflight, index, params)

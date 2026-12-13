@@ -52,6 +52,7 @@ export interface RouteContext {
   abort: ResponseAbort
   /** The request's method, path, headers, and peer address, captured where an admission hook runs. */
   hookContext: RequestContext | null
+  accessExpiresAt?: number | null
   requestHeaders: Readonly<Record<string, string>>
 }
 
@@ -317,6 +318,7 @@ export function createRouteRunner(deps: RunnerDeps) {
               spooledBody,
               abort,
               hookContext,
+              accessExpiresAt: authorization.expiresAt,
               requestHeaders,
             })
           } catch (err) {

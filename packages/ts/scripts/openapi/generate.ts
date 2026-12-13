@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { ResolvedLimits } from '../../src/server/deps'
 import { serverRoutes } from '../../src/server/routes'
 import { assertEveryRouteDescribed, buildOpenApiDocument } from './document'
+import { assertSearchParity } from './search-parity'
 
 const PACKAGE_DIRECTORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const OUTPUT_PATH = join(PACKAGE_DIRECTORY, 'openapi.json')
@@ -27,6 +28,7 @@ const LIMITS_THAT_DO_NOT_REACH_THE_FILE: ResolvedLimits = {
 function run(write: boolean): number {
   const routes = serverRoutes(LIMITS_THAT_DO_NOT_REACH_THE_FILE)
   const generated = `${JSON.stringify(buildOpenApiDocument(routes, PACKAGE_DIRECTORY), null, 2)}\n`
+  assertSearchParity(JSON.parse(generated, (key, value: unknown) => (key === 'description' && typeof value === 'string' ? undefined : value)))
   if (write) {
     writeFileSync(OUTPUT_PATH, generated)
     console.log(`Wrote ${OUTPUT_PATH} with ${routes.length} operations`)

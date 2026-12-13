@@ -34,15 +34,18 @@ export { growPartitionsTo } from '../../workers/segment-action-code'
 export { noteThreadSlotGone, threadSlotOfWorker } from '../../workers/thread-slot'
 export { requireLoadedVectorCode } from '../../workers/vector-code'
 export { resolveRequestThreadCount, resolveWorkerCount, splitWorkerBudget } from '../../workers/worker-count'
-export { MAX_SWEEP_INTERVAL_MS, MIN_SWEEP_INTERVAL_MS } from '../constants'
+export {
+  DEFAULT_COPY_IDLE_TIMEOUT_MS,
+  LIVE_TAIL_FREEZE_FLOOR,
+  MAX_SWEEP_INTERVAL_MS,
+  MIN_SWEEP_INTERVAL_MS,
+} from '../constants'
 export { prepareDocumentVectors } from '../vector-coordinator'
 export {
   COMPACTION_SEGMENT_TRIGGER,
-  DEFAULT_COPY_IDLE_TIMEOUT_MS,
   DEFAULT_COPY_THRESHOLD,
   IDLE_MERGE_DELAY_MS,
   LIVE_TAIL_FLUSH_DOCUMENTS,
-  LIVE_TAIL_FREEZE_FLOOR,
   LOAD_BUFFER_YIELD_INTERVAL,
   LONG_QUERY_THREADS,
   MAIN_COPY_LONE_QUERY_DOCUMENTS,

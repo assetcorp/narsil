@@ -57,12 +57,14 @@ func (ix *Index) StageReranked(pinned context.Context, request model.QueryParams
 	if err != nil {
 		return nil, err
 	}
+	work := query.NewWork(pinned, ix.settings.SearchWorkCap)
+	defer work.Close()
 	firstParams := request
 	firstParams.Rerank, firstParams.Pinned, firstParams.SearchAfter, firstParams.Highlight = nil, nil, model.Optional[string]{}, nil
 	firstParams.Document = model.NoDocumentFields()
 	stage := firstParams
 	stage.Offset, stage.Limit = 0, model.Some(depth)
-	first, err := ix.QueryWith(pinned, stage, QueryOptions{PhraseReady: options.PhraseReady})
+	first, err := ix.QueryWith(pinned, stage, QueryOptions{PhraseReady: options.PhraseReady, work: work})
 	if err != nil {
 		return nil, err
 	}
@@ -75,12 +77,13 @@ func (ix *Index) StageReranked(pinned context.Context, request model.QueryParams
 		}
 		plain.Facets, plain.Group = nil, nil
 		plain.Offset, plain.Limit = cursorDepth+offset, model.Some(limit)
-		if staged.counted, err = ix.QueryContext(pinned, plain); err != nil {
+		countOptions := QueryOptions{work: work, RestrictPins: options.RestrictPins && staged.placesPins, visiblePins: &staged.request.Pinned}
+		if staged.counted, err = ix.QueryWith(pinned, plain, countOptions); err != nil {
 			return nil, err
 		}
 	}
 	if staged.placesPins {
-		if staged.pins, err = ix.storedPins(pinned, request.Pinned); err != nil {
+		if staged.pins, err = ix.storedPins(pinned, staged.request.Pinned); err != nil {
 			return nil, err
 		}
 	}

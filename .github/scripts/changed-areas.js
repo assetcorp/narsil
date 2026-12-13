@@ -24,6 +24,7 @@ const TYPESCRIPT_JOB_AREAS = ['typescript', 'check', 'conformance', 'benchmark_h
 const TYPESCRIPT_AREAS = ['typescript', 'check', 'conformance']
 
 const AREAS_BY_PREFIX = [
+  ['packages/ts/src/multi-search/', TYPESCRIPT_AREAS],
   ['docs/', []],
   ['assets/', []],
   ['skills/', ['check']],

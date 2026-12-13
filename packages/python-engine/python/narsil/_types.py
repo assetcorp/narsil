@@ -67,11 +67,22 @@ class Facet(TypedDict):
     errorBound: int
 
 
-class Group(TypedDict):
+class IndexedHit(Hit):
+    index: str
+
+
+class _GroupValues(TypedDict):
     values: dict[str, Any]
-    hits: list[Hit]
     reduced: Any
     reducerError: str | None
+
+
+class Group(_GroupValues):
+    hits: list[Hit]
+
+
+class IndexedGroup(_GroupValues):
+    hits: list[IndexedHit]
 
 
 class Coverage(TypedDict):
@@ -81,16 +92,47 @@ class Coverage(TypedDict):
     failedPartitions: int
 
 
-class QueryResult(TypedDict):
-    hits: list[Hit]
+class _QuerySummary(TypedDict):
     count: int
     countExact: bool
     elapsed: float
     cursor: str | None
     facets: dict[str, Facet] | None
-    groups: list[Group] | None
     analysisStale: bool
     coverage: Coverage
+
+
+class QueryResult(_QuerySummary):
+    hits: list[Hit]
+    groups: list[Group] | None
+
+
+class MergedResult(_QuerySummary):
+    hits: list[IndexedHit]
+    groups: list[IndexedGroup] | None
+
+
+class SearchError(TypedDict):
+    code: str
+    message: str
+    details: NotRequired[dict[str, Any]]
+
+
+class SearchSuccess(TypedDict):
+    index: str
+    result: QueryResult
+
+
+class SearchFailure(TypedDict):
+    index: str
+    error: SearchError
+
+
+class IndependentResult(TypedDict):
+    results: list[SearchSuccess | SearchFailure]
+
+
+MultiResult = IndependentResult | MergedResult
 
 
 class PreflightResult(TypedDict):

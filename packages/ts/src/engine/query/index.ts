@@ -13,6 +13,7 @@ import type { PreflightResult, QueryResult } from '../../types/results'
 import type { AnyDocument } from '../../types/schema'
 import type { QueryParams } from '../../types/search'
 import { requireLoadedVectorCode } from '../../workers/vector-code'
+import { requireLoadedOptionalReads } from '../optional-reads-code'
 import { now } from '../validation'
 import { loadedRerankRuntime, loadRerankRuntime } from './fixed-depth-code'
 import { runQuery } from './run'
@@ -74,6 +75,17 @@ export function executeQuery<T = AnyDocument>(
     loadFoldingOf(request, callerContext) ??
     loadMessagePackForStoredValues(request, callerContext.config)
   if (loading !== null) return loading.then(() => executeQuery<T>(request, callerContext))
+  if (callerContext.restrictPins) {
+    const scoped = requireLoadedOptionalReads().scopePins(
+      request,
+      callerContext,
+      validQueryParams,
+      withPatternWork,
+      vectorQueryHost.filteredSearchOf,
+    )
+    request = scoped.request
+    callerContext = scoped.context
+  }
   if (request.rerank === undefined) return runQuery<T>(request, callerContext, callerContext.pin)
   const runtime = loadedRerankRuntime()
   if (runtime === null) return loadRerankRuntime().then(() => executeQuery<T>(request, callerContext))

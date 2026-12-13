@@ -132,6 +132,7 @@ bool writeRecords(const narsil_tokens& tokens, uint32_t* records, size_t capacit
 void HybridNarsilCoreImpl::loadHybridMethods() {
   HybridNarsilCoreSpec::loadHybridMethods();
   registerHybrids(this, [](Prototype& prototype) {
+    registerMergedMethods(prototype);
     prototype.registerRawHybridMethod("matchPhrases", MATCH_PHRASES_ARGUMENT_COUNT, &HybridNarsilCoreImpl::matchPhrases);
     prototype.registerRawHybridMethod("languageCount", 0, &HybridNarsilCoreImpl::languageCount);
     prototype.registerRawHybridMethod("languageName", 1, &HybridNarsilCoreImpl::languageName);

@@ -46,6 +46,7 @@ pub(super) struct NodeInner {
     in_flight_write_fraction: f64,
     query: ClusterQueryConfig,
     pub(super) rerank: Arc<RerankHost>,
+    pub(super) multi: super::multi::MultiSearch,
     on_error: Option<NodeErrorHandler>,
     pub(super) controller: Option<Controller>,
     pub(super) data: Option<DataRole>,
@@ -86,7 +87,7 @@ impl NodeInner {
             in_flight_write_fraction,
             query,
             backups,
-            rerank: _,
+            rerank: rerank_config,
             query_suggestions,
             on_error,
         } = config;
@@ -146,6 +147,7 @@ impl NodeInner {
             store.clone(),
             on_error.clone(),
         );
+        let multi = super::multi::MultiSearch::new(data.as_ref(), rerank_config);
         let data = data.map(|settings| {
             DataRole::new(
                 registration.node_id.clone(),
@@ -163,6 +165,7 @@ impl NodeInner {
             in_flight_write_fraction,
             query,
             rerank,
+            multi,
             on_error,
             controller,
             data,

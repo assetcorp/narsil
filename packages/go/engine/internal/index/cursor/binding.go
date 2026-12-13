@@ -152,10 +152,17 @@ func (builder *boundMapBuilder) value() boundValue {
 }
 
 type bindingHash struct {
-	hash uint32
+	hash    uint32
+	payload []byte
 }
 
 func (stream *bindingHash) writeByte(value byte) {
+	if stream.payload != nil {
+		if len(stream.payload) <= model.MaxMultiInputBytes {
+			stream.payload = append(stream.payload, value)
+		}
+		return
+	}
 	stream.hash = (stream.hash ^ uint32(value)) * codec.FNVPrime
 }
 
@@ -171,6 +178,12 @@ func (stream *bindingHash) writeNumber(value float64) {
 		bits = canonicalNaNBits
 	}
 	stream.writeByte(numberTag)
+	if stream.payload == nil {
+		for shift := float64ShiftHighByte; shift >= 0; shift -= bitsPerByte {
+			stream.hash = (stream.hash ^ uint32(byte(bits>>shift))) * codec.FNVPrime
+		}
+		return
+	}
 	for shift := float64ShiftHighByte; shift >= 0; shift -= bitsPerByte {
 		stream.writeByte(byte(bits >> shift))
 	}
@@ -180,8 +193,13 @@ func (stream *bindingHash) writeString(value string) {
 	value = text.ToWellFormed(value)
 	stream.writeByte(stringTag)
 	stream.writeUint32(uint32(len(value)))
+	if stream.payload != nil {
+		room := model.MaxMultiInputBytes + 1 - len(stream.payload)
+		stream.payload = append(stream.payload, value[:min(len(value), room)]...)
+		return
+	}
 	for index := 0; index < len(value); index++ {
-		stream.writeByte(value[index])
+		stream.hash = (stream.hash ^ uint32(value[index])) * codec.FNVPrime
 	}
 }
 

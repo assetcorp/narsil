@@ -27,7 +27,7 @@ await server.listen()
 `ServerOptions` also accepts these settings:
 
 - `cors` sets which cross-origin requests the server accepts.
-- `onRequest` is a hook for authentication, which the main thread runs once per request on behalf of every request thread.
+- The main thread calls `onRequest` to check access. For a [multi-search](multi-search.md#send-the-request-over-http), the server also checks access to each distinct index before it opens any of them.
 - `limits` sets the caps on body size, concurrency, the result window, the rerank window, and fetch counts, where `maxConcurrentRequests` counts the requests in flight on every thread together. `limits.maxRerankWindow` caps the `rerank.window` of a search, so that one remote request sends at most that many documents to a model. It defaults to 100, or to the engine's `maxRerankWindow` where that is lower, and the server answers a larger window with 400 `INVALID_REQUEST`. `createServer` throws `CONFIG_INVALID` for a value outside 1 to the engine's `maxRerankWindow`.
 - `embeddingAdapters` holds the adapters that JSON index configs refer to by name.
 - `rerankAdapters` holds the rerank adapters that a search's `rerank.adapter` refers to by name. The request threads send each model call to the main thread, which holds them. See [Reranking](reranking.md#over-http-and-in-a-cluster).
@@ -65,6 +65,7 @@ The full surface:
 | `POST /indexes/{name}/documents/_list` | The endpoint pages through every stored document, in document-id order or in an order the body names. See [Listing documents](#listing-documents). |
 | `POST /indexes/{name}/documents/_import` | The endpoint streams an NDJSON corpus in bounded batches, and `?async=true` runs it as a task instead. See [Tasks](#tasks). |
 | `POST /indexes/{name}/search`, `POST /indexes/{name}/search/preflight`, `POST /indexes/{name}/suggest` | The endpoints run queries, match counts, and autocomplete. Each response carries `analysisStale: true` while the index holds terms an earlier analysis produced. See [Analysis revisions](language-support.md#analysis-revisions). |
+| `POST /multi-search` | The server returns one answer per search by default. Set `mode` to `merged` to [search several indexes](multi-search.md) and get one ranked page. |
 | `GET /indexes/{name}/synonyms`, `POST /indexes/{name}/synonyms` | The endpoints read and replace the synonym set of an index. `GET` answers `{ "synonyms": [...] }` with every word as it was written. `POST` takes the new set as `{ "synonyms": [...] }`, answers `{ "ok": true }` once every search uses it, and answers 400 for a body of any other shape. An empty list removes the set. See [Synonyms](full-text-search.md#synonyms). |
 | `POST /indexes/{name}/bm25` | The endpoint replaces the BM25 setting of an index. It takes the new setting as `{ "k1": 1.4, "b": 0.5, "fields": { "title": { "b": 0.2 } } }`, answers `{ "ok": true }` once the server applies it, and answers 400 for a value out of range or a field without text. An empty object clears the setting. See [BM25 parameters](full-text-search.md#bm25-parameters). |
 | `POST /indexes/{name}/_checkpoint`, `GET /indexes/{name}/snapshot`, `POST /indexes/{name}/restore` | The endpoints force a checkpoint, stream a snapshot archive, and restore an index from an archive as a task. See [Snapshots and exports](#snapshots-and-exports). |
@@ -79,7 +80,7 @@ The full surface:
 
 The file [`packages/ts/openapi.json`](https://github.com/assetcorp/narsil/blob/main/packages/ts/openapi.json) describes every route above in OpenAPI 3.1, so that you can generate a client in any language from it. The npm package holds the same file, which you can import as `@delali/narsil/openapi.json`, and that copy describes the server of the same release.
 
-Where one method of the TypeScript client covers a route, the operation ID is the name of that method, as in `createIndex`. The file marks five `POST` routes with `x-narsil-repeatable: true`, which are search, preflight, suggest, `_list`, and `_multi-get`. Those routes only read, so a client can resend one of those requests after a connection failure. Before it resends any other `POST`, the client should check whether the first request took effect.
+Where one method of the TypeScript client covers a route, the operation ID is the name of that method, as in `createIndex`. The OpenAPI description marks the `search`, `multi-search`, `preflight`, `suggest`, `_list`, and `_multi-get` routes with `x-narsil-repeatable: true`. A client can safely repeat these requests after a connection failure because they only retrieve data. Before it resends any other `POST`, the client should check whether the first request took effect.
 
 ## The Rust server
 

@@ -70,6 +70,7 @@ export type ClusterNodeOperations = Pick<
   | 'on'
   | 'off'
   | 'query'
+  | 'multiQuery'
   | 'get'
   | 'getMultiple'
   | 'has'
@@ -247,6 +248,19 @@ export function createClusterNodeOperations(deps: ClusterNodeOperationDeps): Clu
       engine.off(event, handler)
     },
 
+    multiQuery: (async request => {
+      const { clusterMultiQuery } = await import('./reads/multi-search')
+      return clusterMultiQuery(deps, request, (index, query) =>
+        trackOp(index, () =>
+          readFollowingTheName(
+            names,
+            index,
+            name => queryCluster(readDeps, name, query, index),
+            answer => leftOutAPartition(answer.coverage),
+          ),
+        ),
+      )
+    }) as ClusterNode['multiQuery'],
     async query<T = AnyDocument>(indexName: string, params: QueryParams): Promise<QueryResult<T>> {
       return trackOp(indexName, () =>
         readFollowingTheName(

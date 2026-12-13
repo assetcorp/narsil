@@ -55,6 +55,7 @@ pub(crate) struct ServerState {
     pub(crate) hook: Option<Arc<dyn RequestHook>>,
     pub(crate) identify: Option<Arc<dyn QueryIdentify>>,
     pub(crate) gate: Arc<RequestGate>,
+    pub(crate) multi_gate: Arc<RequestGate>,
     pub(crate) body_budget: Arc<BodyBudget>,
     pub(crate) requests: RequestsInFlight,
     pub(crate) queries: QueryThreads,

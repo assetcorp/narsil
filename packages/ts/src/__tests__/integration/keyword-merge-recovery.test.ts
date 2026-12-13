@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createNarsil, type Narsil } from '../../narsil'
+import type { MergedSearch } from '../../types/multi-search'
 import type { AnyDocument } from '../../types/schema'
 
 const DOCUMENTS_PER_BATCH = 240
@@ -104,3 +105,52 @@ it('keeps field remapping, phrase positions, and partial spellings through worke
     await rm(directory, { recursive: true, force: true })
   }
 }, 120_000)
+
+it('keeps ties in document and index order when worker copies score mapped fields across segments', async () => {
+  const engine = await createNarsil({
+    workers: { enabled: true, count: 2, promotionThreshold: 2, mainCopyQueries: 'none' },
+  })
+  try {
+    const ids = Array.from({ length: DOCUMENTS_PER_BATCH + 2 }, (_, at) => String(300 - at))
+    const fields = ['author', 'body', 'title']
+    const fieldMap = { author: 'writer', body: 'description', title: 'caption' }
+    for (const [index, paths] of [
+      ['books', fields],
+      ['films', Object.values(fieldMap)],
+    ] as const) {
+      await engine.createIndex(index, {
+        schema: Object.fromEntries(paths.map(path => [path, 'string' as const])),
+        partitions: { maxPartitions: 1 },
+      })
+      const document = Object.fromEntries(paths.map(path => [path, 'quartz']))
+      for (const batch of [ids.slice(0, DOCUMENTS_PER_BATCH), ids.slice(DOCUMENTS_PER_BATCH)]) {
+        const rows = batch.map(id => ({ id, ...document }))
+        expect((await engine.insertBatch(index, rows)).failed).toEqual([])
+        await engine.waitForWrites(index)
+      }
+    }
+    const request: MergedSearch = {
+      mode: 'merged',
+      searches: [
+        {
+          index: 'films',
+          fieldMap,
+          query: { term: 'quartz', boost: { writer: 1.5, description: 0.1, caption: 0.25 } },
+        },
+        { index: 'books', query: { term: 'quartz', boost: { author: 1.5, body: 0.1, title: 0.25 } } },
+      ],
+      merge: { limit: 11 },
+    }
+    const first = await engine.multiQuery(request)
+    expect(first.count).toBe(ids.length * 2)
+    expect(first.cursor).toBeTruthy()
+    const next = await engine.multiQuery({ ...request, merge: { ...request.merge, searchAfter: first.cursor } })
+    const expected = ids.sort().flatMap(id => [
+      ['books', id],
+      ['films', id],
+    ])
+    expect([...first.hits, ...next.hits].map(hit => [hit.index, hit.id])).toEqual(expected.slice(0, 22))
+  } finally {
+    await engine.shutdown()
+  }
+})

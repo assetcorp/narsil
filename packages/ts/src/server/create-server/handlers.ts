@@ -10,15 +10,21 @@ import { createHealthHandlers } from '../handlers/health'
 import { createImportHandler } from '../handlers/import'
 import { createIndexHandlers } from '../handlers/indexes'
 import { createMetricsHandler } from '../handlers/metrics'
+import { multiSearchHandler } from '../handlers/multi-search'
 import { createQuerySuggestionHandlers } from '../handlers/query-suggestions'
 import { createSearchHandlers } from '../handlers/search'
 import { createVersionHandler } from '../handlers/version'
+import type { Authorizer } from '../request'
 import type { ServerHandlers } from '../routes'
 import type { SyncServing } from '../sync/serving'
 import { createSyncSettingHandlers } from '../sync/setting-handlers'
 import { createSyncSnapshotHandler } from '../sync/snapshot-handler'
 
-export function mainThreadHandlers(deps: HandlerDeps, syncServing: () => SyncServing | null): ServerHandlers {
+export function mainThreadHandlers(
+  deps: HandlerDeps,
+  syncServing: () => SyncServing | null,
+  authorize?: Authorizer,
+): ServerHandlers {
   const idx = createIndexHandlers(deps)
   const doc = createDocumentHandlers(deps)
   const search = createSearchHandlers(deps)
@@ -67,6 +73,7 @@ export function mainThreadHandlers(deps: HandlerDeps, syncServing: () => SyncSer
     remove: doc.remove,
     waitForWrites: doc.waitForWrites,
     search: search.search,
+    multiQuery: multiSearchHandler(deps, authorize),
     preflight: search.preflight,
     suggest: search.suggest,
     get: doc.get,

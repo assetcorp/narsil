@@ -1,5 +1,9 @@
 pub(crate) const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 pub(crate) const MAX_VALUE_DEPTH: usize = 100;
+pub(crate) const MAX_MULTI_REQUEST_BYTES: usize = 8_388_608;
+pub(crate) const MAX_MULTI_RESPONSE_BYTES: usize = 16_777_216;
+pub(crate) const MAX_MULTI_DEPTH: usize = 64;
+pub(crate) const MAX_ACTIVE_MULTI_REQUESTS: usize = 8;
 pub(crate) const NANOSECONDS_PER_MICROSECOND: i64 = 1_000;
 pub(crate) const SECONDS_PER_DAY: i64 = 86_400;
 pub(crate) const MILLISECONDS_PER_SECOND: f64 = 1_000.0;

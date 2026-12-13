@@ -30,6 +30,8 @@ export interface NarsilConfig {
   embedding?: EmbeddingAdapter
   /** Named adapters; names persist in index metadata so recovery can rebind. */
   embeddingAdapters?: Record<string, EmbeddingAdapter>
+  /** Assign a common space to vector fields whose embeddings are comparable across indexes. The outer key selects an index and the inner key selects a field. */
+  vectorSpaces?: Record<string, Record<string, string>>
   /**
    * These rerank adapters are registered under their keys, so that a query
    * can give a key in `rerank.adapter`. The engine throws

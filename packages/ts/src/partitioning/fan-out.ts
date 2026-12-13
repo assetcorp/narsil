@@ -11,8 +11,7 @@ import type { FacetResult } from '../types/results'
 import type { AnyDocument, SchemaDefinition, ScoringMode } from '../types/schema'
 import type { FacetConfig, QueryParams } from '../types/search'
 import { collectQueryTermStats } from './distributed-scoring'
-import type { PartitionManager } from './manager'
-import { partitionsIn } from './partition-selection'
+import { type PartitionSource, partitionsIn } from './partition-selection'
 
 export interface FanOutConfig {
   scoringMode: ScoringMode
@@ -47,7 +46,7 @@ export interface PartitionSearchDispatcher {
 }
 
 export async function fanOutQuery(
-  manager: PartitionManager,
+  manager: PartitionSource,
   params: QueryParams,
   language: LanguageModule,
   schema: SchemaDefinition,

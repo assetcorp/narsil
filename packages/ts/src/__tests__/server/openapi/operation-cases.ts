@@ -205,6 +205,10 @@ export const OPERATION_CASES: Readonly<Record<string, OperationCase>> = {
     }),
     hostile: () => ({ name: INDEX, json: { term: 'trail', limit: 1_000_000 }, statuses: [400] }),
   },
+  multiQuery: {
+    valid: () => ({ json: { searches: [{ index: INDEX, query: { term: 'trail' } }] }, statuses: [200] }),
+    hostile: () => ({ json: { searches: [] }, statuses: [400] }),
+  },
   preflight: {
     valid: () => ({ name: INDEX, json: { term: 'trail' }, statuses: [200] }),
     hostile: () => ({ name: INDEX, ...malformed() }),

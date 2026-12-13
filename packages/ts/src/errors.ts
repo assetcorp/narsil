@@ -11,6 +11,7 @@ const NARSIL_ERROR_MARKER = Symbol.for('@delali/narsil.NarsilError')
  * @public
  */
 export const ErrorCodes = {
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
   SCHEMA_INVALID_TYPE: 'SCHEMA_INVALID_TYPE',
   SCHEMA_DEPTH_EXCEEDED: 'SCHEMA_DEPTH_EXCEEDED',
   SCHEMA_INVALID_VECTOR_DIMENSION: 'SCHEMA_INVALID_VECTOR_DIMENSION',
@@ -64,6 +65,9 @@ export const ErrorCodes = {
   SEARCH_INVALID_CURSOR: 'SEARCH_INVALID_CURSOR',
   SEARCH_RESULT_WINDOW_EXCEEDED: 'SEARCH_RESULT_WINDOW_EXCEEDED',
   SEARCH_WORK_CAP_EXCEEDED: 'SEARCH_WORK_CAP_EXCEEDED',
+  SEARCH_TOTAL_OVERFLOW: 'SEARCH_TOTAL_OVERFLOW',
+  SEARCH_RESPONSE_TOO_LARGE: 'SEARCH_RESPONSE_TOO_LARGE',
+  MULTI_SEARCH_NOT_READY: 'MULTI_SEARCH_NOT_READY',
   /**
    * An engine fault: a write changed the index during a search that held every
    * write, so the search could not answer from one state. A correct engine
@@ -166,8 +170,7 @@ export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes]
  * Every code the HTTP layer raises for a failure that arises before or around
  * the engine call, such as parsing the body, enforcing a limit, or routing.
  *
- * The engine raises none of these, so a failure carrying one of them says the
- * request never reached the engine.
+ * The engine can also raise `TOO_MANY_REQUESTS` when it cannot admit a multi-search.
  *
  * @public
  */

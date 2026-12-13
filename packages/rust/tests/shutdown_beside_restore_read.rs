@@ -63,6 +63,7 @@ fn shutdown_wakes_reads_already_waiting_for_a_restore_to_drain_a_search() {
     let mut snapshot = Vec::new();
     engine.snapshot(INDEX, &mut snapshot).unwrap();
 
+    let nested = snapshot.clone();
     let (entered, searching) = channel();
     let (release, released) = channel();
     let (listed, listing) = channel();
@@ -79,7 +80,9 @@ fn shutdown_wakes_reads_already_waiting_for_a_restore_to_drain_a_search() {
                     fields: vec!["title".to_string()],
                     reduce: Some(GroupReducer {
                         initial_value: Arc::new(move || {
-                            entered.send(()).unwrap();
+                            entered
+                                .send(callback_engine.restore(INDEX, &mut nested.as_slice()))
+                                .unwrap();
                             released.lock().unwrap().recv().unwrap();
                             listed.send(callback_engine.list_indexes()).unwrap();
                             Value::Null
@@ -92,7 +95,8 @@ fn shutdown_wakes_reads_already_waiting_for_a_restore_to_drain_a_search() {
             },
         )
     });
-    searching.recv_timeout(ANSWER_WAIT).unwrap();
+    let refused = searching.recv_timeout(ANSWER_WAIT).unwrap().unwrap_err();
+    assert_eq!(refused.code(), ErrorCode::CONFIG_INVALID);
     let restoring = Arc::clone(&engine);
     let restored = answered(move || restoring.restore(INDEX, &mut snapshot.as_slice()));
     let deadline = Instant::now() + ANSWER_WAIT;

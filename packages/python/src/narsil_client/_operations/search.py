@@ -7,11 +7,59 @@ from typing import Any, cast
 
 from narsil_client._exchange import Exchange, json_body, path_segment
 from narsil_client._sync_transport import SyncOperationsBase
-from narsil_client.models import HttpQueryParams, HttpQueryResult, PreflightResult, SuggestParams, SuggestResult
+from narsil_client.models import (
+    HttpMultiQuery,
+    HttpMultiResult,
+    HttpQueryParams,
+    HttpQueryResult,
+    PreflightResult,
+    SuggestParams,
+    SuggestResult,
+)
 
 
 class SearchOperations(SyncOperationsBase):
     """These methods call the Search routes of a Narsil server."""
+
+    def multi_query(
+        self,
+        body: HttpMultiQuery,
+        *,
+        timeout_ms: int | None = None,
+        headers: Mapping[str, str] | None = None,
+        max_response_bytes: int | None = None,
+    ) -> HttpMultiResult:
+        """Search several indexes independently or return one merged page.
+
+        `POST /multi-search`
+
+        Args:
+            body: The route reads this JSON body.
+            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
+                client's setting, and 0 waits for as long as the server takes.
+            headers: The client adds these headers to this request, replacing any of the same name.
+            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
+                client's setting, and 0 reads whatever the server sends.
+
+        Returns:
+            HTTP 200: The server answered the request.
+        """
+        return cast(
+            HttpMultiResult,
+            self._transport.json(
+                Exchange(
+                    method="POST",
+                    path="/multi-search",
+                    body=json_body(body),
+                    content_type="application/json",
+                    repeatable=True,
+                    timeout_ms=timeout_ms,
+                    headers=headers,
+                    max_response_bytes=max_response_bytes,
+                ),
+                {200: HttpMultiResult},
+            ),
+        )
 
     def query(
         self,

@@ -53,18 +53,29 @@ impl<'q> QueryRun<'q> {
         scope: &'q QueryScope,
         shape: RunShape<'q>,
     ) -> Result<QueryRun<'q>> {
-        Ok(QueryRun {
+        let snapshots = QuerySnapshots::confined(index, shape.confinement)?;
+        Ok(Self::from_snapshots(index, params, scope, shape, snapshots))
+    }
+
+    pub(super) fn from_snapshots(
+        index: &'q IndexState,
+        params: &'q QueryParams,
+        scope: &'q QueryScope,
+        shape: RunShape<'q>,
+        snapshots: QuerySnapshots,
+    ) -> QueryRun<'q> {
+        QueryRun {
             index,
             params,
             scope,
-            snapshots: QuerySnapshots::confined(index, shape.confinement)?,
+            snapshots,
             limit: shape.limit,
             offset: shape.offset,
             signature: shape.signature,
             confinement: shape.confinement,
             requested: shape.requested,
             binding: OnceCell::new(),
-        })
+        }
     }
 
     pub(crate) fn binding(&self) -> &str {
@@ -146,7 +157,13 @@ pub(crate) fn search_text(
     let answers = spread::each_partition(snapshots, |snapshot| {
         let mut work = scope.phrase_work();
         let filter = scope.partition_filter(snapshot)?;
-        search_partition_text(snapshot, &search, filter.as_ref(), &mut work)
+        search_partition_text(
+            snapshot,
+            &search,
+            filter.as_ref(),
+            &mut work,
+            scope.common.as_deref(),
+        )
     });
     let mut lists = Vec::new();
     for found in answers {
