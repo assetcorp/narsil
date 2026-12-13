@@ -152,7 +152,7 @@ export async function runEngineQuery<T = AnyDocument>(
   options?: ScopedReadOptions,
 ): Promise<QueryResult<T>> {
   const signal =
-    options?.signal === undefined
+    options?.signal === undefined || options.signal === core.abortController.signal
       ? core.abortController.signal
       : AbortSignal.any([core.abortController.signal, options.signal])
   options?.signal?.throwIfAborted()
