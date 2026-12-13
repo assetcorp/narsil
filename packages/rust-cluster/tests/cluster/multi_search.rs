@@ -1,6 +1,6 @@
 use narsil::{
-    MergeOptions, MultiQuery, MultiSearchMode, QueryParams, Ranking, SearchTarget, Value,
-    parse_plain_json,
+    Map, MergeOptions, MultiQuery, MultiSearchMode, QueryParams, Ranking, SearchTarget,
+    SortDirection, SortField, Value, parse_plain_json,
 };
 use narsil_cluster::coordinator::etcd::EtcdCoordinatorConfig;
 use narsil_cluster::node::ClusterMultiResult;
@@ -69,7 +69,10 @@ async fn a_coordinator_pages_equal_ids_across_partitioned_indexes() {
         ..Default::default()
     };
     for index in ["journals", "books"] {
-        reader.create_index(index, 2, 0).await;
+        let schema = Value::Object(fields([("title", Value::from("string:sortable"))]));
+        reader
+            .create_index_with_schema(index, 2, 0, schema, Map::new())
+            .await;
         for id in ["atlas", "chart"] {
             node.insert(index, titled("harbour lights"), Some(id))
                 .await
@@ -158,6 +161,28 @@ async fn a_coordinator_pages_equal_ids_across_partitioned_indexes() {
         (&*last.index, &*last.hit.id, last.hit.score),
         ("books", "folio", Some(1.0 / 63.0))
     );
+    node.insert("journals", titled("harbour wall"), Some("folio"))
+        .await
+        .unwrap();
+    request.searches[0].weight = None;
+    request.merge = Some(MergeOptions {
+        sort: Some(vec![SortField {
+            field: "title".into(),
+            direction: SortDirection::Desc,
+            mode: None,
+        }]),
+        limit: Some(1),
+        ..Default::default()
+    });
+    for expected in [("journals", "folio"), ("books", "atlas")] {
+        let ClusterMultiResult::Merged(page) = node.multi_query(&request).await.unwrap() else {
+            panic!()
+        };
+        assert_eq!(page.hits.len(), 1);
+        let hit = &page.hits[0];
+        assert_eq!((&*hit.index, &*hit.hit.id), expected);
+        request.merge.as_mut().unwrap().search_after = page.cursor;
+    }
     reader.shutdown().await;
     data.stop().await;
     controller.stop().await;

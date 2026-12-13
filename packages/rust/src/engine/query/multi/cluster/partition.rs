@@ -3,18 +3,20 @@ use crate::engine::query::{
     documents::QuerySnapshots,
     fulltext::{TextSearch, analyse_text, partition_terms},
     gather::text_ranked,
-    multi::{budget, invalid, moved},
+    multi::{budget, invalid, moved, order::append_keys},
     partition_stats::PartitionStatistics,
     projection::project_document,
-    public_components,
-    ranked::{Ranked, owned_key, sort_ranked},
-    resolve_projection,
+    public_components, resolve_projection,
     sort_keys::SortPlan,
     vector::{SearchPlan, vector_hits},
 };
-use crate::ordering::OwnedSortValue;
+use crate::ordering::{KeyBatch, OwnedSortValue};
 use crate::pattern::{SearchLimits, WorkMeter};
-use crate::search::{rankings::score_order, stats::partition_frequency};
+use crate::search::{
+    keyword::KeywordHit,
+    rankings::{id_ranks, score_order},
+    stats::partition_frequency,
+};
 use crate::{
     DocumentProjection, FacetResult, Map, Narsil, QueryParams, Result, ScoreComponents, SearchMode,
     Value,
@@ -196,11 +198,7 @@ impl MultiPartition {
         };
         let result = ranked.and_then(|ranking| {
             budget(ranking.hits.len())?;
-            let mut hits = ranking
-                .hits
-                .into_iter()
-                .map(|hit| Ranked::from_keyword(hit, None))
-                .collect::<Vec<_>>();
+            let mut hits = ranking.hits;
             if params.group.is_some() {
                 self.rankings.insert(
                     vector,
@@ -208,32 +206,44 @@ impl MultiPartition {
                 );
             }
             let sort = params.sort.as_deref().map(SortPlan::of);
-            if let Some(plan) = &sort {
-                hits = sort_ranked(&run, plan, hits)?;
-            }
+            let sorted = if let Some(plan) = &sort {
+                let mut batch = KeyBatch::new(plan.width());
+                append_keys(
+                    &run,
+                    plan,
+                    hits.iter().map(|hit| hit.id.as_str()),
+                    &mut batch,
+                )?;
+                let positions = batch.select(plan.descending(), &id_ranks(&hits))?;
+                if positions.len() != hits.len() {
+                    return Err(moved());
+                }
+                Some((batch, positions))
+            } else {
+                None
+            };
             let mut rows = Vec::new();
             let mut grouped = Vec::new();
-            for hit in hits {
-                let key = sort
-                    .as_ref()
-                    .map(|plan| owned_key(&run, plan, hit.location))
-                    .transpose()?;
+            for at in 0..hits.len() {
+                if params.group.is_none() && rows.len() >= limit {
+                    break;
+                }
+                let position = sorted.as_ref().map_or(at, |(_, positions)| positions[at]);
+                let hit = hits.get_mut(position).ok_or_else(moved)?;
+                let key = sorted.as_ref().map(|(batch, _)| batch.key(position));
                 let keep = rows.len() < limit
-                    && after_anchor(&hit, key.as_deref(), sort.as_ref(), after.as_ref())?;
+                    && after_anchor(hit, key.as_deref(), sort.as_ref(), after.as_ref())?;
                 if params.group.is_none() && !keep {
-                    if rows.len() >= limit {
-                        break;
-                    }
                     continue;
                 }
                 if !vector {
                     self.components.insert(
                         hit.id.clone(),
-                        public_components(hit.components.unwrap_or_default()),
+                        public_components(hit.components.take().unwrap_or_default()),
                     );
                 }
                 let row = MultiRow {
-                    id: hit.id,
+                    id: std::mem::take(&mut hit.id),
                     score: hit.score,
                     sort_values: key
                         .map(|k| k.into_iter().map(OwnedSortValue::cursor_value).collect()),
@@ -301,7 +311,7 @@ impl MultiPartition {
 }
 
 fn after_anchor(
-    hit: &Ranked,
+    hit: &KeywordHit,
     key: Option<&[OwnedSortValue]>,
     sort: Option<&SortPlan<'_>>,
     after: Option<&MultiAnchor>,

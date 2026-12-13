@@ -57,18 +57,13 @@ impl KeyBatch {
             .collect()
     }
 
-    pub(crate) fn select(
-        mut self,
-        mut descending: Vec<u8>,
-        identities: &[u32],
-    ) -> Result<Vec<usize>> {
+    pub(crate) fn select(&self, mut descending: Vec<u8>, identities: &[u32]) -> Result<Vec<usize>> {
         let mut tie_breaker = SortValues::default();
         for &rank in identities {
             tie_breaker.push_number(f64::from(rank))?;
         }
-        self.columns.push(tie_breaker);
         descending.push(0);
-        let count = self.columns.first().map_or(0, SortValues::len);
+        let count = identities.len();
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -77,6 +72,7 @@ impl KeyBatch {
         let columns: Vec<_> = self
             .columns
             .iter()
+            .chain(std::iter::once(&tie_breaker))
             .map(|column| crate::ffi::narsil_sort_column {
                 current: column.view(),
                 dirty: live.as_ptr(),
