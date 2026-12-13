@@ -1,3 +1,18 @@
+## 0.3.0 (2026-12-13)
+
+### 🚀 Features
+
+- **search:** serve multi-search on Rust clusters and React Native ([c54c29c9](https://github.com/assetcorp/narsil/commit/c54c29c9))
+- **search:** share native ranking across engines and merge distributed groups ([c21c7a5e](https://github.com/assetcorp/narsil/commit/c21c7a5e))
+
+### 🩹 Fixes
+
+- **search:** enforce access filters on pins and retain documents through reranking ([ecf37de2](https://github.com/assetcorp/narsil/commit/ecf37de2))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.2 (2026-12-12)
 
 ### 🚀 Features
