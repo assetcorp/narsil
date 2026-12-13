@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "narsil-python"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "delali-narsil",
  "pyo3",
