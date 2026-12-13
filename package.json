@@ -15,12 +15,12 @@
   },
   "packageManager": "pnpm@10.30.3",
   "scripts": {
-    "build": "nx run-many -t build",
-    "test": "nx run-many -t test --exclude='@delali/narsil-example-*'",
-    "test:coverage": "nx run-many -t test:coverage --exclude='@delali/narsil-example-*'",
-    "test:examples": "nx run-many -t test --projects='@delali/narsil-example-*'",
-    "lint": "nx run-many -t lint",
-    "typecheck": "nx run-many -t typecheck",
+    "build": "node scripts/workspace-task.mjs nx run-many -t build",
+    "test": "node scripts/workspace-task.mjs nx run-many -t test --exclude='@delali/narsil-example-*'",
+    "test:coverage": "node scripts/workspace-task.mjs nx run-many -t test:coverage --exclude='@delali/narsil-example-*'",
+    "test:examples": "node scripts/workspace-task.mjs nx run-many -t test --projects='@delali/narsil-example-*'",
+    "lint": "node scripts/workspace-task.mjs nx run-many -t lint",
+    "typecheck": "node scripts/workspace-task.mjs nx run-many -t typecheck",
     "format": "biome check --write ."
   },
   "devDependencies": {
