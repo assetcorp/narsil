@@ -170,6 +170,7 @@ export async function runSearchTask(open: OpenEngine = openOnAppRuntime): Promis
     const latencyMs = await measuredQueries(narsil, vectors)
     const memory = await narsil.getMemoryStats()
     const fullPrecisionHybrid = await hybridOnFullPrecision(narsil, documents, vectors)
+    await checkMultiSearch(narsil, documents)
     const underWrites = await searchUnderWrites(narsil, documents, vectors)
     return {
       insertMs,
@@ -188,6 +189,37 @@ export async function runSearchTask(open: OpenEngine = openOnAppRuntime): Promis
     await narsil.dropIndex(FULL_PRECISION_INDEX).catch(() => undefined)
     await narsil.dropIndex(SEARCH_INDEX).catch(() => undefined)
     await narsil.shutdown()
+  }
+}
+
+async function checkMultiSearch(narsil: PhoneNarsil, documents: ReturnType<typeof corpus>): Promise<void> {
+  const expected = documents.filter(document => document.title.split(' ').includes(HYBRID_TERM))
+  const searches = [SEARCH_INDEX, FULL_PRECISION_INDEX].map(index => ({ index, query: { term: HYBRID_TERM } }))
+  const { results } = await narsil.multiQuery({ searches })
+  if (
+    results.length !== searches.length ||
+    results.some(
+      (entry, i) => entry.index !== searches[i]?.index || 'error' in entry || entry.result.count !== expected.length,
+    )
+  ) {
+    throw new Error('Independent searches must return the matches from each index in request order')
+  }
+  const merge = { ranking: 'rank' as const, limit: 1 }
+  const first = await narsil.multiQuery({ mode: 'merged', searches, merge })
+  if (!first.cursor || first.count !== expected.length * 2 || first.hits.length !== 1) {
+    throw new Error('The merged page must count both copies and return a cursor')
+  }
+  const next = await narsil.multiQuery({ mode: 'merged', searches, merge: { ...merge, searchAfter: first.cursor } })
+  const [original] = first.hits
+  const [copy] = next.hits
+  if (
+    !original ||
+    !copy ||
+    original.index !== SEARCH_INDEX ||
+    copy.index !== FULL_PRECISION_INDEX ||
+    original.id !== copy.id
+  ) {
+    throw new Error('The cursor must keep both copies of the same document ID')
   }
 }
 

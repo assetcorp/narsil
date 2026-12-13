@@ -13,6 +13,7 @@ import type {
   ListParams,
   ListResult,
   MemoryStats,
+  MultiSearchOperations,
   NarsilConfig,
   NarsilEventMap,
   PartitionConfig,
@@ -61,7 +62,7 @@ export type PhoneEventHandler<K extends keyof NarsilEventMap> = (payload: Narsil
  *
  * @public
  */
-export interface PhoneNarsil {
+export interface PhoneNarsil extends MultiSearchOperations {
   /** Creates an index from a schema and its settings. */
   createIndex(name: string, config: IndexConfig): Promise<void>
   /** Removes an index and the files that it wrote. */
