@@ -1,3 +1,13 @@
+## 0.2.1 (2026-12-13)
+
+### 🩹 Fixes
+
+- **rust:** build multi-search sort keys only for matching documents ([98337409](https://github.com/assetcorp/narsil/commit/98337409))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.0 (2026-12-13)
 
 ### 🚀 Features
