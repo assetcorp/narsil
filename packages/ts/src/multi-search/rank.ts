@@ -131,7 +131,7 @@ export async function retrieve(
   }
   requireUsablePhrases(request, context)
   const scoring = stats
-    ? { scoringMode: 'broadcast' as const, globalStats: stats, partitionIds }
+    ? { scoringMode: 'broadcast' as const, globalStats: { ...stats, merged: true as const }, partitionIds }
     : scoringConfigFor(request, context)
   const options = searchOptionsFor(request, context)
   const workers = t.core.orchestrator

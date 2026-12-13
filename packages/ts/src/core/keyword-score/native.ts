@@ -10,6 +10,7 @@ import { loadKeywordFields } from '../partition/keyword-fields'
 import { planKeywordSlots } from '../partition/keyword-slots'
 import type { PhraseMatches } from '../partition/phrase-matching'
 import type { PartitionReadState } from '../partition/read-state'
+import { topKFromBuffer } from '../partition/score-buffer'
 import { EMPTY_COMPONENTS, type ScoreComponents } from '../partition/scoring'
 import { NO_LIMIT, OUTCOME_COUNT, OUTCOME_LENGTH, OUTCOME_SCORING_PATH, OUTCOME_TOTAL_MATCHED } from './layout'
 import { type KeywordOutput, type KeywordRequest, KeywordRequestBuilder } from './request'
@@ -184,7 +185,18 @@ export function searchInTheCore(
   const components = componentsScoredByTheCore(core, state, params, phraseMatches, storage, capacity, written)
   if (components === undefined) return null
   const totalMatched = written.outcome[OUTCOME_TOTAL_MATCHED]
-  const scored = pageOf(state, written, written.outcome[OUTCOME_COUNT], params.maxResults, components)
+  const count = written.outcome[OUTCOME_COUNT]
+  const { maxResults } = params
+  const scored =
+    params.globalStats?.merged && maxResults !== undefined && count > maxResults
+      ? topKFromBuffer(
+          { touched: written.ordinals, scores: written.scores, touchedCount: count },
+          maxResults,
+          state.docStore.resolver(),
+          components,
+          true,
+        )
+      : pageOf(state, written, count, maxResults, components)
   const result: InternalSearchResult =
     params.collectMatchedSet === undefined
       ? { scored, totalMatched }

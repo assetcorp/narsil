@@ -36,7 +36,9 @@ import {
   validQueryParams,
   vectorQueryHost,
 } from '../multi-search/host'
-export async function loadMultiSearch() {
+import { codeLoader } from '../workers/code-loader'
+
+export const loadMultiSearch = codeLoader(async () => {
   const code = await import('../multi-search')
   code.bindMultiSearchHost(optionalCodeHost(), [
     answerFromOneState,
@@ -76,4 +78,4 @@ export async function loadMultiSearch() {
     vectorQueryHost,
   ])
   return code
-}
+}, 'multi-search').load

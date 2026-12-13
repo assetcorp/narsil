@@ -58,6 +58,7 @@ export function sanitizeGlobalStats(stats: GlobalStatistics): GlobalStatistics {
     totalFieldLengths: copyNumericRecord(stats.totalFieldLengths),
     averageFieldLengths: copyNumericRecord(stats.averageFieldLengths),
     ...(stats.commonFields instanceof Map ? { commonFields: stats.commonFields } : {}),
+    ...(stats.merged === true ? { merged: true as const } : {}),
   }
 }
 

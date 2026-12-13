@@ -222,6 +222,7 @@ export interface IndexEmbeddingMetadata {
 }
 
 export interface GlobalStatistics {
+  merged?: true
   commonFields?: ReadonlyMap<string, string>
   totalDocuments: number
   docFrequencies: Record<string, number>
