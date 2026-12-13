@@ -1,3 +1,26 @@
+## 0.5.0 (2026-12-13)
+
+### 🚀 Features
+
+- **search:** serve multi-search on Rust clusters and React Native ([c54c29c9](https://github.com/assetcorp/narsil/commit/c54c29c9))
+- **search:** share native ranking across engines and merge distributed groups ([c21c7a5e](https://github.com/assetcorp/narsil/commit/c21c7a5e))
+- **search:** search multiple indexes independently or as one ranking ([afea7f9d](https://github.com/assetcorp/narsil/commit/afea7f9d))
+
+### 🩹 Fixes
+
+- **search:** enforce access filters on pins and retain documents through reranking ([ecf37de2](https://github.com/assetcorp/narsil/commit/ecf37de2))
+- **search:** count merged hits in the core and verify each vector field ([20e7b209](https://github.com/assetcorp/narsil/commit/20e7b209))
+
+### 🔥 Performance
+
+- **search:** isolate merged page selection from single-index queries ([95770d19](https://github.com/assetcorp/narsil/commit/95770d19))
+- **search:** bound merged page selection when scores tie ([ccb243bf](https://github.com/assetcorp/narsil/commit/ccb243bf))
+- **search:** reduce partition counts without repeating query analysis ([bb6b2c56](https://github.com/assetcorp/narsil/commit/bb6b2c56))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.4.10 (2026-12-12)
 
 ### 🩹 Fixes
