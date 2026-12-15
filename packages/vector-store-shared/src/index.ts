@@ -24,6 +24,7 @@ export {
   type VectorRecord,
   vectorRecord,
 } from './records'
+export { describeConflicts, metadataSchemaConflicts, type SchemaConflict } from './schema-conflicts'
 export { type NearestHit, type NearestSearch, requireLimit, searchNearest } from './search'
 export { idsMatching, removeIds, removeMatching } from './selection'
 export { requireMaxRequestBytes } from './settings'

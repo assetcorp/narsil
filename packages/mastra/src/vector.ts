@@ -2,6 +2,7 @@ import type { FilterExpression, Narsil, SchemaDefinition } from '@delali/narsil'
 import { ErrorCodes, isNarsilError, type NarsilClient } from '@delali/narsil/client'
 import {
   applyWrite,
+  describeConflicts,
   type IndexLayout,
   IndexWriteQueue,
   idsMatching,
@@ -43,7 +44,7 @@ import {
 import { DEFAULT_TOP_K, STORE_NAME } from './constants'
 import { failure, refusal } from './errors'
 import { isEmptyFilter, NarsilFilterTranslator, type NarsilVectorFilter, selectionOf } from './filter'
-import { metadataSchemaOf, storeMetadataSchemaOf, undeclaredMetadataKeys } from './metadata-schema'
+import { metadataConflictsOf, metadataSchemaOf, storeMetadataSchemaOf } from './metadata-schema'
 
 /**
  * Settings for {@link NarsilVector}.
@@ -389,10 +390,10 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
   }
 
   async #warnOfUndeclaredKeys(indexName: string, metadataSchema: SchemaDefinition): Promise<void> {
-    const missing = await undeclaredMetadataKeys(this.#target, indexName, metadataSchema)
-    if (missing.length === 0) return
+    const conflicts = await metadataConflictsOf(this.#target, indexName, metadataSchema)
+    if (conflicts.length === 0) return
     this.logger?.warn(
-      `Index "${indexName}" already exists without the metadata keys ${missing.join(', ')}, so a filter on them fails. To filter on them, delete and recreate the index.`,
+      `Index "${indexName}" already exists with other metadata declarations: ${describeConflicts(conflicts)}. Filters follow the index's declarations, so delete and recreate the index to use this store's.`,
     )
   }
 }

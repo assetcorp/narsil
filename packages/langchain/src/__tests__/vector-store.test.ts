@@ -181,7 +181,7 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
       expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
     })
 
-    it('refuses a first write that Narsil cannot store, and creates no index for it', async () => {
+    it('refuses a first write that Narsil cannot store, and asks for an explicit drop before other settings', async () => {
       const fresh = new NarsilVectorStore(embeddings, { narsil: target.narsil, indexName: 'first-passages' })
       const { vectors, documents } = replacements(3, 6)
       const before = (await target.engine.listIndexes()).map(index => index.name)
@@ -202,21 +202,48 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
         metadataSchema: { page: 'number' },
       } as const
       const romanPages = documents.map(
-        (document, at) => new Document({ pageContent: document.pageContent, metadata: { page: at === 3 ? 'iv' : at } }),
+        (document, at) =>
+          new Document({
+            id: document.id,
+            pageContent: document.pageContent,
+            metadata: { page: at === 3 ? 'iv' : at },
+          }),
       )
       const engineRefused = new NarsilVectorStore(embeddings, numbered)
       expect(narsilCode(await failureOf(() => engineRefused.addVectors(vectors, romanPages)))).toBe(
         'DOC_VALIDATION_FAILED',
       )
-      expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
+      expect((await target.engine.listIndexes()).map(index => index.name).sort()).toEqual(
+        [...before, 'first-passages'].sort(),
+      )
+      expect(await storedDocuments(target.engine, 'first-passages')).toEqual([])
 
       const corrected = new NarsilVectorStore(embeddings, { ...numbered, metadataSchema: { page: 'verbatim' } })
       const textPages = romanPages.map(
         document =>
-          new Document({ pageContent: document.pageContent, metadata: { page: String(document.metadata.page) } }),
+          new Document({
+            id: document.id,
+            pageContent: document.pageContent,
+            metadata: { page: String(document.metadata.page) },
+          }),
       )
+      const mismatch = await failureOf(() => corrected.addVectors(vectors, textPages))
+      expect(narsilCode(mismatch)).toBe('CONFIG_INVALID')
+      const advice = mismatch instanceof Error ? mismatch.message : ''
+      for (const part of ['"first-passages"', 'metadata.page', 'number', 'verbatim', "dropIndex('first-passages')"]) {
+        expect(advice).toContain(part)
+      }
+      const wider = vectors.map(vector => [...vector, 0.5])
+      const widerError = await failureOf(() => corrected.addVectors(wider, textPages))
+      expect(narsilCode(widerError)).toBe('VECTOR_DIMENSION_MISMATCH')
+      expect(widerError instanceof Error ? widerError.message : '').toContain("dropIndex('first-passages')")
+      expect(await storedDocuments(target.engine, 'first-passages')).toEqual([])
+
+      await target.narsil.dropIndex('first-passages')
       await expect(corrected.addVectors(vectors, textPages)).resolves.toHaveLength(documents.length)
-      expect(await storedDocuments(target.engine, 'first-passages')).toHaveLength(documents.length)
+      const stored = new Map(await storedDocuments(target.engine, 'first-passages'))
+      expect([...stored.keys()].sort()).toEqual(documents.map(document => String(document.id)).sort())
+      expect(stored.get(String(documents[3]?.id))?.metadata).toEqual({ page: 'iv' })
     })
 
     it('refuses a search filter that Narsil cannot answer', async () => {

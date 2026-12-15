@@ -30,6 +30,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { maximalMarginalRelevance } from '@langchain/core/utils/math'
 import { type MaxMarginalRelevanceSearchOptions, VectorStore } from '@langchain/core/vectorstores'
 import { DEFAULT_MMR_FETCH_K, DEFAULT_MMR_LAMBDA, VECTOR_STORE_TYPE } from './constants'
+import { requireMatchingEmptyIndex } from './empty-index'
 import { type NarsilMetadataFilter, storedFilterOf } from './filter'
 import { dimensionOfFirst, documentRecords, idsOfDocuments } from './records'
 
@@ -167,7 +168,9 @@ export class NarsilVectorStore extends VectorStore {
    * @param options - The ids of documents that carry no `id`.
    * @returns The id of each document, generated where neither gives one.
    * @throws A `NarsilError` with `VECTOR_DIMENSION_MISMATCH` for a vector whose
-   * length differs from the index's dimension, before anything is written.
+   * length differs from the index's dimension, before anything is written. An
+   * empty index whose declared metadata keys differ from this store's raises
+   * `CONFIG_INVALID`, which asks for the index to be dropped first.
    */
   async addVectors(
     vectors: number[][],
@@ -182,20 +185,16 @@ export class NarsilVectorStore extends VectorStore {
     const ids = requireIds(idsOfDocuments(documents, options?.ids), documents.length)
     return this.#writes.enqueue(this.indexName, async () => {
       const existing = await this.#existingLayout()
-      let created = false
+      let createdHere = false
       if (existing === undefined) {
         const dimension = dimensionOfFirst(vectors)
         documentRecords(plannedLayout(this.indexName, dimension, this.metric), vectors, documents, ids)
-        created = await this.#createIndex(dimension)
+        createdHere = await this.#createIndex(dimension)
       }
-      try {
-        const layout = existing ?? (await this.#layouts.fresh(this.indexName))
-        const records = documentRecords(layout, vectors, documents, ids)
-        await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
-      } catch (error) {
-        if (created) await this.#dropIfEmpty().catch(() => undefined)
-        throw error
-      }
+      const layout = existing ?? (await this.#layouts.fresh(this.indexName))
+      if (!createdHere) await requireMatchingEmptyIndex(this.#target, layout, vectors, this.#metadataSchema)
+      const records = documentRecords(layout, vectors, documents, ids)
+      await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
       return ids
     })
   }
@@ -355,12 +354,6 @@ export class NarsilVectorStore extends VectorStore {
       if (!isNarsilError(error) || error.code !== ErrorCodes.INDEX_ALREADY_EXISTS) throw error
       return false
     }
-  }
-
-  async #dropIfEmpty(): Promise<void> {
-    this.#layouts.forget(this.indexName)
-    const stats = await this.#target.getStats(this.indexName)
-    if (stats.documentCount === 0) await this.#target.dropIndex(this.indexName)
   }
 
   async #nearest(

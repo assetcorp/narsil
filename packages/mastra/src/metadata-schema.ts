@@ -1,5 +1,11 @@
 import type { SchemaDefinition } from '@delali/narsil'
-import { METADATA_FIELD, requireMetadataSchema, type VectorStoreTarget } from '@delali/narsil-vector-store-shared'
+import {
+  METADATA_FIELD,
+  metadataSchemaConflicts,
+  requireMetadataSchema,
+  type SchemaConflict,
+  type VectorStoreTarget,
+} from '@delali/narsil-vector-store-shared'
 import { MEMORY_METADATA_KEYS, METADATA_INDEX_FIELD_TYPE } from './constants'
 import { refusal } from './errors'
 
@@ -30,14 +36,11 @@ export function metadataSchemaOf(params: MetadataDeclarations, storeSchema: Sche
   return schema
 }
 
-export async function undeclaredMetadataKeys(
+export async function metadataConflictsOf(
   target: VectorStoreTarget,
   indexName: string,
   metadataSchema: SchemaDefinition,
-): Promise<string[]> {
+): Promise<SchemaConflict[]> {
   const stats = await target.getStats(indexName)
-  const declared = stats.schema[METADATA_FIELD]
-  return Object.keys(metadataSchema).filter(
-    key => typeof declared !== 'object' || declared === null || !Object.hasOwn(declared, key),
-  )
+  return metadataSchemaConflicts(stats.schema[METADATA_FIELD], metadataSchema)
 }
