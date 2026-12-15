@@ -93,6 +93,16 @@ it('checks every mapped field and refuses a replacement that would strand one in
   await engine.query('long', query)
   await engine.query('short', query)
   expect(queries).toEqual(['3,4,0,12', '3,4,0,12'])
+  await engine.createIndex('implicit', config())
+  await engine.dropIndex('short')
+  const replacement = model(5)
+  expect(() => engine.registerEmbeddingAdapter('coordinates', replacement.adapter)).toThrowError(
+    expect.objectContaining({ ...mismatch, details: expect.objectContaining({ indexName: 'implicit' }) }),
+  )
+  await engine.dropIndex('implicit')
+  engine.registerEmbeddingAdapter('coordinates', replacement.adapter)
+  await engine.query('long', { vector: { field: 'embedding', text: '3,4,0,0,12' } })
+  expect(replacement.queries).toEqual(['3,4,0,0,12'])
 })
 
 it('validates the full response, isolates failed documents, and leaves supplied vectors untouched', async () => {

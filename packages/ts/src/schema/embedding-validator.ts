@@ -25,18 +25,18 @@ export function validateEmbeddingConfig(
   if (requested !== undefined && !positiveInteger(requested)) {
     invalidEmbedding('Embedding dimensions must be a positive integer')
   }
+  let dimensions = requested
   if (adapter) {
-    validateAdapterDimensions(adapter)
-    const minimum = adapter.minDimensions ?? adapter.dimensions
-    if (requested !== undefined && (requested < minimum || requested > adapter.dimensions)) {
+    const { dimensions: maximum, minDimensions: minimum = maximum } = validateAdapterDimensions(adapter)
+    if (requested !== undefined && (requested < minimum || requested > maximum)) {
       throw new NarsilError(
         ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
-        `The adapter supports ${minimum} to ${adapter.dimensions} dimensions and the index requests ${requested}`,
-        { minimum, maximum: adapter.dimensions, requested },
+        `Embedding length ${requested} is outside ${minimum} to ${maximum}`,
+        { minimum, maximum, requested },
       )
     }
+    dimensions ??= maximum
   }
-  const dimensions = requested ?? adapter?.dimensions
   const flatFields = flattenSchema(schema)
 
   for (const [targetField, sourceFields] of Object.entries(fields)) {
@@ -49,7 +49,8 @@ export function validateEmbeddingConfig(
       })
     }
 
-    if (dimensions !== undefined && schemaDimension !== dimensions) {
+    dimensions ??= schemaDimension
+    if (schemaDimension !== dimensions) {
       throw new NarsilError(
         ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
         `Field "${targetField}" expects ${schemaDimension} dimensions but the index uses ${dimensions}`,
@@ -76,24 +77,25 @@ export function validateEmbeddingConfig(
   }
 }
 
-export function validateAdapterDimensions(adapter: EmbeddingAdapter): void {
+export function validateAdapterDimensions(adapter: EmbeddingAdapter) {
   if (typeof adapter?.embed !== 'function') {
     invalidEmbedding('Adapters must provide embed()')
   }
   const { dimensions, minDimensions } = adapter
   if (!positiveInteger(dimensions) || dimensions > 0xffffffff) {
-    invalidEmbedding('Adapter dimensions must be a positive integer up to 4294967295')
+    invalidEmbedding('Adapter dimensions must be a positive uint32')
   }
   if (minDimensions !== undefined && (!positiveInteger(minDimensions) || minDimensions > dimensions)) {
-    invalidEmbedding('minDimensions must be an integer from 1 to dimensions')
+    invalidEmbedding('Invalid adapter minDimensions')
   }
+  return { dimensions, minDimensions }
 }
 
-export function validateRegisteredAdapter(name: string, adapter: EmbeddingAdapter): void {
+export function validateRegisteredAdapter(name: string, adapter: EmbeddingAdapter) {
   if (typeof name !== 'string' || name.trim().length === 0) {
     invalidEmbedding('Embedding adapter names must be non-empty strings')
   }
-  validateAdapterDimensions(adapter)
+  return validateAdapterDimensions(adapter)
 }
 
 export function validateRequiredFieldsInSchema(required: string[], schema: SchemaDefinition): void {

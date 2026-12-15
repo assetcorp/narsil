@@ -52,7 +52,6 @@ function suggestionHooksLoadedOnUse(core: EngineCore, engine: Narsil, indexName:
 }
 
 function restoreDepsOf(core: EngineCore, host: RestoreHost, engine: Narsil, indexName: string): RestoreDeps {
-  core.restoringBindings ??= new Map()
   return {
     ...host,
     querySuggestions: suggestionHooksLoadedOnUse(core, engine, indexName),

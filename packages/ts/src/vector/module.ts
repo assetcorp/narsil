@@ -10,6 +10,7 @@ export { executeHybridSearch, executeVectorSearch, vectorLegWith } from '../engi
 export { compactVectors, getVectorMaintenanceStatus, optimizeVectors } from '../engine/vector-maintenance'
 export { linearCombination, reciprocalRankFusion, resolveHybridFusion } from '../search/fusion'
 export { fuseRankings } from '../search/fusion-rankings'
+export { checkBindings, clearBindings, updateBinding } from './embedding-bindings'
 export { requireUsableQueryVector } from './query-values'
 export { createSharedVectorSearcher } from './shared-field/searcher'
 export { openSharedVectorField } from './shared-field/view'

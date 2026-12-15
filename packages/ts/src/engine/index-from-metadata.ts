@@ -101,7 +101,7 @@ export async function createIndexFromMetadata(
   loadData: boolean,
 ): Promise<void> {
   const loadingSchemaCode = loadSchemaCodeFor(
-    loadData ? metadata.schema : null,
+    loadData || metadata.embedding?.adapter ? metadata.schema : null,
     metadata.tokenizer,
     metadata.pendingAnalysis?.tokenizer,
   )

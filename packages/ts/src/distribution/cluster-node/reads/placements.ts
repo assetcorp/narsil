@@ -121,7 +121,9 @@ export function createPlacements(
       if (!engine) return
       copies.clear()
       await Promise.all(closing)
-      for (const entry of coreOfEngine().indexRegistry.values()) entry.embeddingAdapter = null
+      for (const entry of coreOfEngine().indexRegistry.values()) {
+        if (entry.embeddingAdapterName === null) entry.embeddingAdapter = null
+      }
       await engine.shutdown()
       engine = undefined
     },

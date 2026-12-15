@@ -24,7 +24,8 @@ import type { NarsilConfig } from '../types/config'
 import type { StoredQuerySuggestions } from '../types/internal'
 import type { IndexConfig } from '../types/schema'
 import { loadSchemaCodeFor } from '../workers/schema-code'
-import type { EngineCore, IndexRegistryEntry } from './core'
+import { loadedVectorCode } from '../workers/vector-code'
+import type { EngineCore } from './core'
 import { configurationWithinSizeLimit } from './snapshot/index-configuration'
 import { emitSyncChange } from './sync-notify'
 import { prepareConfiguredSynonyms, withoutSynonyms } from './synonym-sets'
@@ -220,32 +221,8 @@ export async function dropEngineIndex(core: EngineCore, name: string): Promise<v
 
 export function registerEngineEmbeddingAdapter(core: EngineCore, name: string, adapter: EmbeddingAdapter): void {
   core.guardShutdown()
-  validateRegisteredAdapter(name, adapter)
-  const affected: IndexRegistryEntry[] = []
-  for (const registry of [core.indexRegistry, core.restoringBindings]) {
-    if (!registry) continue
-    for (const [indexName, entry] of registry) {
-      if (entry.embeddingAdapterName !== name || !entry.config.embedding) continue
-      try {
-        validateEmbeddingConfig(entry.config.embedding, entry.config.schema, adapter)
-      } catch (err) {
-        if (err instanceof NarsilError) {
-          throw new NarsilError(
-            err.code,
-            `Cannot bind embedding adapter "${name}" to index "${indexName}": ${err.message}`,
-            {
-              indexName,
-              adapter: name,
-            },
-          )
-        }
-        throw err
-      }
-      affected.push(entry)
-    }
-  }
+  const range = validateRegisteredAdapter(name, adapter)
+  core.guardShutdown()
+  loadedVectorCode()?.checkBindings(core, name, range)
   core.embeddingAdapters.set(name, adapter)
-  for (const entry of affected) {
-    entry.embeddingAdapter = adapter
-  }
 }
