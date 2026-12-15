@@ -15,8 +15,8 @@ pub use map::Map;
 pub(crate) use map::array_index_of;
 pub(crate) use msgpack::{
     Decoder, MAX_ENCODING_DEPTH, decode_document, decode_value, encode_document, encode_value,
-    write_array_header, write_binary, write_map_header, write_nil, write_number, write_string,
-    write_uint,
+    write_array_header, write_binary, write_fields, write_map_header, write_nil, write_number,
+    write_string, write_uint,
 };
 pub use msgpack::{decode_msgpack, encode_msgpack};
 pub(crate) use number_text::{javascript_text, javascript_typeof, number_to_text};

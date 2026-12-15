@@ -15,7 +15,7 @@ use crate::error::{ClusterError, ClusterResult, codes};
 use crate::message::{TransportMessage, message_types};
 use crate::reads::ReadDeps;
 use crate::reads::node_messaging::{
-    SendFailureContext, answer_is_refusal, decoded_answer, remote_error_details, request,
+    SendFailureContext, answer_is_refusal, decoded_answer, encoded_request, remote_error_details,
     send_to_node,
 };
 
@@ -165,17 +165,16 @@ pub(crate) async fn fan_out_search(
     if let Some(keep_alive_ms) = search.keep_alive_ms {
         base.insert("keepAliveMs", Value::from(keep_alive_ms));
     }
-    let base = Arc::new(base);
+    let base = Arc::new(narsil::coordination::PartitionPayload::new(&base)?);
     let index: Arc<str> = Arc::from(search.index_name);
     let timeout_ms = config.partition_timeout_ms;
     let attempt_deps = Arc::clone(deps);
     let attempt: Attempt<SearchAnswer> = Arc::new(move |node_id, partition_ids| {
         let deps = Arc::clone(&attempt_deps);
         let index = Arc::clone(&index);
-        let mut payload = (*base).clone();
-        payload.insert("partitionIds", partition_list(&partition_ids));
+        let payload = base.for_partitions(&partition_ids);
         Box::pin(async move {
-            let message = request(&deps, message_types::QUERY_SEARCH, &payload)?;
+            let message = encoded_request(&deps, message_types::QUERY_SEARCH, payload)?;
             let late_deps = Arc::clone(&deps);
             let late_node = node_id.clone();
             let on_late: LateAnswer<SearchAnswer> = Box::new(move |late: SearchAnswer| {

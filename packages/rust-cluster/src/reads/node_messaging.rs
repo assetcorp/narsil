@@ -60,6 +60,14 @@ pub(crate) fn request(
     payload: &Map,
 ) -> ClusterResult<TransportMessage> {
     let encoded = encode_msgpack(&Value::Object(payload.clone())).map_err(ClusterError::from)?;
+    encoded_request(deps, message_type, encoded)
+}
+
+pub(crate) fn encoded_request(
+    deps: &ReadDeps,
+    message_type: &str,
+    encoded: Vec<u8>,
+) -> ClusterResult<TransportMessage> {
     Ok(TransportMessage::new(
         message_type,
         deps.node_id.as_str(),

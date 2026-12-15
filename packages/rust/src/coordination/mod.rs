@@ -1,6 +1,9 @@
 mod groups;
 mod hybrid;
+mod partition_payload;
 mod rerank;
+
+pub use partition_payload::PartitionPayload;
 
 use std::cmp::Ordering;
 

@@ -148,9 +148,14 @@ pub(crate) fn encode_value(value: &Value) -> Result<Vec<u8>> {
 pub(crate) fn encode_document(document: &Map) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(64);
     write_map_header(&mut out, document.len());
-    for (key, entry) in document.iter() {
-        write_string(&mut out, key);
-        encode_into(&mut out, entry, 2)?;
-    }
+    write_fields(&mut out, document)?;
     Ok(out)
+}
+
+pub(crate) fn write_fields(out: &mut Vec<u8>, document: &Map) -> Result<()> {
+    for (key, entry) in document.iter() {
+        write_string(out, key);
+        encode_into(out, entry, 2)?;
+    }
+    Ok(())
 }
