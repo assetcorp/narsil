@@ -3,6 +3,7 @@ mod bm25;
 mod bm25_view;
 mod counts;
 mod decode_room;
+mod embedding;
 mod every_copy;
 mod generation_routing;
 mod groups;
@@ -34,6 +35,7 @@ use self::bm25_view::Bm25View;
 pub(crate) use self::bm25_view::HeldBm25Setting;
 pub use self::counts::{ClusterIndexStats, ClusterPartitionStats};
 pub(crate) use self::counts::{count_cluster, partition_stats_cluster, stats_cluster};
+pub(crate) use self::embedding::{PreparedEmbedding, prepare_embedding};
 pub(crate) use self::generation_routing::{
     live_serving_name, read_following_the_name, serving_name,
 };
@@ -44,8 +46,8 @@ pub(crate) use self::preflight::preflight_cluster;
 use self::projection::{
     apply_projection, fetch_fields_for, keeps_any_vector_field, resolve_projection,
 };
-pub(crate) use self::routable_allocation::live_allocation_once;
 use self::routable_allocation::routable_allocation;
+pub(crate) use self::routable_allocation::{live_allocation_once, query_uuid};
 pub(crate) use self::search::query_cluster;
 pub(crate) use self::terms::suggest_cluster;
 pub(crate) use self::vector_reads::VectorReadView;

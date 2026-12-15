@@ -156,6 +156,12 @@ impl AllocationView {
         }
     }
 
+    pub(crate) fn holds_index(&self, name: &str, uuid: &str) -> bool {
+        lock(&self.tables).get(name).is_some_and(|table| {
+            table.index_uuid.as_deref() == Some(uuid) && !table.assignments.is_empty()
+        })
+    }
+
     pub(super) fn held_assignment(
         &self,
         index_name: &str,

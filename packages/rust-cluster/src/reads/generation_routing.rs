@@ -77,7 +77,10 @@ where
     let answer = match read(serving.clone()).await {
         Ok(answer) => answer,
         Err(error) => {
-            if !CODES_OF_A_LOST_LAYOUT.contains(&error.code()) {
+            if !CODES_OF_A_LOST_LAYOUT.contains(&error.code())
+                || (error.code() == codes::INDEX_NOT_FOUND
+                    && error.details().contains_key("indexUuid"))
+            {
                 return Err(error);
             }
             return match moved_name_of(deps, index_name, &serving).await {

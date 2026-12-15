@@ -131,8 +131,27 @@ async fn a_rust_data_node_returns_the_document_as_it_ranked_it_after_a_write_cha
         ("offset", Value::from(0u64)),
         ("scoring", Value::from("local")),
     ]));
-    let partition_ids = (0..PARTITIONS).map(Value::from).collect();
+    let partition_ids: Vec<_> = (0..PARTITIONS).map(Value::from).collect();
     let target = data_nodes[0].address.clone();
+    for operation in ["query.search", "query.preflight"] {
+        let refusal = send(
+            &mut reader,
+            &target,
+            operation,
+            fields([
+                ("indexName", Value::from(INDEX)),
+                ("indexUuid", Value::from("retired-generation")),
+                ("partitionIds", Value::Array(partition_ids.clone())),
+                ("params", params.clone()),
+            ]),
+        )
+        .await;
+        assert_eq!(
+            refusal.get("code"),
+            Some(&Value::from("INDEX_NOT_FOUND")),
+            "{refusal:?}"
+        );
+    }
     let searched = send(
         &mut reader,
         &target,

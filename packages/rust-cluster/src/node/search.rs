@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::handle::ClusterNode;
 use crate::error::ClusterResult;
-use crate::reads::{preflight_cluster, query_cluster, read_following_the_name};
+use crate::reads::{preflight_cluster, prepare_embedding, query_cluster, read_following_the_name};
 
 fn left_out_a_partition(answer: &QueryResult) -> bool {
     answer.coverage.total_partitions == 0
@@ -28,17 +28,27 @@ impl ClusterNode {
         cache: &Arc<QueryEmbeddings>,
     ) -> ClusterResult<QueryResult> {
         let reads = self.inner.reads()?;
-        self.track(
-            Some(index_name),
-            read_following_the_name(
-                &reads,
-                index_name,
-                |serving| {
-                    let reads = &reads;
-                    async move { query_cluster(reads, &serving, params, index_name, cache).await }
-                },
-                Some(left_out_a_partition),
-            ),
+        self.guard_shutdown()?;
+        read_following_the_name(
+            &reads,
+            index_name,
+            |serving| {
+                let reads = &reads;
+                async move {
+                    let embedding = prepare_embedding(reads, &serving, params, cache).await?;
+                    self.track(Some(index_name), async {
+                        let answer =
+                            query_cluster(reads, &serving, params, index_name, embedding.as_ref())
+                                .await?;
+                        if let Some(embedding) = embedding {
+                            embedding.check_current(reads, &serving).await?;
+                        }
+                        Ok(answer)
+                    })
+                    .await
+                }
+            },
+            Some(left_out_a_partition),
         )
         .await
     }
@@ -50,17 +60,32 @@ impl ClusterNode {
     ) -> ClusterResult<PreflightResult> {
         let reads = self.inner.reads()?;
         let cache = &Arc::default();
-        self.track(
-            Some(index_name),
-            read_following_the_name(
-                &reads,
-                index_name,
-                |serving| {
-                    let reads = &reads;
-                    async move { preflight_cluster(reads, &serving, params, index_name, cache).await }
-                },
-                None,
-            ),
+        self.guard_shutdown()?;
+        read_following_the_name(
+            &reads,
+            index_name,
+            |serving| {
+                let reads = &reads;
+                async move {
+                    let embedding = prepare_embedding(reads, &serving, params, cache).await?;
+                    self.track(Some(index_name), async {
+                        let answer = preflight_cluster(
+                            reads,
+                            &serving,
+                            params,
+                            index_name,
+                            embedding.as_ref(),
+                        )
+                        .await?;
+                        if let Some(embedding) = embedding {
+                            embedding.check_current(reads, &serving).await?;
+                        }
+                        Ok(answer)
+                    })
+                    .await
+                }
+            },
+            None,
         )
         .await
     }

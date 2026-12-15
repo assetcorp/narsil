@@ -6,11 +6,11 @@ use narsil::{
     parse_json,
 };
 use narsil_cluster::node::{ClusterMultiResult, CreateIndexOptions};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-struct Catalogue(AtomicUsize);
+struct Catalogue(AtomicUsize, Mutex<Option<Box<dyn FnOnce() + Send>>>);
 
 impl EmbeddingAdapter for Catalogue {
     fn dimensions(&self) -> usize {
@@ -24,6 +24,10 @@ impl EmbeddingAdapter for Catalogue {
     fn embed(&self, _: &str, purpose: EmbeddingPurpose) -> Result<Vec<f32>, AdapterError> {
         if purpose == EmbeddingPurpose::Query {
             self.0.fetch_add(1, Ordering::SeqCst);
+            let replace = self.1.lock().unwrap().take();
+            if let Some(replace) = replace {
+                replace();
+            }
         }
         Ok(vec![3., 4., 12., 9.])
     }
@@ -77,6 +81,7 @@ async fn a_coordinator_embeds_once_across_partitions_and_reloads_the_length_afte
             .await;
         members.push((member, directory));
     }
+    let reader = Arc::new(reader);
     let node = &reader.node;
     let options = CreateIndexOptions {
         partition_count: Some(4),
@@ -94,6 +99,15 @@ async fn a_coordinator_embeds_once_across_partitions_and_reloads_the_length_afte
     };
     assert_eq!(
         node.create_index("books", index(1), options.clone())
+            .await
+            .unwrap_err()
+            .code(),
+        "EMBEDDING_DIMENSION_MISMATCH"
+    );
+    let mut implicit = index(2);
+    implicit.embedding.as_mut().unwrap().dimensions = None;
+    assert_eq!(
+        node.create_index("books", implicit, options.clone())
             .await
             .unwrap_err()
             .code(),
@@ -154,12 +168,58 @@ async fn a_coordinator_embeds_once_across_partitions_and_reloads_the_length_afte
             }
             assert_eq!(router.0.swap(0, Ordering::SeqCst), 1);
         }
+        node.insert("books", titled("chart"), Some("chart"))
+            .await
+            .unwrap();
+        let mut page = query.clone();
+        page.limit = Some(1);
+        let first = node.query("books", &page).await.unwrap();
+        assert_eq!(first.hits[0].id, "atlas");
+        page.search_after = Some(first.cursor.unwrap());
+        let next = node.query("books", &page).await.unwrap();
+        assert_eq!(next.hits[0].id, "chart");
+        assert_eq!(node.preflight("books", &query).await.unwrap().count, 2);
+        assert_eq!(router.0.swap(0, Ordering::SeqCst), 3);
+        page.vector.as_mut().unwrap().text = Some("different".into());
+        assert_eq!(
+            node.query("books", &page).await.unwrap_err().code(),
+            "SEARCH_INVALID_CURSOR"
+        );
+        router.0.store(0, Ordering::SeqCst);
+        let replacing = reader.clone();
+        let recreate = options.clone();
+        *router.1.lock().unwrap() = Some(Box::new(move || {
+            tokio::runtime::Handle::current().block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                    replacing.node.drop_index("books").await.unwrap();
+                    replacing
+                        .node
+                        .create_index("books", index(length), recreate)
+                        .await
+                        .unwrap();
+                    replacing
+                        .node
+                        .insert("books", titled("replacement"), Some("replacement"))
+                        .await
+                        .unwrap();
+                })
+                .await
+                .unwrap();
+            });
+        }));
+        let refusal = if length == 2 {
+            node.query("books", &query).await.unwrap_err()
+        } else {
+            node.preflight("books", &query).await.unwrap_err()
+        };
+        assert_eq!(refusal.code(), "INDEX_NOT_FOUND", "{refusal:?}");
+        assert_eq!(router.0.swap(0, Ordering::SeqCst), 1);
         assert_eq!(data.0.load(Ordering::SeqCst), 0);
         node.drop_index("books").await.unwrap();
     }
     for (member, _directory) in members {
         member.stop().await;
     }
-    reader.stop().await;
+    Arc::into_inner(reader).unwrap().stop().await;
     coordinator.shutdown().await;
 }

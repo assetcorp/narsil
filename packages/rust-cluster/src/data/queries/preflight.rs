@@ -35,6 +35,7 @@ pub(super) async fn answer_preflight(
     )
     .await?;
     let confinement = PartitionQuery {
+        index_uuid: super::payload::index_uuid(&fields)?,
         partition_ids,
         index_bm25,
         ..PartitionQuery::default()

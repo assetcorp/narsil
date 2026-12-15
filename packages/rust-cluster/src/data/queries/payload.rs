@@ -1,6 +1,6 @@
 use narsil::{Map, Value};
 
-use crate::constants::{MAX_INDEX_NAME_LENGTH, MAX_PARTITION_COUNT};
+use crate::constants::{MAX_INDEX_NAME_LENGTH, MAX_INDEX_UUID_LENGTH, MAX_PARTITION_COUNT};
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::message::TransportMessage;
 use crate::node::decode_request_payload;
@@ -70,6 +70,20 @@ pub(super) fn index_name(fields: &Map, payload_name: &str) -> ClusterResult<Stri
         MAX_INDEX_NAME_LENGTH,
         codes::CONFIG_INVALID,
     )
+}
+
+pub(super) fn index_uuid(fields: &Map) -> ClusterResult<Option<String>> {
+    fields
+        .get("indexUuid")
+        .map(|uuid| {
+            string_field(
+                Some(uuid),
+                "indexUuid",
+                MAX_INDEX_UUID_LENGTH,
+                codes::CONFIG_INVALID,
+            )
+        })
+        .transpose()
 }
 
 fn whole_number(value: Option<&Value>) -> Option<f64> {

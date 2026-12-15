@@ -29,6 +29,16 @@ pub(crate) struct Failure {
 }
 
 impl Failure {
+    pub(crate) fn refused_index(message: Option<&str>) -> Failure {
+        Failure {
+            error: ClusterError::new(
+                codes::INDEX_NOT_FOUND,
+                message.unwrap_or("The index no longer exists"),
+            ),
+            node_rejection: true,
+        }
+    }
+
     pub(crate) fn of(error: ClusterError) -> Failure {
         Failure {
             error,
@@ -270,6 +280,13 @@ pub(crate) async fn send_to_every_partition<T: Send + 'static>(
     attempt: Attempt<T>,
 ) -> Result<Vec<T>, Failure> {
     let outcomes = send_with_failover(routing, attempt).await;
+    if let Some(refusal) = outcomes
+        .iter()
+        .filter_map(|o| o.error.as_ref())
+        .find(|f| f.node_rejection && f.error.code() == codes::INDEX_NOT_FOUND)
+    {
+        return Err(refusal.clone());
+    }
     let mut answered = Vec::with_capacity(outcomes.len());
     for outcome in outcomes {
         match (outcome.status, outcome.result) {

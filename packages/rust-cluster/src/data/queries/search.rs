@@ -255,6 +255,7 @@ pub(super) async fn answer_search(
         params.document = Some(DocumentProjection::None);
     }
     let confinement = PartitionQuery {
+        index_uuid: super::payload::index_uuid(&fields)?,
         partition_ids: partition_ids.clone(),
         global_stats: global,
         rescore_window,

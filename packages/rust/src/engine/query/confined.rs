@@ -15,6 +15,7 @@ pub struct SuppliedStatistics {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartitionQuery {
+    pub index_uuid: Option<String>,
     pub partition_ids: Vec<u32>,
     pub global_stats: Option<SuppliedStatistics>,
     pub rescore_window: Option<usize>,
@@ -22,6 +23,17 @@ pub struct PartitionQuery {
 }
 
 impl PartitionQuery {
+    pub(crate) fn require_index(&self, index: &IndexState) -> crate::Result<()> {
+        if let Some(uuid) = &self.index_uuid
+            && index
+                .replicated_copy()
+                .is_none_or(|copy| copy.uuid != *uuid)
+        {
+            return Err(crate::error::index_not_found(&index.name));
+        }
+        Ok(())
+    }
+
     pub(crate) fn query_stats(&self) -> Option<QueryStats> {
         let supplied = self.global_stats.as_ref()?;
         Some(QueryStats {

@@ -207,7 +207,10 @@ pub(crate) fn answer_partition_query(
     let mut result = engine.read_index_prepared(
         name,
         None,
-        |current, earlier| resolve_vector_text(current, &unpinned, earlier),
+        |current, earlier| {
+            confinement.require_index(current)?;
+            resolve_vector_text(current, &unpinned, earlier)
+        },
         |current, embedded| {
             spread::counted(|| {
                 shaped_query(

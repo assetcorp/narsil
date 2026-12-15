@@ -185,18 +185,18 @@ impl VectorReadView {
         table: &Table,
     ) -> ClusterResult<VectorReadSettings> {
         let held = lock(&self.held).settled.get(index_name).cloned();
+        let held = held.filter(|held| serves_allocation(held, table));
         if self.watching.load(Ordering::Acquire)
-            && let Some(held) = &held
-            && serves_allocation(held, table)
+            && let Some(held) = held
         {
-            return Ok(held.settings.clone());
+            return Ok(held.settings);
         }
         match self.read_live(index_name).await {
             Ok(live) => Ok(live
                 .filter(|live| serves_allocation(live, table))
                 .map(|live| live.settings)
                 .unwrap_or_default()),
-            Err(error) => match held.filter(|held| serves_allocation(held, table)) {
+            Err(error) => match held {
                 Some(held) => Ok(held.settings),
                 None => Err(error),
             },

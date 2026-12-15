@@ -33,6 +33,17 @@ pub(crate) async fn routable_allocation(deps: &ReadDeps, index_name: &str) -> Cl
     .with_detail("indexName", Value::from(index_name)))
 }
 
+pub(crate) async fn query_uuid(deps: &ReadDeps, table: &Table) -> ClusterResult<String> {
+    if let Some(uuid) = &table.index_uuid {
+        return Ok(uuid.clone());
+    }
+    stored_index_metadata(&deps.coordinator, &table.index_name)
+        .await?
+        .map(|(record, _)| record.index_uuid)
+        .filter(|uuid| !uuid.is_empty())
+        .ok_or_else(|| ClusterError::new(codes::INDEX_NOT_FOUND, "Missing index identity"))
+}
+
 pub(crate) async fn live_allocation_once(deps: &ReadDeps, index_name: &str) -> Option<Table> {
     match deps.view.read_live(index_name).await {
         Ok(Some(live)) if !live.assignments.is_empty() => Some(live),

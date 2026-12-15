@@ -70,7 +70,11 @@ export function updateBinding(
   })
 }
 
-export function checkBindings(core: EngineCore, name: string, range: Pick<EmbeddingAdapter, 'dimensions' | 'minDimensions'>) {
+export function checkBindings(
+  core: EngineCore,
+  name: string,
+  range: Pick<EmbeddingAdapter, 'dimensions' | 'minDimensions'>,
+) {
   for (const registry of [core.indexRegistry, core.restoringBindings]) {
     checkRegistry(registry, name, range.dimensions, range.minDimensions)
   }

@@ -8,7 +8,7 @@ use super::node_messaging::request;
 use super::query_conversion::count_is_exact_for;
 use super::routable_allocation::routable_allocation;
 use super::scatter::{gather_from_every_partition, send_read_request};
-use super::{ReadDeps, rerun_on_newer_generation};
+use super::{PreparedEmbedding, ReadDeps, rerun_on_newer_generation};
 use crate::allocator::Table;
 use crate::error::ClusterResult;
 use crate::message::message_types;
@@ -44,15 +44,24 @@ pub(crate) async fn preflight_cluster(
     index_name: &str,
     params: &QueryParams,
     setting_name: &str,
-    cache: &Arc<narsil::partitions::QueryEmbeddings>,
+    embedded: Option<&PreparedEmbedding>,
 ) -> ClusterResult<PreflightResult> {
     let table = routable_allocation(deps, index_name).await?;
+    if let Some(embedding) = embedded {
+        embedding.check(&table)?;
+    }
+    let index_uuid: Arc<str> = match embedded {
+        Some(embedding) => Arc::from(embedding.index_uuid.as_str()),
+        None => Arc::from(super::query_uuid(deps, &table).await?),
+    };
     let start_time = Instant::now();
     let index: Arc<str> = Arc::from(index_name);
     let gathered = rerun_on_newer_generation(deps, index_name, || {
         let deps = Arc::clone(deps);
         let index = Arc::clone(&index);
         let table = &table;
+        let index_uuid = &index_uuid;
+        let uuid = Arc::clone(index_uuid);
         async move {
             let routing = bm25_routing_for(&deps, setting_name, params).await?;
             let mut wire = routing.wire;
@@ -65,11 +74,8 @@ pub(crate) async fn preflight_cluster(
                 params.term.as_deref(),
             )
             .await?;
-            if let Some(clause) = wire.vector.as_mut().filter(|v| v.query.text.is_some()) {
-                let settings = deps.vector_reads.settings_of(&index, table).await?;
-                clause.query.value = settings
-                    .embed(&deps.placement.engine, params, cache)
-                    .await?;
+            if let (Some(embedding), Some(clause)) = (embedded, wire.vector.as_mut()) {
+                clause.query.value = Some(embedding.vector.clone());
                 clause.query.text = None;
             }
             let wire_params = Arc::new(wire.to_value());
@@ -82,9 +88,11 @@ pub(crate) async fn preflight_cluster(
                 move |group| {
                     let deps = Arc::clone(&scatter_deps);
                     let index = Arc::clone(&index);
+                    let uuid = Arc::clone(&uuid);
                     let wire_params = Arc::clone(&wire_params);
                     async move {
-                        let mut payload = Map::with_capacity(3);
+                        let mut payload = Map::with_capacity(4);
+                        payload.insert("indexUuid", Value::from(&*uuid));
                         payload.insert("indexName", Value::from(&*index));
                         payload.insert(
                             "partitionIds",
@@ -112,7 +120,14 @@ pub(crate) async fn preflight_cluster(
                 false,
             )
             .await
-            .map_err(|failure| failure.error)
+            .map_err(|failure| {
+                if failure.error.code() == crate::error::codes::INDEX_NOT_FOUND {
+                    return failure
+                        .error
+                        .with_detail("indexUuid", Value::from(index_uuid.as_ref()));
+                }
+                failure.error
+            })
         }
     })
     .await?;

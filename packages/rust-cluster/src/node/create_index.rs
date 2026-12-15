@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use narsil::{
-    AdapterSetting, IndexConfig, Map, PartitionConfig, QuerySuggestionsSource, StopWordsSetting,
-    TokenizerSetting, Value, encode_msgpack,
+    IndexConfig, Map, PartitionConfig, QuerySuggestionsSource, StopWordsSetting, TokenizerSetting,
+    Value, encode_msgpack,
 };
 
 use super::handle::ClusterNode;
@@ -74,13 +74,6 @@ fn without_registered_names(mut config: IndexConfig) -> IndexConfig {
     if matches!(config.stop_words, Some(StopWordsSetting::Named(_))) {
         config.stop_words = None;
         named = true;
-    }
-    let names_adapter = config.embedding.as_ref().is_some_and(|embedding| {
-        embedding.dimensions.is_none()
-            && matches!(embedding.adapter, Some(AdapterSetting::Named(_)))
-    });
-    if names_adapter {
-        config.embedding = None;
     }
     if named {
         config.synonyms = None;

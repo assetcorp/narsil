@@ -147,7 +147,10 @@ impl Narsil {
         self.inner.read_index_prepared(
             index,
             None,
-            |current, earlier| resolve_vector_text(current, params, earlier),
+            |current, earlier| {
+                confinement.require_index(current)?;
+                resolve_vector_text(current, params, earlier)
+            },
             |current, embedded| {
                 preflight_count(
                     current,
