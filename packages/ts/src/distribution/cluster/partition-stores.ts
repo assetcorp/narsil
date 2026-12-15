@@ -29,7 +29,7 @@ export function validatePartitionStoresPayload(decoded: unknown): PartitionStore
  * something other than a non-negative integer.
  */
 export function validatePartitionStoresResultPayload(decoded: unknown): PartitionStoresResultPayload | null {
-  if (!isRecord(decoded)) {
+  if (!isRecord(decoded) || decoded.error === true) {
     return null
   }
   if (typeof decoded.indexName !== 'string' || decoded.indexName.length === 0) {

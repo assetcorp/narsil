@@ -26,6 +26,11 @@ async function listCompatibleNodes(coordinator: ClusterCoordinator): Promise<Nod
   return compatibleNodes(await coordinator.listNodes())
 }
 
+function whileTopologyIsCurrent(state: EventLoopState, isController: () => boolean): () => boolean {
+  const epoch = state.topologyEpoch
+  return () => isController() && state.topologyEpoch === epoch
+}
+
 async function recoverIndexPartitions(
   state: EventLoopState,
   coordinator: ClusterCoordinator,
@@ -46,6 +51,7 @@ async function recoverIndexPartitions(
     nodes,
     isActive,
   )
+  if (!isActive()) return
   if (askAgain) state.indexesAwaitingHolders.add(indexName)
   else state.indexesAwaitingHolders.delete(indexName)
   if (promoted && holdsDataNode(nodes)) {
@@ -64,9 +70,10 @@ async function recoverIndexPartitions(
 async function askHoldersAgain(
   state: EventLoopState,
   coordinator: ClusterCoordinator,
-  isActive: () => boolean,
+  isController: () => boolean,
   onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const nodes = await listCompatibleNodes(coordinator)
   const waiting = [...state.indexesAwaitingHolders]
   const nodesFor = await nodesForEachIndex(coordinator, nodes, waiting)
@@ -85,9 +92,10 @@ async function askHoldersAgain(
 async function runAllocatorForAllIndexes(
   state: EventLoopState,
   coordinator: ClusterCoordinator,
-  isActive: () => boolean,
+  isController: () => boolean,
   onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const writerNodeId = state.controllerNodeId
   if (writerNodeId === null || !isActive()) {
     return
@@ -140,12 +148,12 @@ async function runAllocatorForAllIndexes(
     return
   }
   finishDepartureRun(state, departures, () => {
-    scheduleDebouncedAllocation(state, coordinator, isActive, onError)
+    scheduleDebouncedAllocation(state, coordinator, isController, onError)
   })
-  scheduleHolderRetry(state, isActive, () => askHoldersAgain(state, coordinator, isActive, onError))
+  scheduleHolderRetry(state, isController, () => askHoldersAgain(state, coordinator, isController, onError))
 
   if (anyIndexFailed && isActive()) {
-    scheduleDebouncedAllocation(state, coordinator, isActive, onError, ALLOCATION_RETRY_DELAY_MS)
+    scheduleDebouncedAllocation(state, coordinator, isController, onError, ALLOCATION_RETRY_DELAY_MS)
   }
 }
 
@@ -203,8 +211,9 @@ export async function allocateIndexNow(
     return
   }
   try {
+    const current = whileTopologyIsCurrent(state, isActive)
     const nodes = await listCompatibleNodes(coordinator)
-    if (holdsDataNode(nodes) && isActive()) {
+    if (holdsDataNode(nodes) && current()) {
       const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
       const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
       const placeable = (await nodesForEachIndex(coordinator, nodes, state.knownIndexes))(indexName)
@@ -215,7 +224,7 @@ export async function allocateIndexNow(
           transport: state.transport,
           indexName,
           nodes: placeable,
-          isActive,
+          isActive: current,
           retainedFor,
         })
       }
@@ -232,8 +241,9 @@ async function handleSchemaCreated(
   coordinator: ClusterCoordinator,
   writerNodeId: string,
   state: EventLoopState,
-  isActive: () => boolean,
+  isController: () => boolean,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const knownIndexes = state.knownIndexes
   knownIndexes.add(indexName)
 
