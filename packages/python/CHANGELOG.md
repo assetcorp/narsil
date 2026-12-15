@@ -1,3 +1,13 @@
+## 0.3.1 (2026-12-15)
+
+### 🚀 Features
+
+- **clients:** expose the embedding length when creating an index ([0693ee4e7](https://github.com/assetcorp/narsil/commit/0693ee4e7))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.3.0 (2026-12-13)
 
 ### 🚀 Features
