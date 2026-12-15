@@ -7,6 +7,7 @@ import { importOptionalReads } from '../engine/optional-reads-code'
 import { yieldToEventLoop } from '../engine/orchestration/turn'
 import { executePreflight, executeQuery, loadQueryCode } from '../engine/query'
 import { loadRerankRuntime } from '../engine/query/fixed-depth-code'
+import type { PinnedQueryContext } from '../engine/query/shared'
 import { answerFromOneState } from '../engine/query/state'
 import type { EmbeddedQuery, QueryEmbeddings } from '../engine/resolve-vector-text'
 import { embeddedFor } from '../engine/resolve-vector-text-code'
@@ -73,14 +74,8 @@ const INDEX_REPLACED_DURING_RERANK = 1
 
 type QueryRerun = typeof EMBEDDING_ADAPTER_CHANGED | typeof INDEX_REPLACED_DURING_RERANK
 
-function requireReadIndex(core: EngineCore, indexName: string, options?: ScopedReadOptions) {
-  const entry = core.requireIndex(indexName)
-  if (options?.indexUuid !== undefined && entry.indexUuid !== options.indexUuid)
-    throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${indexName}" no longer exists`, { indexName })
-  return entry
-}
-
-async function queryUnderHold<T>(
+async function readUnderHold<Result extends QueryResult<unknown> | PreflightResult>(
+  execute: (params: QueryParams, context: PinnedQueryContext) => Promise<Result>,
   core: EngineCore,
   indexName: string,
   params: QueryParams,
@@ -88,11 +83,14 @@ async function queryUnderHold<T>(
   embedded: EmbeddedQuery | null,
   rerank: RerankRuntime | undefined,
   options: ScopedReadOptions | undefined,
-): Promise<QueryResult<T> | QueryRerun> {
+): Promise<Result | QueryRerun> {
   const hold = await holdIndex(core.indexState, indexName)
   let runner: HeldIndexRerankRunner | undefined
   try {
-    const entry = requireReadIndex(core, indexName, options)
+    const entry = core.requireIndex(indexName)
+    if (options?.indexUuid !== undefined && entry.indexUuid !== options.indexUuid) {
+      throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${indexName}" no longer exists`, { indexName })
+    }
     if (embedded && !embedded.matches(entry)) return EMBEDDING_ADAPTER_CHANGED
     const manager = core.requireManager(indexName)
     const workerSearch = core.orchestrator.hasWorkerPool()
@@ -105,7 +103,7 @@ async function queryUnderHold<T>(
       manager,
       attempt => {
         analysisStale = core.analysisRebuild.isStale(indexName)
-        return executeQuery<T>(resolvedParams, {
+        return execute(resolvedParams, {
           manager,
           pin: attempt.pin,
           restrictPins: !!resolvedParams.pinned && core.pluginRegistry.hasHooks('beforeSearch'),
@@ -131,7 +129,7 @@ async function queryUnderHold<T>(
     if (analysisStale) {
       result.analysisStale = true
     }
-    options?.onRanked?.(manager, result)
+    if ('hits' in result) options?.onRanked?.(manager, result)
     return result
   } catch (error) {
     if (error instanceof NarsilError && error.code === ErrorCodes.RERANK_FAILED) throw error
@@ -170,7 +168,16 @@ export async function runEngineQuery<T = AnyDocument>(
     const resolvedParams = embedded?.params ?? preparedParams
     const loading = loadQueryCode(resolvedParams)
     if (loading !== null) await loading
-    const result = await queryUnderHold<T>(core, indexName, params, resolvedParams, embedded, rerank, options)
+    const result = await readUnderHold(
+      executeQuery<T>,
+      core,
+      indexName,
+      params,
+      resolvedParams,
+      embedded,
+      rerank,
+      options,
+    )
     if (result === EMBEDDING_ADAPTER_CHANGED) continue
     if (result === INDEX_REPLACED_DURING_RERANK) {
       rerank?.refuseAfterIndexChanges(indexName, ++replacedReranks)
@@ -186,55 +193,6 @@ export async function runEngineQuery<T = AnyDocument>(
       }
     }
     return result
-  }
-}
-
-async function preflightUnderHold(
-  core: EngineCore,
-  indexName: string,
-  params: QueryParams,
-  resolvedParams: QueryParams,
-  embedded: EmbeddedQuery | null,
-  options: ScopedReadOptions | undefined,
-): Promise<PreflightResult | null> {
-  const release = await core.indexState.acquire(indexName)
-  try {
-    const entry = requireReadIndex(core, indexName, options)
-    if (embedded && !embedded.matches(entry)) return null
-    const manager = core.requireManager(indexName)
-    const workerSearch = core.orchestrator.hasWorkerPool()
-      ? core.orchestrator.searchViaWorker.bind(core.orchestrator)
-      : undefined
-    let analysisStale = false
-    const result = await answerFromOneState(
-      manager,
-      attempt => {
-        analysisStale = core.analysisRebuild.isStale(indexName)
-        return executePreflight(resolvedParams, {
-          manager,
-          pin: attempt.pin,
-          turns: attempt,
-          releaseRetrieval: attempt.releaseRetrieval,
-          language: manager.language,
-          config: manager.config,
-          workerSearch,
-          indexName,
-          broadcastStats: broadcastStatsFor(core, options),
-          partitionIds: options?.partitionIds,
-          indexBm25: options?.indexBm25,
-          cursorBinding: lazyQueryBinding(params),
-          patternWorkCap: core.patternWorkCap,
-          requirePhraseReady: phraseReadinessOf(core, indexName, entry.config),
-        })
-      },
-      options?.signal,
-    )
-    if (analysisStale) {
-      result.analysisStale = true
-    }
-    return result
-  } finally {
-    release()
   }
 }
 
@@ -262,8 +220,17 @@ export async function runEnginePreflight(
     const resolvedParams = embedded?.params ?? scoped
     const loading = loadQueryCode(resolvedParams)
     if (loading !== null) await loading
-    const result = await preflightUnderHold(core, indexName, params, resolvedParams, embedded, options)
-    if (result !== null) return result
+    const result = await readUnderHold(
+      executePreflight,
+      core,
+      indexName,
+      params,
+      resolvedParams,
+      embedded,
+      undefined,
+      options,
+    )
+    if (typeof result !== 'number') return result
   }
 }
 

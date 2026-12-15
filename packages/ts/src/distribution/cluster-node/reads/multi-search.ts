@@ -44,6 +44,7 @@ async function answer(
   start: number,
   retry: boolean,
   embeddings: QueryEmbeddings,
+  identities: Map<string, string>,
 ) {
   const { coordinator, readDeps } = deps
   const nodes = await coordinator.listNodes()
@@ -62,12 +63,18 @@ async function answer(
       const name = await deps.servingName(index)
       const allocation = await routableAllocation(coordinator, name)
       if (!allocation) {
+        if (identities.has(index)) notReady()
         if (!core.indexRegistry.has(name)) core.requireIndex(name)
         continue
       }
       const snapshot = await readIndexMetadataSnapshot(coordinator, name)
       if (!snapshot) notReady()
       const { record } = snapshot
+      const first = identities.get(index)
+      if (first !== undefined && first !== record.indexUuid) {
+        throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${index}" changed during multi-search`)
+      }
+      identities.set(index, record.indexUuid)
       if (
         allocation.assignments.size !== record.partitionCount ||
         (allocation.indexUuid !== undefined && allocation.indexUuid !== record.indexUuid)
@@ -183,9 +190,10 @@ export async function clusterMultiQuery(
     return admit(deps, () => independent(request, (index, params) => query(index, params, embeddings, signal), signal))
   return deps.trackOp(null, () =>
     admit(deps, async () => {
+      const identities = new Map<string, string>()
       const io = exchange(deps.readDeps, createPatternWorkMeter(core.patternWorkCap, undefined, signal), signal)
       try {
-        return await answer(deps, request, core, signal, io, start, false, embeddings)
+        return await answer(deps, request, core, signal, io, start, false, embeddings, identities)
       } catch (error) {
         signal.throwIfAborted()
         if (
@@ -204,7 +212,7 @@ export async function clusterMultiQuery(
         if (error.code === ErrorCodes.ANALYSIS_GENERATION_MISSING)
           for (const { index } of request.searches)
             await deps.readDeps.analysisView.refresh(await deps.servingName(index))
-        return answer(deps, request, core, signal, io, start, true, embeddings)
+        return answer(deps, request, core, signal, io, start, true, embeddings, identities)
       }
     }),
   )
