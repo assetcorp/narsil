@@ -168,10 +168,6 @@ impl Controller {
         }
     }
 
-    pub(crate) fn is_active(&self) -> bool {
-        self.inner.is_active()
-    }
-
     pub(crate) fn activity(&self) -> Arc<dyn Fn() -> bool + Send + Sync> {
         let inner = Arc::downgrade(&self.inner);
         Arc::new(move || inner.upgrade().is_some_and(|inner| inner.is_active()))

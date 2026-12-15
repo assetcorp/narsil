@@ -31,7 +31,7 @@ impl ClusterNode {
         self.inner
             .controller
             .as_ref()
-            .is_some_and(Controller::is_active)
+            .is_some_and(Controller::is_listening)
     }
 
     pub async fn start(&self) -> ClusterResult<()> {
