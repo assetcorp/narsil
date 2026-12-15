@@ -121,6 +121,7 @@ fn embedding_metadata(index: &IndexState) -> Option<EmbeddingMetadata> {
         })
         .collect();
     Some(EmbeddingMetadata {
+        dimensions: binding.dimensions,
         adapter: binding.adapter_name().map(str::to_string),
         fields,
     })
@@ -224,6 +225,7 @@ fn restored_promotion(promotion: &parts::VectorPromotion) -> Result<VectorPromot
 
 fn restored_embedding(embedding: &EmbeddingMetadata) -> EmbeddingConfig {
     EmbeddingConfig {
+        dimensions: embedding.dimensions,
         fields: embedding
             .fields
             .iter()

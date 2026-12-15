@@ -2,7 +2,7 @@ use crate::adapters::{EmbeddingAdapter, EmbeddingPurpose};
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::{Map, Value};
 
-use super::embedding::{EmbeddingBinding, call_adapter, require_usable_embedding};
+use super::embedding::{EmbeddingBinding, call_adapter, require_usable_embedding, shorten};
 use super::paths::{set_value_at, value_at};
 
 fn kind_of(value: &Value) -> &'static str {
@@ -84,9 +84,10 @@ pub(crate) fn embed_document(
             continue;
         }
         let text = source_text(document, sources, target, None)?;
-        let vector = call_adapter(|| adapter.embed(&text, EmbeddingPurpose::Document))
+        let mut vector = call_adapter(|| adapter.embed(&text, EmbeddingPurpose::Document))
             .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
         require_usable_embedding(&vector, adapter.dimensions(), Some(target))?;
+        shorten(&mut vector, binding.dimensions)?;
         set_value_at(document, target, as_value(&vector));
     }
     Ok(())
@@ -136,7 +137,7 @@ pub(crate) fn embed_documents(
         if texts.is_empty() {
             continue;
         }
-        let vectors = call_adapter(|| adapter.embed_batch(&texts, EmbeddingPurpose::Document))
+        let mut vectors = call_adapter(|| adapter.embed_batch(&texts, EmbeddingPurpose::Document))
             .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
         if vectors.len() != texts.len() {
             return Err(NarsilError::new(
@@ -153,8 +154,9 @@ pub(crate) fn embed_documents(
                 ("actual", Value::from(vectors.len())),
             ]));
         }
-        for vector in &vectors {
+        for vector in &mut vectors {
             require_usable_embedding(vector, adapter.dimensions(), Some(target))?;
+            shorten(vector, binding.dimensions)?;
         }
         for (at, vector) in positions.into_iter().zip(&vectors) {
             if let Some(document) = documents.get_mut(at) {

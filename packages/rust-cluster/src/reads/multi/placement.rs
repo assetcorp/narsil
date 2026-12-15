@@ -1,4 +1,4 @@
-use super::{Address, Admission, SearchSettings, not_ready};
+use super::{Address, Admission, not_ready};
 use crate::constants::MULTI_SEARCH_SPEC_VERSION;
 use crate::data::{blocking::off_executor, stored_index};
 use crate::error::{ClusterError, ClusterResult, codes};
@@ -10,7 +10,7 @@ use crate::reads::{ReadDeps, live_serving_name};
 use crate::version::{reaches_version, shares_major_version};
 use narsil::coordination::query_binding;
 use narsil::partitions::ClusterPlan;
-use narsil::{IndexConfig, MultiQuery, Narsil, Value};
+use narsil::{MultiQuery, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -20,47 +20,13 @@ pub(super) struct Route {
     pub copies: Vec<Vec<Address>>,
 }
 
-struct Metadata {
-    name: String,
-    uuid: String,
-    config: IndexConfig,
-}
-
-fn engine(settings: SearchSettings, indices: Vec<Metadata>) -> ClusterResult<Narsil> {
-    let data = settings.data;
-    let engine = Narsil::open_with(data.engine, move |engine| {
-        for (name, tokenizer) in data.tokenizers {
-            engine.register_tokenizer(&name, tokenizer)?;
-        }
-        for (name, words) in data.stop_words {
-            engine.register_stop_words(&name, words)?;
-        }
-        for (name, adapter) in data.embedding_adapters {
-            engine.register_embedding_adapter(&name, adapter)?;
-        }
-        for (name, adapter) in data.rerank_adapters {
-            engine.register_rerank_adapter(&name, adapter)?;
-        }
-        Ok(())
-    })?;
-    for index in indices {
-        engine.create_index(&index.name, index.config)?;
-        for ((uuid, field), space) in &settings.spaces {
-            if *uuid == index.uuid {
-                engine.register_vector_space(&index.name, field, space)?;
-            }
-        }
-    }
-    Ok(engine)
-}
-
 pub(crate) async fn check_space(
     deps: &ReadDeps,
-    settings: SearchSettings,
     index: &str,
     field: &str,
     space: &str,
-) -> ClusterResult<String> {
+) -> ClusterResult<()> {
+    let revision = deps.placement.revision();
     let name = live_serving_name(deps, index).await?;
     let schema = deps
         .coordinator
@@ -70,16 +36,12 @@ pub(crate) async fn check_space(
     let stored = stored_index(&deps.coordinator, &name, &schema)
         .await?
         .ok_or_else(not_ready)?;
-    let metadata = Metadata {
-        name: index.to_owned(),
-        uuid: stored.index_uuid.clone(),
-        config: stored.config,
-    };
+    let settings = deps.placement.clone();
     let (index, field, space) = (index.to_owned(), field.to_owned(), space.to_owned());
     off_executor(move || {
-        let engine = engine(settings, vec![metadata])?;
-        engine.register_vector_space(&index, &field, &space)?;
-        Ok(stored.index_uuid)
+        let uuid = stored.index_uuid.clone();
+        let placed = settings.index(&index, name, stored, revision)?;
+        settings.register_space(placed, uuid, field, space)
     })
     .await?
 }
@@ -87,7 +49,6 @@ pub(crate) async fn check_space(
 pub(super) async fn prepare(
     deps: &Arc<ReadDeps>,
     request: &MultiQuery,
-    settings: SearchSettings,
     admission: &Admission,
     retry: bool,
 ) -> ClusterResult<(ClusterPlan, Vec<Route>)> {
@@ -102,6 +63,7 @@ pub(super) async fn prepare(
         })
         .map(|n| n.node_id)
         .collect();
+    let revision = deps.placement.revision();
     let mut routes = Vec::new();
     let mut indices = Vec::new();
     let mut ids = Vec::new();
@@ -164,19 +126,28 @@ pub(super) async fn prepare(
             bm25: stored.config.bm25.as_ref().map(bm25_value),
             copies,
         });
-        indices.push(Metadata {
-            name: item.index.clone(),
-            uuid: stored.index_uuid,
-            config: stored.config,
-        });
+        indices.push((item.index.clone(), name, stored));
     }
+    let settings = deps.placement.clone();
+    let cache = admission.embeddings.clone();
     let cancel = admission.cancel.clone();
     let permit = admission.permit.clone();
     let request = request.clone();
     let plan = off_executor(move || {
         let _held = permit;
-        let engine = engine(settings, indices)?;
-        ClusterPlan::new(engine, request, &ids, &cancel).map_err(ClusterError::from)
+        let indices = indices
+            .into_iter()
+            .map(|(logical, serving, stored)| settings.index(&logical, serving, stored, revision))
+            .collect::<ClusterResult<Vec<_>>>()?;
+        ClusterPlan::new(
+            settings.engine.clone(),
+            &indices,
+            &cache,
+            request,
+            &ids,
+            &cancel,
+        )
+        .map_err(ClusterError::from)
     })
     .await??;
     Ok((plan, routes))

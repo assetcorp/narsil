@@ -73,6 +73,7 @@ fn embedded_index() -> IndexConfig {
         schema: parse_json(r#"{"title": "string", "embedding": "vector[3]"}"#)
             .expect("the schema is JSON"),
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![("embedding".to_string(), vec!["title".to_string()])],
             adapter: Some(AdapterSetting::Named(EMBEDDING_ADAPTER.to_string())),
         }),

@@ -426,6 +426,7 @@ fn crate_config(searches: &Value) -> IndexConfig {
             ..VectorPromotion::default()
         }),
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![(
                 DATASET_VECTOR_FIELD.to_string(),
                 vec!["title".to_string(), "summary".to_string()],

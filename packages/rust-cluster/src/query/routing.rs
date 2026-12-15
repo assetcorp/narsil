@@ -60,12 +60,18 @@ pub(crate) struct ShardFacets {
 
 pub(crate) async fn distributed_query(
     index_name: &str,
-    params: &WireQuery,
+    mut params: WireQuery,
+    embedded: Option<&[f32]>,
     routing_deps: &QueryRouting,
     config: &DistributedQueryConfig,
 ) -> ClusterResult<DistributedResult> {
     let deps = &routing_deps.deps;
     let binding = query_binding(&params.to_local());
+    if let (Some(value), Some(clause)) = (embedded, params.vector.as_mut()) {
+        clause.query.value = Some(value.to_vec());
+        clause.query.text = None;
+    }
+    let params = &params;
     let signature = sort_signature(params.sort_fields())?;
     let cursor = match &params.search_after {
         Some(search_after) => Some(decode_cursor(

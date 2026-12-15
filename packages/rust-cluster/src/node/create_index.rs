@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use narsil::{
-    AdapterSetting, IndexConfig, Map, Narsil, NarsilConfig, PartitionConfig,
-    QuerySuggestionsSource, StopWordsSetting, TokenizerSetting, Value, encode_msgpack,
+    AdapterSetting, IndexConfig, Map, PartitionConfig, QuerySuggestionsSource, StopWordsSetting,
+    TokenizerSetting, Value, encode_msgpack,
 };
 
 use super::handle::ClusterNode;
@@ -80,10 +80,10 @@ fn without_registered_names(mut config: IndexConfig) -> IndexConfig {
         config.stop_words = None;
         named = true;
     }
-    let names_adapter = config
-        .embedding
-        .as_ref()
-        .is_some_and(|embedding| matches!(embedding.adapter, Some(AdapterSetting::Named(_))));
+    let names_adapter = config.embedding.as_ref().is_some_and(|embedding| {
+        embedding.dimensions.is_none()
+            && matches!(embedding.adapter, Some(AdapterSetting::Named(_)))
+    });
     if names_adapter {
         config.embedding = None;
     }
@@ -91,16 +91,6 @@ fn without_registered_names(mut config: IndexConfig) -> IndexConfig {
         config.synonyms = None;
     }
     config
-}
-
-fn canonical_schema_without_engine(index_name: &str, config: IndexConfig) -> ClusterResult<Value> {
-    let engine = Narsil::open(NarsilConfig::default())?;
-    let created = engine
-        .create_index(index_name, without_registered_names(config))
-        .and_then(|()| engine.get_stats(index_name))
-        .map(|stats| stats.schema);
-    let _ = engine.shutdown();
-    Ok(created?)
 }
 
 fn constraints() -> Value {
@@ -191,7 +181,17 @@ impl ClusterNode {
             }
             None => {
                 let name = index.index_name.to_string();
-                off_executor(move || canonical_schema_without_engine(&name, config)).await?
+                let engine = self.inner.multi.settings.engine.clone();
+                off_executor(move || {
+                    narsil::partitions::ClusterIndex::new(
+                        &engine,
+                        &name,
+                        without_registered_names(config),
+                    )
+                    .map(|index| index.schema())
+                    .map_err(ClusterError::from)
+                })
+                .await?
             }
         }
     }

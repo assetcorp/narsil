@@ -25,6 +25,7 @@ fn boxed(error: NarsilError) -> AdapterError {
 pub(crate) struct PythonEmbeddingAdapter {
     object: Retained,
     dimensions: usize,
+    min_dimensions: usize,
     batches: bool,
     subject: String,
 }
@@ -54,6 +55,31 @@ impl PythonEmbeddingAdapter {
             .ok_or_else(|| {
                 config_invalid(format!("{path} must be a whole number of at least 1"))
             })?;
+        let min_dimensions = match object.getattr("min_dimensions") {
+            Ok(value) => whole_of(&value, &format!("{label}.min_dimensions"))
+                .ok()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| (1..=dimensions).contains(n))
+                .ok_or_else(|| {
+                    NarsilError::new(
+                        ErrorCode::EMBEDDING_CONFIG_INVALID,
+                        format!(
+                            "{label}.min_dimensions must be a whole number from 1 to {dimensions}"
+                        ),
+                    )
+                })?,
+            Err(error)
+                if error.is_instance_of::<pyo3::exceptions::PyAttributeError>(object.py()) =>
+            {
+                dimensions
+            }
+            Err(_) => {
+                return Err(NarsilError::new(
+                    ErrorCode::EMBEDDING_CONFIG_INVALID,
+                    format!("Cannot read {label}.min_dimensions"),
+                ));
+            }
+        };
         let batches = object
             .getattr("embed_batch")
             .map(|batch| batch.is_callable())
@@ -61,6 +87,7 @@ impl PythonEmbeddingAdapter {
         Ok(Arc::new(PythonEmbeddingAdapter {
             object: Retained::new(object),
             dimensions,
+            min_dimensions,
             batches,
             subject: format!("The embedding adapter {label}"),
         }))
@@ -70,6 +97,10 @@ impl PythonEmbeddingAdapter {
 impl EmbeddingAdapter for PythonEmbeddingAdapter {
     fn dimensions(&self) -> usize {
         self.dimensions
+    }
+
+    fn min_dimensions(&self) -> usize {
+        self.min_dimensions
     }
 
     fn embed(&self, input: &str, purpose: EmbeddingPurpose) -> Result<Vec<f32>, AdapterError> {

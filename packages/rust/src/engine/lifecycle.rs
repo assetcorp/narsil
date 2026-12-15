@@ -81,9 +81,8 @@ fn require_persistable_analysis(name: &str, config: &IndexConfig) -> Result<()> 
     Ok(())
 }
 
-fn build_index(
+pub(crate) fn build_index(
     engine: &EngineInner,
-    registered: &EmbeddingAdapters,
     name: &str,
     requested: IndexConfig,
 ) -> Result<IndexState> {
@@ -106,7 +105,15 @@ fn build_index(
     if engine.durable() {
         require_persistable_analysis(name, &requested)?;
     }
-    let embedding = bind_embedding(requested.embedding.as_ref(), &schema, registered, false)?;
+    let embedding = match &requested.embedding {
+        None => None,
+        Some(binding) if matches!(binding.adapter, Some(crate::AdapterSetting::Named(_))) => {
+            bind_embedding(Some(binding), &schema, &engine.adapters.embedding(), false)?
+        }
+        Some(binding) => {
+            bind_embedding(Some(binding), &schema, &EmbeddingAdapters::default(), false)?
+        }
+    };
     if let Some(required) = &requested.required
         && !required.is_empty()
     {
@@ -173,8 +180,8 @@ fn create_unannounced(
         .with_details([("indexName", Value::from(name))]));
     }
     clear_leftovers_of_name(engine, name)?;
-    let registered = engine.adapters.embedding();
-    let state = Arc::new(build_index(engine, &registered, name, config)?);
+    let state = Arc::new(build_index(engine, name, config)?);
+    let _publishing = super::registration::check_publication(engine, &state)?;
     state.replace_suggestion_state(suggestions);
     if let Some(durable) = &engine.durable {
         durable.attach_created(&state)?;

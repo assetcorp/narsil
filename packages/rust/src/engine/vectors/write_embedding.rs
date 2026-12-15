@@ -58,12 +58,15 @@ fn adapter_changes_refusal(index_name: &str, embeddings: u32) -> NarsilError {
 struct Embedded<T> {
     adapter: Arc<dyn EmbeddingAdapter>,
     fields: Vec<(String, Vec<String>)>,
+    dimensions: Option<u32>,
     held: T,
 }
 
 impl<T> Embedded<T> {
     fn fits(&self, binding: &EmbeddingBinding, adapter: &Arc<dyn EmbeddingAdapter>) -> bool {
-        Arc::ptr_eq(&self.adapter, adapter) && self.fields == binding.fields
+        Arc::ptr_eq(&self.adapter, adapter)
+            && self.dimensions == binding.dimensions
+            && self.fields == binding.fields
     }
 }
 
@@ -220,6 +223,7 @@ impl IndexVectors {
         held.embedded = Some(Embedded {
             adapter,
             fields: binding.fields.clone(),
+            dimensions: binding.dimensions,
             held: filled,
         });
         Ok(())
@@ -286,6 +290,7 @@ impl IndexVectors {
             held.embedded = Some(Embedded {
                 adapter,
                 fields: binding.fields.clone(),
+                dimensions: binding.dimensions,
                 held: FilledChunk {
                     documents: filled,
                     failures,

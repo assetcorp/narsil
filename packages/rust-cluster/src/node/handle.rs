@@ -35,11 +35,16 @@ impl ClusterNode {
     /// where a timing value is zero, where `in_flight_write_fraction` is not above 0 and at most 1, or where the rerank
     /// timeout or window falls outside its range. Fails with `RERANK_CONFIG_INVALID` where a rerank adapter's name is
     /// empty.
-    pub fn new(config: ClusterNodeConfig) -> ClusterResult<ClusterNode> {
+    pub fn new(mut config: ClusterNodeConfig) -> ClusterResult<ClusterNode> {
         validate_config(&config)?;
         let rerank = rerank_host_of(&config)?;
+        if let Some(data) = &mut config.data {
+            data.embedding_adapters
+                .append(&mut config.embedding_adapters);
+        }
+        let multi = super::multi::MultiSearch::new(&config)?;
         Ok(ClusterNode {
-            inner: Arc::new_cyclic(|this| NodeInner::new(config, rerank, Weak::clone(this))),
+            inner: Arc::new_cyclic(|this| NodeInner::new(config, rerank, multi, Weak::clone(this))),
         })
     }
 
@@ -130,6 +135,7 @@ impl ClusterNode {
         let earlier = std::mem::replace(&mut *lock(&self.inner.phase), Phase::Shutdown);
         if earlier != Phase::Shutdown {
             self.inner.leave().await;
+            self.inner.multi.settings.shutdown();
         }
     }
 }

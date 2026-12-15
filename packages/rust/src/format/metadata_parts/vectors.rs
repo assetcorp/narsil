@@ -22,6 +22,7 @@ pub(crate) enum EmbeddingSource {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EmbeddingMetadata {
+    pub(crate) dimensions: Option<u32>,
     pub(crate) adapter: Option<String>,
     pub(crate) fields: Vec<(String, EmbeddingSource)>,
 }
@@ -97,12 +98,13 @@ pub(crate) fn vector_fields_to_wire(fields: &[(String, VectorFieldMetadata)]) ->
     Value::Object(map)
 }
 
-pub(crate) fn embedding_from_wire(value: Option<&Value>) -> Option<EmbeddingMetadata> {
-    let Value::Object(map) = value? else {
-        return None;
+pub(crate) fn embedding_from_wire(value: Option<&Value>) -> Result<Option<EmbeddingMetadata>> {
+    let Some(Value::Object(map)) = value else {
+        return Ok(None);
     };
-    let Value::Object(fields) = map.get("fields")? else {
-        return None;
+    let dimensions = crate::config::embedding_dimensions(map)?;
+    let Some(Value::Object(fields)) = map.get("fields") else {
+        return Ok(None);
     };
     let fields = fields
         .iter()
@@ -114,17 +116,21 @@ pub(crate) fn embedding_from_wire(value: Option<&Value>) -> Option<EmbeddingMeta
             _ => None,
         })
         .collect();
-    Some(EmbeddingMetadata {
+    Ok(Some(EmbeddingMetadata {
+        dimensions,
         adapter: map
             .get("adapter")
             .and_then(Value::as_str)
             .map(str::to_string),
         fields,
-    })
+    }))
 }
 
 pub(crate) fn embedding_to_wire(embedding: &EmbeddingMetadata) -> Value {
     let mut map = Map::new();
+    if let Some(length) = embedding.dimensions {
+        map.insert("dimensions", Value::from(length));
+    }
     if let Some(adapter) = &embedding.adapter {
         map.insert("adapter", Value::String(adapter.clone()));
     }

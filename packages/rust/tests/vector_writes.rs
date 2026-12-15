@@ -315,6 +315,7 @@ fn a_broken_embedding_adapter_refuses_the_write_and_keeps_the_index_whole() {
             INDEX,
             IndexConfig {
                 embedding: Some(EmbeddingConfig {
+                    dimensions: None,
                     fields: vec![(FIELD.to_string(), vec!["title".to_string()])],
                     adapter: Some(AdapterSetting::Instance(adapter)),
                 }),
@@ -695,6 +696,7 @@ fn a_renamed_adapter_moves_every_index_that_gives_its_name() {
     };
     let embedding_config = || IndexConfig {
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![(FIELD.to_string(), vec!["title".to_string()])],
             adapter: Some(AdapterSetting::Named("shared".into())),
         }),

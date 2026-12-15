@@ -64,6 +64,7 @@ pub(crate) struct ReadDeps {
     pub(crate) local: Option<Arc<LocalReads>>,
     pub(crate) memory: Option<Arc<NodeMemory>>,
     pub(crate) rerank: Arc<RerankHost>,
+    pub(crate) placement: Arc<multi::SearchSettings>,
     pub(crate) query: ClusterQueryConfig,
     pub(crate) analysis_view: AnalysisView,
     pub(crate) bm25_view: Bm25View,
@@ -78,6 +79,7 @@ pub(crate) struct ReadSettings {
     pub(crate) local: Option<Arc<LocalReads>>,
     pub(crate) memory: Option<Arc<NodeMemory>>,
     pub(crate) rerank: Arc<RerankHost>,
+    pub(crate) placement: Arc<multi::SearchSettings>,
     pub(crate) query: ClusterQueryConfig,
     pub(crate) on_error: Option<NodeErrorHandler>,
 }
@@ -87,6 +89,7 @@ impl ReadDeps {
         let deps = Arc::new(ReadDeps {
             node_id: settings.node_id,
             analysis_view: AnalysisView::new(
+                settings.placement.clone(),
                 Arc::clone(&settings.coordinator),
                 settings.on_error.clone(),
             ),
@@ -102,6 +105,7 @@ impl ReadDeps {
             local: settings.local,
             memory: settings.memory,
             rerank: settings.rerank,
+            placement: settings.placement,
             query: settings.query,
         });
         let started = async {

@@ -110,6 +110,10 @@ fn load_closed(engine: &EngineInner, name: &str) -> Result<Claim> {
             return Err(error);
         }
     };
+    let _publishing =
+        crate::engine::registration::check_publication(engine, &index).inspect_err(|_| {
+            let _ = durable.release_logs(name);
+        })?;
     let lifecycle = &engine.lifecycle;
     {
         let mut registry = lifecycle.registry();

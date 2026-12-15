@@ -44,6 +44,7 @@ pub(crate) async fn preflight_cluster(
     index_name: &str,
     params: &QueryParams,
     setting_name: &str,
+    cache: &Arc<narsil::partitions::QueryEmbeddings>,
 ) -> ClusterResult<PreflightResult> {
     let table = routable_allocation(deps, index_name).await?;
     let start_time = Instant::now();
@@ -64,6 +65,13 @@ pub(crate) async fn preflight_cluster(
                 params.term.as_deref(),
             )
             .await?;
+            if let Some(clause) = wire.vector.as_mut().filter(|v| v.query.text.is_some()) {
+                let settings = deps.vector_reads.settings_of(&index, table).await?;
+                clause.query.value = settings
+                    .embed(&deps.placement.engine, params, cache)
+                    .await?;
+                clause.query.text = None;
+            }
             let wire_params = Arc::new(wire.to_value());
             let scatter_deps = Arc::clone(&deps);
             let scatter_index = Arc::clone(&index);

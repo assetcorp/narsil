@@ -124,6 +124,9 @@ fn embedding_payload(embedding: &EmbeddingConfig, adapter_name: Option<&str>) ->
     }
     let mut payload = Map::new();
     payload.insert("fields", Value::Object(fields));
+    if let Some(length) = embedding.dimensions {
+        payload.insert("dimensions", Value::from(length));
+    }
     if let Some(name) = adapter_name {
         payload.insert("adapter", Value::String(name.to_string()));
     }

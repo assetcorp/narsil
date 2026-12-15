@@ -173,6 +173,7 @@ pub(super) fn activate(
     index.set_analysis_stale(restored_analysis_stale(&index, recorded));
     index.record_analysis_generation(recorded.analysis_generation.unwrap_or(0));
     let index = Arc::new(index);
+    let publishing = crate::engine::registration::check_publication(engine, &index)?;
     let changes = previous
         .as_ref()
         .and_then(|old| old.changes.hold_for_restore());
@@ -201,6 +202,7 @@ pub(super) fn activate(
         old.retire();
         old.residency.end_swap();
     }
+    drop(publishing);
     drop(writer);
     drop(changes);
     drop(admitted);

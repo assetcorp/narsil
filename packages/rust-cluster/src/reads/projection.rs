@@ -5,8 +5,9 @@ const TYPE_SEPARATOR: char = ':';
 const VECTOR_TYPE_START: &str = "vector[";
 const VECTOR_TYPE_END: &str = "]";
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default)]
 pub(crate) struct VectorReadSettings {
+    pub(crate) embedding: super::vector_reads::EmbeddingSettings,
     pub(crate) schema: Value,
     pub(crate) vector_fields: Vec<Vec<String>>,
     pub(crate) return_vectors: bool,

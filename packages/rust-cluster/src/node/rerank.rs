@@ -21,9 +21,11 @@ impl ClusterNode {
         adapter: Arc<dyn RerankAdapter>,
     ) -> ClusterResult<()> {
         self.inner.rerank.register(name, adapter.clone())?;
-        crate::controller::lock(&self.inner.multi.settings)
-            .rerank_adapters
-            .insert(name.to_owned(), adapter);
+        self.inner
+            .multi
+            .settings
+            .engine
+            .register_rerank_adapter(name, adapter)?;
         Ok(())
     }
 

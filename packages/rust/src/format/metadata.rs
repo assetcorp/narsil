@@ -156,7 +156,7 @@ pub(crate) fn metadata_from_wire(raw: &Map) -> Result<IndexMetadata> {
     }
     meta.document_count = non_negative_safe_integer(raw.get("document_count"));
     meta.saved_bytes = non_negative_safe_integer(raw.get("saved_bytes"));
-    meta.embedding = embedding_from_wire(raw.get("embedding"));
+    meta.embedding = embedding_from_wire(raw.get("embedding"))?;
     meta.surface_forms = flag(raw, "surface_forms_enabled");
     meta.analysis_revision = text(raw, "analysis_revision");
     meta.array_position_gap = raw.get("array_position_gap").and_then(Value::as_f64);

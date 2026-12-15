@@ -469,6 +469,7 @@ fn refuse_after_embedding(operation: &str) {
             IndexConfig {
                 schema: parse_json(r#"{"body":"string","embedding":"vector[2]"}"#).unwrap(),
                 embedding: Some(EmbeddingConfig {
+                    dimensions: None,
                     fields: vec![("embedding".into(), vec!["body".into()])],
                     adapter: Some(AdapterSetting::Named("pressure".into())),
                 }),

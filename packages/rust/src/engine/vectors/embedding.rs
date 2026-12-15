@@ -21,6 +21,7 @@ enum AdapterSource {
 #[derive(Clone)]
 pub(crate) struct EmbeddingBinding {
     pub(crate) fields: Vec<(String, Vec<String>)>,
+    pub(crate) dimensions: Option<u32>,
     source: AdapterSource,
 }
 
@@ -45,6 +46,77 @@ impl EmbeddingBinding {
 
 fn config_invalid(message: String) -> NarsilError {
     NarsilError::new(ErrorCode::EMBEDDING_CONFIG_INVALID, message)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EmbeddingRange {
+    minimum: usize,
+    full: usize,
+}
+
+impl EmbeddingRange {
+    pub(crate) fn of(adapter: &dyn EmbeddingAdapter) -> Result<Self> {
+        let (minimum, full) = catch_unwind(AssertUnwindSafe(|| {
+            (adapter.min_dimensions(), adapter.dimensions())
+        }))
+        .map_err(|_| config_invalid("Cannot read the embedding adapter's dimensions".into()))?;
+        if full == 0 || full > u32::MAX as usize || minimum == 0 || minimum > full {
+            return Err(config_invalid(format!(
+                "Invalid embedding adapter dimensions {minimum} to {full}"
+            )));
+        }
+        Ok(Self { minimum, full })
+    }
+
+    pub(crate) fn resolve(self, requested: Option<u32>) -> Result<usize> {
+        let length = requested.map_or(self.full, |n| n as usize);
+        if length == 0 {
+            return Err(config_invalid(
+                "Embedding dimensions must be positive".into(),
+            ));
+        }
+        if !(self.minimum..=self.full).contains(&length) {
+            return Err(NarsilError::new(
+                ErrorCode::EMBEDDING_DIMENSION_MISMATCH,
+                format!(
+                    "Embedding length {length} is outside the adapter range {} to {}",
+                    self.minimum, self.full
+                ),
+            ));
+        }
+        Ok(length)
+    }
+}
+
+pub(crate) fn shorten(vector: &mut Vec<f32>, dimensions: Option<u32>) -> Result<()> {
+    let Some(length) = dimensions.map(|n| n as usize) else {
+        return Ok(());
+    };
+    if length == vector.len() {
+        return Ok(());
+    }
+    if length > vector.len() {
+        return Err(NarsilError::new(
+            ErrorCode::EMBEDDING_DIMENSION_MISMATCH,
+            "The adapter returned too few values",
+        ));
+    }
+    vector.truncate(length);
+    let sum = vector.iter().fold(0.0, |sum, &value| {
+        let x = f64::from(value);
+        sum + x * x
+    });
+    if sum == 0.0 {
+        return Err(NarsilError::new(
+            ErrorCode::EMBEDDING_FAILED,
+            "The retained embedding values are all zero",
+        ));
+    }
+    let norm = sum.sqrt();
+    for x in vector {
+        *x = (f64::from(*x) / norm) as f32;
+    }
+    Ok(())
 }
 
 fn mapped_fields(config: &EmbeddingConfig) -> Vec<(String, Vec<String>)> {
@@ -156,10 +228,21 @@ pub(crate) fn bind_embedding(
         return Ok(None);
     };
     let fields = mapped_fields(config);
+    let dimensions = config.dimensions;
+    if let Some(length) = dimensions {
+        validate_embedding_fields(&fields, schema, length as usize)?;
+    }
+    let validate = |range: EmbeddingRange| -> Result<()> {
+        let length = range.resolve(dimensions)?;
+        if dimensions.is_none() {
+            validate_embedding_fields(&fields, schema, length)?;
+        }
+        Ok(())
+    };
     let source = match &config.adapter {
         Some(AdapterSetting::Named(name)) => match registered.get(name) {
-            Some(adapter) => {
-                validate_embedding_fields(&fields, schema, adapter.dimensions())?;
+            Some((_, range)) => {
+                validate(*range)?;
                 AdapterSource::Named(name.clone())
             }
             None if deferred => AdapterSource::Named(name.clone()),
@@ -174,7 +257,7 @@ pub(crate) fn bind_embedding(
             }
         },
         Some(AdapterSetting::Instance(adapter)) => {
-            validate_embedding_fields(&fields, schema, adapter.dimensions())?;
+            validate(EmbeddingRange::of(adapter.as_ref())?)?;
             AdapterSource::Instance(Arc::clone(adapter))
         }
         None if deferred => AdapterSource::Unbound,
@@ -189,7 +272,11 @@ pub(crate) fn bind_embedding(
             ));
         }
     };
-    Ok(Some(EmbeddingBinding { fields, source }))
+    Ok(Some(EmbeddingBinding {
+        fields,
+        source,
+        dimensions,
+    }))
 }
 
 /// What an adapter call returned, with a panic turned into the text that it carried.

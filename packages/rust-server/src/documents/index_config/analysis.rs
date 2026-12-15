@@ -92,7 +92,19 @@ pub(super) fn embedding_of(embedding: Option<&Value>) -> Outcome<Option<Embeddin
             ));
         }
     };
+    let dimensions = match embedding.get("dimensions") {
+        None => None,
+        Some(Value::Number(n)) if n.fract() == 0. && (1.0..=u32::MAX as f64).contains(n) => {
+            Some(*n as u32)
+        }
+        _ => {
+            return Err(embedding_refusal(
+                "Field \"embedding.dimensions\" must be a positive integer",
+            ));
+        }
+    };
     Ok(Some(EmbeddingConfig {
+        dimensions,
         fields: mapped_fields(fields),
         adapter,
     }))

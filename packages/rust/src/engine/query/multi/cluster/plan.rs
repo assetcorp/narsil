@@ -3,17 +3,18 @@ use super::super::{
     RunShape, SearchPlan, Window, budget, invalid, output, page, plan, prepare, ranking, size,
     statistics,
 };
-use super::{MultiRow, RemoteDocuments};
+use super::{ClusterIndex, MultiRow, QueryEmbeddings, RemoteDocuments};
 use crate::engine::query::{
     constants::HYBRID_RESCORE_WINDOW, sort_signature_of, vector::RankedHits,
 };
 use crate::ordering::OwnedSortValue;
 use crate::search::{components::ScoreComponents, keyword::KeywordHit, rankings::merge_rankings};
 use crate::{FacetResult, Map, Narsil, QueryParams, Result, Value};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 pub struct ClusterPlan {
-    engine: Narsil,
+    engine: Arc<Narsil>,
     targets: Vec<prepare::Target>,
     window: Window,
     cursor: page::Cursor,
@@ -96,7 +97,9 @@ pub fn validate_multi_entry(entry: &crate::IndependentEntry, used: &mut usize) -
 
 impl ClusterPlan {
     pub fn new(
-        engine: Narsil,
+        engine: Arc<Narsil>,
+        indices: &[ClusterIndex],
+        cache: &QueryEmbeddings,
         mut request: MultiQuery,
         ids: &[String],
         cancel: &AtomicBool,
@@ -106,7 +109,7 @@ impl ClusterPlan {
             cancel,
         };
         let merge = request.merge.clone().unwrap_or_default();
-        let targets = prepare::prepare(&control, &mut request, &merge)?;
+        let targets = prepare::prepare(&control, &mut request, &merge, Some(indices), cache)?;
         if targets.len() != ids.len() || targets.is_empty() {
             return Err(invalid("Missing index identity"));
         }

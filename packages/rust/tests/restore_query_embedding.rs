@@ -20,6 +20,7 @@ fn config(adapter: &str) -> IndexConfig {
             .expect("the schema is valid"),
         text_storage: Some(Storage::Disk),
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![("embedding".into(), vec!["title".into()])],
             adapter: Some(AdapterSetting::Named(adapter.into())),
         }),

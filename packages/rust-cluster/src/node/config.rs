@@ -3,7 +3,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use narsil::coordination::RerankHost;
-use narsil::{QuerySuggestionsConfig, RerankAdapter, Value};
+use narsil::{EmbeddingAdapter, QuerySuggestionsConfig, RerankAdapter, Value};
 
 use crate::backups::{ClusterBackupConfig, validate_backup_config};
 use crate::constants::{
@@ -98,6 +98,7 @@ pub struct ClusterNodeConfig {
     pub controller: ControllerTiming,
     /// The settings of the `data` role, which a node with that role needs and any other node leaves out.
     pub data: Option<DataNodeConfig>,
+    pub embedding_adapters: BTreeMap<String, Arc<dyn EmbeddingAdapter>>,
     /// How often the node writes its registration again.
     pub heartbeat_interval_ms: u64,
     /// The share of the node's memory limit that the inserts and updates in progress on the node may hold, above 0
@@ -136,6 +137,7 @@ impl ClusterNodeConfig {
             registration,
             controller: ControllerTiming::default(),
             data: None,
+            embedding_adapters: BTreeMap::new(),
             heartbeat_interval_ms: DEFAULT_NODE_HEARTBEAT_INTERVAL_MS,
             in_flight_write_fraction: DEFAULT_IN_FLIGHT_WRITE_FRACTION,
             query: ClusterQueryConfig::default(),

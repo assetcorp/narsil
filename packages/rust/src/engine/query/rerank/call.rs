@@ -83,7 +83,12 @@ pub(crate) fn score_documents(
 ) -> Result<Vec<f64>> {
     let held = registry.rerank().get(name).cloned();
     let Some(adapter) = held else {
-        let registered = registry.rerank().keys().cloned().collect();
+        let registered = registry
+            .rerank()
+            .names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         return Err(unregistered(registered, name));
     };
     if documents.is_empty() {

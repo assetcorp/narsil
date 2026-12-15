@@ -84,6 +84,7 @@ fn config(settings: &IndexSettings, adapter: &str) -> IndexConfig {
         )
         .unwrap(),
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![(VECTOR_FIELD.into(), vec![settings.source.into()])],
             adapter: Some(AdapterSetting::Named(adapter.into())),
         }),

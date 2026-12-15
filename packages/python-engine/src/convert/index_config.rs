@@ -68,6 +68,8 @@ fn vector_promotion(mut fields: Fields<'_>) -> Result<VectorPromotion, NarsilErr
 }
 
 fn embedding(mut fields: Fields<'_>, label: &str) -> Result<EmbeddingConfig, NarsilError> {
+    fields.refuse_each_none(&["dimensions"], ErrorCode::EMBEDDING_CONFIG_INVALID)?;
+    let dimensions = fields.whole_u32("dimensions")?;
     let adapter_path = fields.path("adapter");
     let adapter = match fields.get("adapter")? {
         None => None,
@@ -95,6 +97,7 @@ fn embedding(mut fields: Fields<'_>, label: &str) -> Result<EmbeddingConfig, Nar
     }
     fields.finish()?;
     Ok(EmbeddingConfig {
+        dimensions,
         fields: targets,
         adapter,
     })

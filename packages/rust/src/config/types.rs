@@ -212,6 +212,7 @@ pub enum AdapterSetting {
 /// The vector fields that an index fills by embedding the text of other fields.
 #[derive(Clone)]
 pub struct EmbeddingConfig {
+    pub dimensions: Option<u32>,
     /// Each vector field with the `string` fields whose text the engine embeds into it, in order.
     pub fields: Vec<(String, Vec<String>)>,
     /// The adapter that embeds the text, or `None` for the engine's default adapter.
