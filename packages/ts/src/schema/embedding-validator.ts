@@ -16,12 +16,16 @@ export function validateEmbeddingConfig(
   embeddingConfig: EmbeddingFieldConfig,
   schema: SchemaDefinition,
   adapter: EmbeddingAdapter | null,
+  required = false,
 ): void {
   const { fields, dimensions: requested } = embeddingConfig
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length === 0) {
     invalidEmbedding('Embedding config must define at least one field mapping')
   }
 
+  if (required && !adapter) {
+    invalidEmbedding('Embedding config requires an adapter (set on the index or the instance)')
+  }
   if (requested !== undefined && !positiveInteger(requested)) {
     invalidEmbedding('Embedding dimensions must be a positive integer')
   }

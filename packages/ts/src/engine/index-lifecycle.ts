@@ -135,16 +135,14 @@ export async function createEngineIndex(
     } else {
       resolvedEmbeddingAdapter = adapter ?? config?.embedding ?? null
     }
-    if (!resolvedEmbeddingAdapter && adapterBinding === 'required') {
+    if (typeof adapter === 'string' && !resolvedEmbeddingAdapter && adapterBinding === 'required') {
       throw new NarsilError(
         ErrorCodes.EMBEDDING_CONFIG_INVALID,
-        typeof adapter === 'string'
-          ? `Embedding adapter "${adapter}" is not registered on this engine`
-          : 'Set an embedding adapter on the index or instance',
-        { adapter: embeddingAdapterName, available: [...core.embeddingAdapters.keys()] },
+        `Embedding adapter "${adapter}" is not registered on this engine`,
+        { adapter, available: [...core.embeddingAdapters.keys()] },
       )
     }
-    validateEmbeddingConfig(indexConfig.embedding, schema, resolvedEmbeddingAdapter)
+    validateEmbeddingConfig(indexConfig.embedding, schema, resolvedEmbeddingAdapter, adapterBinding === 'required')
   }
   const language = getLanguage(indexConfig.language ?? 'english')
   const sizing = appliesCreationLimits ? configurationWithinSizeLimit(indexConfig, language) : null
