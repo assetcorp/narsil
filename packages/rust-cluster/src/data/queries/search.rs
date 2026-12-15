@@ -232,6 +232,8 @@ pub(super) async fn answer_search(
     } = wire_params(fields.get("params"), shard_size)?;
     let global = global_stats(fields.get("globalStats"))?;
     let keep_alive_ms = keep_alive(fields.get("keepAliveMs"))?;
+    let index_uuid = super::payload::index_uuid(&fields)?;
+    super::refusal::require_matching_index(deps, &index_name, index_uuid.as_deref())?;
     refuse_unserved_read(
         &deps.view,
         deps.node_id,
@@ -255,7 +257,7 @@ pub(super) async fn answer_search(
         params.document = Some(DocumentProjection::None);
     }
     let confinement = PartitionQuery {
-        index_uuid: super::payload::index_uuid(&fields)?,
+        index_uuid,
         partition_ids: partition_ids.clone(),
         global_stats: global,
         rescore_window,

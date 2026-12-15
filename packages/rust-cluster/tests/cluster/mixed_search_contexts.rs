@@ -134,6 +134,21 @@ async fn a_rust_data_node_returns_the_document_as_it_ranked_it_after_a_write_cha
     let partition_ids: Vec<_> = (0..PARTITIONS).map(Value::from).collect();
     let target = data_nodes[0].address.clone();
     for operation in ["query.search", "query.preflight"] {
+        let legacy = send(
+            &mut reader,
+            &target,
+            operation,
+            fields([
+                ("indexName", Value::from(INDEX)),
+                ("indexUuid", Value::Null),
+                ("partitionIds", Value::Array(partition_ids.clone())),
+                ("params", params.clone()),
+            ]),
+        )
+        .await;
+        assert!(legacy.get("code").is_none(), "{legacy:?}");
+        let mut stale = params.as_object().unwrap().clone();
+        stale.insert("analysisGeneration", Value::from(1u64));
         let refusal = send(
             &mut reader,
             &target,
@@ -142,7 +157,7 @@ async fn a_rust_data_node_returns_the_document_as_it_ranked_it_after_a_write_cha
                 ("indexName", Value::from(INDEX)),
                 ("indexUuid", Value::from("retired-generation")),
                 ("partitionIds", Value::Array(partition_ids.clone())),
-                ("params", params.clone()),
+                ("params", Value::Object(stale)),
             ]),
         )
         .await;

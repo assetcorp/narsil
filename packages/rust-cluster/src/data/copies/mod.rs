@@ -89,9 +89,6 @@ impl LocalCopies {
     }
 
     pub(super) fn local_uuid(&self, index_name: &str) -> ClusterResult<Option<String>> {
-        if !self.holds_index(index_name) {
-            return Ok(None);
-        }
         match PartitionCopies::new(&self.engine).index_uuid(index_name) {
             Err(error) if error.code() == ErrorCode::INDEX_NOT_FOUND => Ok(None),
             other => Ok(other?),

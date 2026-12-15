@@ -5,6 +5,30 @@ use narsil::QueryParams;
 use narsil::partitions::QueryEmbeddings;
 use std::sync::Arc;
 
+pub(super) fn replaced_index(uuid: &str) -> ClusterError {
+    ClusterError::new(
+        codes::INDEX_NOT_FOUND,
+        "The index changed during the search",
+    )
+    .with_detail("indexUuid", narsil::Value::from(uuid))
+}
+
+pub(super) async fn require_current_index(
+    deps: &ReadDeps,
+    name: &str,
+    uuid: &str,
+) -> ClusterResult<()> {
+    let table = deps
+        .view
+        .read_live(name)
+        .await?
+        .ok_or_else(|| replaced_index(uuid))?;
+    if table.assignments.is_empty() || query_uuid(deps, &table).await? != uuid {
+        return Err(replaced_index(uuid));
+    }
+    Ok(())
+}
+
 pub(crate) struct PreparedEmbedding {
     pub(crate) index_uuid: String,
     pub(super) settings: super::projection::VectorReadSettings,
@@ -19,11 +43,7 @@ impl PreparedEmbedding {
             .is_some_and(|id| id != &self.index_uuid)
             || table.assignments.is_empty()
         {
-            return Err(ClusterError::new(
-                codes::INDEX_NOT_FOUND,
-                "The index changed while embedding the query",
-            )
-            .with_detail("indexUuid", narsil::Value::from(self.index_uuid.as_str())));
+            return Err(replaced_index(&self.index_uuid));
         }
         Ok(())
     }
@@ -32,15 +52,7 @@ impl PreparedEmbedding {
         if deps.view.holds_index(index, &self.index_uuid) {
             return Ok(());
         }
-        let table = routable_allocation(deps, index).await?;
-        self.check(&table)?;
-        if table.index_uuid.is_none() && query_uuid(deps, &table).await? != self.index_uuid {
-            return Err(
-                ClusterError::new(codes::INDEX_NOT_FOUND, "The index no longer exists")
-                    .with_detail("indexUuid", narsil::Value::from(self.index_uuid.as_str())),
-            );
-        }
-        Ok(())
+        require_current_index(deps, index, &self.index_uuid).await
     }
 }
 

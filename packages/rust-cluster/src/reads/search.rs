@@ -51,7 +51,10 @@ pub(crate) async fn query_cluster(
     setting_name: &str,
     embedded: Option<&PreparedEmbedding>,
 ) -> ClusterResult<QueryResult> {
-    let table = routable_allocation(deps, index_name).await?;
+    let mut table = routable_allocation(deps, index_name).await?;
+    if params.rerank.is_some() && table.index_uuid.is_none() {
+        table.index_uuid = Some(super::query_uuid(deps, &table).await?);
+    }
     if let Some(embedding) = embedded {
         embedding.check(&table)?;
     }

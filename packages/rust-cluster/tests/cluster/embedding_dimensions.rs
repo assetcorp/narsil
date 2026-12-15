@@ -2,8 +2,8 @@ use crate::data_node::{DataNode, Scratch, cluster_coordinator};
 use crate::spread::titled;
 use narsil::{
     AdapterError, AdapterSetting, EmbeddingAdapter, EmbeddingConfig, EmbeddingPurpose, IndexConfig,
-    MergeOptions, MultiQuery, MultiSearchMode, QueryParams, Ranking, SearchTarget, VectorQuery,
-    parse_json,
+    MergeOptions, MultiQuery, MultiSearchMode, QueryParams, Ranking, RerankAdapter, RerankConfig,
+    SearchTarget, VectorQuery, parse_json,
 };
 use narsil_cluster::node::{ClusterMultiResult, CreateIndexOptions};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,6 +30,19 @@ impl EmbeddingAdapter for Catalogue {
             }
         }
         Ok(vec![3., 4., 12., 9.])
+    }
+}
+
+#[derive(Default)]
+struct RankingModel(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl RerankAdapter for RankingModel {
+    fn score(&self, _: &str, documents: &[String]) -> Result<Vec<f64>, AdapterError> {
+        let replace = self.0.lock().unwrap().take();
+        if let Some(replace) = replace {
+            replace();
+        }
+        Ok(vec![1.0; documents.len()])
     }
 }
 
@@ -83,6 +96,9 @@ async fn a_coordinator_embeds_once_across_partitions_and_reloads_the_length_afte
     }
     let reader = Arc::new(reader);
     let node = &reader.node;
+    let ranking = Arc::new(RankingModel::default());
+    node.register_rerank_adapter("catalogue", ranking.clone())
+        .unwrap();
     let options = CreateIndexOptions {
         partition_count: Some(4),
         replication_factor: Some(0),
@@ -186,32 +202,63 @@ async fn a_coordinator_embeds_once_across_partitions_and_reloads_the_length_afte
             "SEARCH_INVALID_CURSOR"
         );
         router.0.store(0, Ordering::SeqCst);
-        let replacing = reader.clone();
-        let recreate = options.clone();
-        *router.1.lock().unwrap() = Some(Box::new(move || {
-            tokio::runtime::Handle::current().block_on(async {
-                tokio::time::timeout(std::time::Duration::from_secs(10), async {
-                    replacing.node.drop_index("books").await.unwrap();
-                    replacing
-                        .node
-                        .create_index("books", index(length), recreate)
-                        .await
-                        .unwrap();
-                    replacing
-                        .node
-                        .insert("books", titled("replacement"), Some("replacement"))
-                        .await
-                        .unwrap();
-                })
-                .await
-                .unwrap();
-            });
-        }));
+        let replace = || -> Box<dyn FnOnce() + Send> {
+            let runtime = tokio::runtime::Handle::current();
+            let replacing = reader.clone();
+            let recreate = options.clone();
+            Box::new(move || {
+                runtime.block_on(async {
+                    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                        replacing.node.drop_index("books").await.unwrap();
+                        replacing
+                            .node
+                            .create_index("books", index(length), recreate)
+                            .await
+                            .unwrap();
+                        replacing
+                            .node
+                            .insert("books", titled("replacement"), Some("replacement"))
+                            .await
+                            .unwrap();
+                    })
+                    .await
+                    .unwrap();
+                });
+            })
+        };
+        *router.1.lock().unwrap() = Some(replace());
         let refusal = if length == 2 {
             node.query("books", &query).await.unwrap_err()
         } else {
             node.preflight("books", &query).await.unwrap_err()
         };
+        assert_eq!(refusal.code(), "INDEX_NOT_FOUND", "{refusal:?}");
+        assert_eq!(router.0.swap(0, Ordering::SeqCst), 1);
+        *router.1.lock().unwrap() = Some(replace());
+        let merged = MultiQuery {
+            mode: Some(MultiSearchMode::Merged),
+            searches: vec![target.clone()],
+            merge: Some(MergeOptions {
+                ranking: Some(Ranking::Rank),
+                ..Default::default()
+            }),
+        };
+        let Err(refusal) = node.multi_query(&merged).await else {
+            panic!("a merged retry used the replacement")
+        };
+        assert_eq!(refusal.code(), "INDEX_NOT_FOUND", "{refusal:?}");
+        assert_eq!(router.0.swap(0, Ordering::SeqCst), 1);
+        *ranking.0.lock().unwrap() = Some(replace());
+        let reranked = QueryParams {
+            rerank: Some(RerankConfig {
+                adapter: "catalogue".to_owned(),
+                fields: vec!["title".to_owned()],
+                query: Some("atlas".to_owned()),
+                window: Some(1),
+            }),
+            ..query.clone()
+        };
+        let refusal = node.query("books", &reranked).await.unwrap_err();
         assert_eq!(refusal.code(), "INDEX_NOT_FOUND", "{refusal:?}");
         assert_eq!(router.0.swap(0, Ordering::SeqCst), 1);
         assert_eq!(data.0.load(Ordering::SeqCst), 0);

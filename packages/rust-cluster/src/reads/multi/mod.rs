@@ -65,6 +65,7 @@ fn retryable(error: &ClusterError) -> bool {
 }
 
 struct Admission {
+    identities: Vec<String>,
     embeddings: Arc<QueryEmbeddings>,
     cancel: Arc<AtomicBool>,
     permit: Arc<OwnedSemaphorePermit>,
@@ -85,7 +86,8 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = ClusterResult<()>>,
 {
-    let admission = Admission {
+    let mut admission = Admission {
+        identities: Vec::with_capacity(request.searches.len()),
         embeddings: Arc::default(),
         cancel: Arc::new(AtomicBool::new(false)),
         permit,
@@ -98,10 +100,10 @@ where
             "Merged searches require distinct indexes",
         ));
     }
-    match attempt(deps, request, &admission, &mut budget, false).await {
+    match attempt(deps, request, &mut admission, &mut budget, false).await {
         Err(error) if retryable(&error) => {
             retry().await?;
-            attempt(deps, request, &admission, &mut budget, true).await
+            attempt(deps, request, &mut admission, &mut budget, true).await
         }
         other => other,
     }
@@ -125,7 +127,7 @@ async fn open(
 async fn attempt(
     deps: &Arc<ReadDeps>,
     request: &MultiQuery,
-    admission: &Admission,
+    admission: &mut Admission,
     budget: &mut Budget,
     retry: bool,
 ) -> ClusterResult<MergedResult> {
@@ -231,6 +233,15 @@ async fn attempt(
         Ok::<_, ClusterError>((page, remote))
     })
     .await??;
+    if merge.rerank.is_some() {
+        for target in &targets {
+            if let Some(first) = target.sources.first() {
+                let address = &first.address;
+                super::embedding::require_current_index(deps, &address.index, &address.uuid)
+                    .await?;
+            }
+        }
+    }
     for (i, target) in targets.iter().enumerate() {
         ranking::fetch_page(
             target,

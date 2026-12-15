@@ -49,7 +49,7 @@ pub(crate) async fn check_space(
 pub(super) async fn prepare(
     deps: &Arc<ReadDeps>,
     request: &MultiQuery,
-    admission: &Admission,
+    admission: &mut Admission,
     retry: bool,
 ) -> ClusterResult<(ClusterPlan, Vec<Route>)> {
     let supported: HashSet<_> = deps
@@ -66,8 +66,7 @@ pub(super) async fn prepare(
     let revision = deps.placement.revision();
     let mut routes = Vec::new();
     let mut indices = Vec::new();
-    let mut ids = Vec::new();
-    for item in &request.searches {
+    for (position, item) in request.searches.iter().enumerate() {
         let name = live_serving_name(deps, &item.index).await?;
         let schema = deps.coordinator.schema(&name).await?.ok_or_else(|| {
             ClusterError::new(
@@ -88,6 +87,13 @@ pub(super) async fn prepare(
             || stored.partition_count == 0
         {
             return Err(not_ready());
+        }
+        if let Some(first) = admission.identities.get(position) {
+            if first != &stored.index_uuid {
+                return Err(super::super::embedding::replaced_index(first));
+            }
+        } else {
+            admission.identities.push(stored.index_uuid.clone());
         }
         let selector = QueryKeyedSelector::new(&query_binding(&item.query));
         let mut copies = Vec::with_capacity(stored.partition_count);
@@ -120,7 +126,6 @@ pub(super) async fn prepare(
                     .collect(),
             );
         }
-        ids.push(stored.index_uuid.clone());
         routes.push(Route {
             generation: stored.generation,
             bm25: stored.config.bm25.as_ref().map(bm25_value),
@@ -132,6 +137,11 @@ pub(super) async fn prepare(
     let cache = admission.embeddings.clone();
     let cancel = admission.cancel.clone();
     let permit = admission.permit.clone();
+    let ids = admission.identities.clone();
+    let request_has_text = request
+        .searches
+        .iter()
+        .any(|item| item.query.vector.as_ref().is_some_and(|v| v.text.is_some()));
     let request = request.clone();
     let plan = off_executor(move || {
         let _held = permit;
@@ -150,5 +160,15 @@ pub(super) async fn prepare(
         .map_err(ClusterError::from)
     })
     .await??;
+    if request_has_text {
+        for route in &routes {
+            if let Some(address) = route.copies.first().and_then(|copies| copies.first())
+                && !deps.view.holds_index(&address.index, &address.uuid)
+            {
+                super::super::embedding::require_current_index(deps, &address.index, &address.uuid)
+                    .await?;
+            }
+        }
+    }
     Ok((plan, routes))
 }

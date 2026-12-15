@@ -36,7 +36,8 @@ impl ClusterNode {
                 let reads = &reads;
                 async move {
                     let embedding = prepare_embedding(reads, &serving, params, cache).await?;
-                    self.track(Some(index_name), async {
+                    let tracked = params.rerank.is_none().then_some(index_name);
+                    self.track(tracked, async {
                         let answer =
                             query_cluster(reads, &serving, params, index_name, embedding.as_ref())
                                 .await?;

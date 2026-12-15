@@ -217,6 +217,8 @@ pub(super) async fn rerank_cluster_query(
             ranked
         }
     };
+    let uuid = super::query_uuid(deps, search.table).await?;
+    super::embedding::require_current_index(deps, search.index_name, &uuid).await?;
     let placed = place_pinned_hits(&ordered, pins.as_deref())?;
     let pinned_ids: Option<HashSet<&str>> = pins
         .as_ref()

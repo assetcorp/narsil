@@ -72,6 +72,24 @@ fn read_refusal(node_id: &str, index_name: &str, unserved: &UnservedPartition) -
     .with_detail("nodeId", Value::String(node_id.to_string()))
 }
 
+pub(super) fn require_matching_index(
+    deps: &super::QueryDeps<'_>,
+    index: &str,
+    uuid: Option<&str>,
+) -> ClusterResult<()> {
+    if let Some(uuid) = uuid
+        && let Some(local) = deps.copies.local_uuid(index)?
+        && local != uuid
+    {
+        return Err(ClusterError::new(
+            codes::INDEX_NOT_FOUND,
+            "The requested index no longer exists",
+        )
+        .with_detail("indexName", Value::from(index)));
+    }
+    Ok(())
+}
+
 pub(in crate::data) async fn refuse_unserved_read(
     view: &AllocationView,
     node_id: &str,
