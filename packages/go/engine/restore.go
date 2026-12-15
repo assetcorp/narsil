@@ -78,10 +78,12 @@ func (n *Narsil) Restore(ctx context.Context, indexName string, source io.Reader
 	created.durable = durable
 	if installed != nil {
 		if err := installed.Install(ctx); err != nil {
+			created.dispose()
 			return err
 		}
 	}
 	if err := hooks.Swap(ctx); err != nil {
+		created.dispose()
 		return err
 	}
 	if replaces {

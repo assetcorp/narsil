@@ -25,28 +25,14 @@ func (n *Narsil) resolveInsertID(document *model.Document, docID string) (string
 	return generated, schema.ValidateDocID(generated)
 }
 
-func (n *Narsil) embedOne(ctx context.Context, entry *indexEntry, working *model.Document) error {
-	if entry.config.Embedding == nil {
-		return nil
-	}
-	adapter := entry.boundEmbedder()
-	if adapter == nil {
-		return requireMappedVectors(working, entry.config.Embedding, entry.embeddingName)
-	}
-	return embedDocument(ctx, working, entry.config.Embedding, adapter)
-}
-
-func (n *Narsil) prepareOne(ctx context.Context, entry *indexEntry, working *model.Document) (persist.Write, error) {
-	if err := schema.RequireDocument(working); err != nil {
+func (entry *indexEntry) prepareOne(working *model.Document) (persist.Write, error) {
+	if err := requireFieldsOf(entry, working); err != nil {
 		return persist.Write{}, err
 	}
-	if len(entry.config.Required) > 0 {
-		if err := schema.ValidateRequiredFields(working, entry.config.Required); err != nil {
+	if config := entry.config.Embedding; config != nil {
+		if err := requireMappedVectors(working, config, entry.embeddingName); err != nil {
 			return persist.Write{}, err
 		}
-	}
-	if err := n.embedOne(ctx, entry, working); err != nil {
-		return persist.Write{}, err
 	}
 	return entry.prepared(working)
 }
@@ -87,7 +73,7 @@ func (n *Narsil) Insert(ctx context.Context, indexName string, document *Documen
 		return "", err
 	}
 	defer reservation.Release()
-	write, err := n.prepareOne(ctx, entry, insert.Document)
+	write, err := entry.prepareOne(insert.Document)
 	if err != nil {
 		return "", err
 	}
@@ -207,7 +193,7 @@ func (n *Narsil) replaceDocument(ctx context.Context, entry *indexEntry, release
 		return entry, release, nil, persist.Write{}, err
 	}
 	defer reservation.Release()
-	write, err := n.prepareOne(ctx, entry, update.NewDocument)
+	write, err := entry.prepareOne(update.NewDocument)
 	if err != nil {
 		return entry, release, nil, persist.Write{}, err
 	}

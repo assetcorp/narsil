@@ -22,6 +22,7 @@ const (
 )
 
 type closedSummary struct {
+	embedding      *indexEmbedding
 	documentCount  int
 	partitionCount int
 	savedBytes     model.Optional[int64]
@@ -39,6 +40,7 @@ type transition struct {
 type indexSlot struct {
 	name       string
 	identity   string
+	embedding  *indexEmbedding
 	lastAccess atomic.Int64
 
 	mu           sync.Mutex
@@ -114,6 +116,7 @@ func (n *Narsil) known(name string) bool {
 func (n *Narsil) registerClosed(name string, summary closedSummary) {
 	slot := newSlot(name, slotClosed)
 	slot.summary = summary
+	slot.embedding = summary.embedding
 	n.indexesMu.Lock()
 	n.slots[name] = slot
 	n.indexesMu.Unlock()
@@ -123,6 +126,7 @@ func (n *Narsil) forgetSlot(name string, slot *indexSlot) {
 	n.indexesMu.Lock()
 	defer n.indexesMu.Unlock()
 	if n.slots[name] == slot {
+		n.adapters.releaseEmbedding(slot.embedding)
 		delete(n.slots, name)
 	}
 }
@@ -262,9 +266,16 @@ func (n *Narsil) loadClosedIndex(ctx context.Context, slot *indexSlot) error {
 		return err
 	}
 	n.indexesMu.Lock()
+	n.transferEmbedding(slot, entry)
 	n.indexes[entry.name] = entry
 	n.indexesMu.Unlock()
 	return nil
+}
+
+func (n *Narsil) transferEmbedding(slot *indexSlot, entry *indexEntry) {
+	n.adapters.releaseEmbedding(slot.embedding)
+	slot.embedding = entry.embedding
+	entry.discardEmbedding = nil
 }
 
 func (n *Narsil) indexLoaded(ctx context.Context, entry *indexEntry) error {

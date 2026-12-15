@@ -16,7 +16,7 @@ func (n *Narsil) insertPreparedGroups(ctx context.Context, entry *indexEntry, ho
 		}
 	}
 	idOf := func(at int) string {
-		if hooked.contexts[at] != nil {
+		if hooked.refusals[at] == nil && hooked.contexts[at] != nil {
 			return hooked.contexts[at].DocID
 		}
 		return hooked.refusedAs[at]

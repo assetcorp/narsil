@@ -14,18 +14,11 @@ import (
 
 type safeEmbedder struct {
 	adapter model.EmbeddingAdapter
+	full    int
+	minimum int
 }
 
-func (s safeEmbedder) Dimensions() (dimensions int) {
-	defer func() {
-		if recover() != nil {
-			dimensions = 0
-		}
-	}()
-	return s.adapter.Dimensions()
-}
-
-func (s safeEmbedder) Embed(ctx context.Context, input string, purpose model.EmbeddingPurpose) (vector []float32, err error) {
+func (s *safeEmbedder) Embed(ctx context.Context, input string, purpose model.EmbeddingPurpose) (vector []float32, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			vector, err = nil, fmt.Errorf("the adapter panicked: %v", recovered)
@@ -34,17 +27,18 @@ func (s safeEmbedder) Embed(ctx context.Context, input string, purpose model.Emb
 	return s.adapter.Embed(ctx, input, purpose)
 }
 
-func (s safeEmbedder) embedBatch(ctx context.Context, inputs []string, purpose model.EmbeddingPurpose) (vectors [][]float32, err error) {
+func (s *safeEmbedder) embedBatch(ctx context.Context, inputs []string, purpose model.EmbeddingPurpose) (vectors [][]float32, failures []error, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			vectors, err = nil, fmt.Errorf("the adapter panicked: %v", recovered)
 		}
 	}()
 	if batch, batches := s.adapter.(model.BatchEmbeddingAdapter); batches {
-		return batch.EmbedBatch(ctx, inputs, purpose)
+		vectors, err = batch.EmbedBatch(ctx, inputs, purpose)
+		return vectors, nil, err
 	}
 	vectors = make([][]float32, len(inputs))
-	failures := make([]error, len(inputs))
+	failures = make([]error, len(inputs))
 	for start := 0; start < len(inputs); start += embeddingConcurrency {
 		end := min(start+embeddingConcurrency, len(inputs))
 		var group sync.WaitGroup
@@ -56,17 +50,11 @@ func (s safeEmbedder) embedBatch(ctx context.Context, inputs []string, purpose m
 			}(at)
 		}
 		group.Wait()
-		for _, failure := range failures[start:end] {
-			if failure != nil {
-				return nil, failure
-			}
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
 		}
 	}
-	return vectors, nil
-}
-
-func safeDimensions(adapter model.EmbeddingAdapter) int {
-	return safeEmbedder{adapter: adapter}.Dimensions()
+	return vectors, failures, nil
 }
 
 func resolvePath(document *model.Document, path string) any {
@@ -108,6 +96,36 @@ func validateEmbedded(vector []float32, targetField string, dimensions int) erro
 		}
 	}
 	return nil
+}
+
+func embeddingVector(raw []float32, dimensions int, field string) ([]float32, error) {
+	if len(raw) == dimensions {
+		return append([]float32(nil), raw...), nil
+	}
+	prefix := raw[:dimensions]
+	var squared float64
+	for _, component := range prefix {
+		value := float64(component)
+		squared += float64(value * value)
+	}
+	if squared == 0 {
+		return nil, narsilerr.New(CodeEmbeddingFailed,
+			fmt.Sprintf("The first %d values of the embedding for field %q are all zero", dimensions, field),
+			map[string]any{"field": field, "dimensions": dimensions})
+	}
+	length := math.Sqrt(squared)
+	vector := make([]float32, dimensions)
+	for at, value := range prefix {
+		vector[at] = float32(float64(value) / length)
+	}
+	return vector, nil
+}
+
+func (s *safeEmbedder) documentVector(raw []float32, field string, config *model.EmbeddingFieldConfig) ([]float32, error) {
+	if err := validateEmbedded(raw, field, s.full); err != nil {
+		return nil, err
+	}
+	return embeddingVector(raw, config.Dimensions.Or(s.full), field)
 }
 
 func formatNonFinite(value float32) string {
@@ -177,9 +195,7 @@ func requireMappedVectors(document *model.Document, config *model.EmbeddingField
 	return nil
 }
 
-func embedDocument(ctx context.Context, document *model.Document, config *model.EmbeddingFieldConfig, adapter model.EmbeddingAdapter) error {
-	embedder := safeEmbedder{adapter: adapter}
-	dimensions := embedder.Dimensions()
+func embedDocument(ctx context.Context, document *model.Document, config *model.EmbeddingFieldConfig, embedder *safeEmbedder) error {
 	for _, target := range sortedNames(config.Fields) {
 		if resolvePath(document, target) != nil {
 			continue
@@ -188,14 +204,15 @@ func embedDocument(ctx context.Context, document *model.Document, config *model.
 		if err != nil {
 			return err
 		}
-		vector, err := embedder.Embed(ctx, text, model.EmbeddingForDocument)
+		raw, err := embedder.Embed(ctx, text, model.EmbeddingForDocument)
 		if err != nil {
 			return adapterFailure(err, target)
 		}
-		if err := validateEmbedded(vector, target, dimensions); err != nil {
+		vector, err := embedder.documentVector(raw, target, config)
+		if err != nil {
 			return err
 		}
-		codec.PutHeldPath(document, target, append([]float32(nil), vector...))
+		codec.PutHeldPath(document, target, vector)
 	}
 	return nil
 }
@@ -206,9 +223,7 @@ func isSourceFailure(err error) bool {
 }
 
 func embedBatch(ctx context.Context, documents []*model.Document, live []bool, config *model.EmbeddingFieldConfig,
-	adapter model.EmbeddingAdapter) (map[int]error, error) {
-	embedder := safeEmbedder{adapter: adapter}
-	dimensions := embedder.Dimensions()
+	embedder *safeEmbedder) (map[int]error, error) {
 	failed := map[int]error{}
 	for _, target := range sortedNames(config.Fields) {
 		texts := make([]string, 0)
@@ -231,20 +246,33 @@ func embedBatch(ctx context.Context, documents []*model.Document, live []bool, c
 		if len(texts) == 0 {
 			continue
 		}
-		vectors, err := embedder.embedBatch(ctx, texts, model.EmbeddingForDocument)
-		if err != nil {
-			return nil, adapterFailure(err, target)
+		vectors, failures, err := embedder.embedBatch(ctx, texts, model.EmbeddingForDocument)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		if len(vectors) != len(texts) {
-			return nil, narsilerr.New(narsilerr.CodeEmbeddingFailed,
+		if err == nil && len(vectors) != len(texts) {
+			err = narsilerr.New(narsilerr.CodeEmbeddingFailed,
 				fmt.Sprintf("Adapter returned %d vectors for %d inputs on field %q", len(vectors), len(texts), target),
 				map[string]any{"field": target, "expected": len(texts), "actual": len(vectors)})
 		}
-		for at, member := range members {
-			if err := validateEmbedded(vectors[at], target, dimensions); err != nil {
-				return nil, err
+		if err != nil {
+			failure := adapterFailure(err, target)
+			for _, member := range members {
+				failed[member] = failure
 			}
-			codec.PutHeldPath(documents[member], target, append([]float32(nil), vectors[at]...))
+			continue
+		}
+		for at, member := range members {
+			if failures != nil && failures[at] != nil {
+				failed[member] = adapterFailure(failures[at], target)
+				continue
+			}
+			vector, err := embedder.documentVector(vectors[at], target, config)
+			if err != nil {
+				failed[member] = err
+				continue
+			}
+			codec.PutHeldPath(documents[member], target, vector)
 		}
 	}
 	return failed, nil

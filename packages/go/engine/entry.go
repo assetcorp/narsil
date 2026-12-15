@@ -38,9 +38,8 @@ type indexEntry struct {
 	phraseReady    func() error
 	retireIndexes  func(indexes ...*index.Index)
 
-	embedMu      sync.RWMutex
-	embedder     model.EmbeddingAdapter
-	embedBinding uint64
+	embedding        *indexEmbedding
+	discardEmbedding func()
 
 	writeMu          sync.Mutex
 	commits          inFlightCommits
@@ -72,25 +71,6 @@ func (entry *indexEntry) index() *index.Index {
 	return entry.handle.Index
 }
 
-func (entry *indexEntry) boundEmbedder() model.EmbeddingAdapter {
-	entry.embedMu.RLock()
-	defer entry.embedMu.RUnlock()
-	return entry.embedder
-}
-
-func (entry *indexEntry) boundEmbedderWithBinding() (model.EmbeddingAdapter, uint64) {
-	entry.embedMu.RLock()
-	defer entry.embedMu.RUnlock()
-	return entry.embedder, entry.embedBinding
-}
-
-func (entry *indexEntry) bindEmbedder(adapter model.EmbeddingAdapter) {
-	entry.embedMu.Lock()
-	defer entry.embedMu.Unlock()
-	entry.embedder = adapter
-	entry.embedBinding++
-}
-
 func (entry *indexEntry) retire() {
 	entry.useMu.Lock()
 	entry.retired = true
@@ -98,6 +78,9 @@ func (entry *indexEntry) retire() {
 }
 
 func (entry *indexEntry) dispose() {
+	if entry.discardEmbedding != nil {
+		entry.discardEmbedding()
+	}
 	if current := entry.swap.current.Load(); current != nil {
 		current.StopCompactions()
 	}

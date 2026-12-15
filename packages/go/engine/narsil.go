@@ -240,9 +240,12 @@ func (n *Narsil) install(entry *indexEntry) {
 	n.indexes[entry.name] = entry
 	slot, found := n.slots[entry.name]
 	if !found {
-		n.slots[entry.name] = newSlot(entry.name, slotOpen)
+		slot = newSlot(entry.name, slotOpen)
+		n.transferEmbedding(slot, entry)
+		n.slots[entry.name] = slot
 		return
 	}
+	n.transferEmbedding(slot, entry)
 	slot.mu.Lock()
 	slot.identity = generateDocumentID()
 	slot.state = slotOpen

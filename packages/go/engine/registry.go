@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -10,42 +11,38 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/index/analysis"
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
 	"github.com/assetcorp/narsil/packages/go/engine/internal/narsilerr"
-	"github.com/assetcorp/narsil/packages/go/engine/internal/schema"
 )
 
 type adapterRegistry struct {
 	mu        sync.RWMutex
-	fallback  model.EmbeddingAdapter
-	embedding map[string]model.EmbeddingAdapter
-	rerank    map[string]model.RerankAdapter
+	fallback  *safeEmbedder
+	embedding model.Registered[*safeEmbedder]
+	groups    map[string]*embeddingGroup
+	rerank    model.Registered[model.RerankAdapter]
 	analysis  *analysis.Registry
 }
 
 func newAdapterRegistry(config model.Config) (*adapterRegistry, error) {
-	registry := &adapterRegistry{
-		fallback:  config.Embedding,
-		embedding: map[string]model.EmbeddingAdapter{},
-		rerank:    map[string]model.RerankAdapter{},
-		analysis:  analysis.NewRegistry(),
-	}
+	registry := &adapterRegistry{groups: make(map[string]*embeddingGroup), analysis: analysis.NewRegistry()}
 	if config.Embedding != nil {
-		if dimensions := safeDimensions(config.Embedding); dimensions <= 0 {
-			return nil, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
-				fmt.Sprintf("Adapter dimensions must be a positive integer, got %d", dimensions), nil)
-		}
-	}
-	for _, name := range sortedNames(config.EmbeddingAdapters) {
-		adapter := config.EmbeddingAdapters[name]
-		if err := schema.ValidateRegisteredEmbeddingAdapter(name, guardedEmbedder(adapter)); err != nil {
+		checked, err := inspectEmbedder(config.Embedding)
+		if err != nil {
 			return nil, err
 		}
-		registry.embedding[name] = adapter
+		registry.fallback = checked
+	}
+	for _, name := range sortedNames(config.EmbeddingAdapters) {
+		checked, err := inspectNamedEmbedder(name, config.EmbeddingAdapters[name])
+		if err != nil {
+			return nil, err
+		}
+		registry.embedding.Set(name, checked)
 	}
 	for _, name := range sortedNames(config.RerankAdapters) {
 		if err := validateRerankAdapter(name, config.RerankAdapters[name]); err != nil {
 			return nil, err
 		}
-		registry.rerank[name] = config.RerankAdapters[name]
+		registry.rerank.Set(name, config.RerankAdapters[name])
 	}
 	for _, name := range sortedNames(config.Tokenizers) {
 		if err := registry.analysis.RegisterTokenizer(name, config.Tokenizers[name]); err != nil {
@@ -77,13 +74,6 @@ func valuesInNameOrder[V any](values map[string]V) []V {
 	return ordered
 }
 
-func guardedEmbedder(adapter model.EmbeddingAdapter) model.EmbeddingAdapter {
-	if adapter == nil {
-		return nil
-	}
-	return safeEmbedder{adapter: adapter}
-}
-
 func validateRerankAdapter(name string, adapter model.RerankAdapter) error {
 	if strings.TrimSpace(name) == "" {
 		return narsilerr.New(narsilerr.CodeRerankConfigInvalid, "A rerank adapter needs a non-empty string name", map[string]any{})
@@ -98,27 +88,13 @@ func validateRerankAdapter(name string, adapter model.RerankAdapter) error {
 func (registry *adapterRegistry) rerankerNames() []string {
 	registry.mu.RLock()
 	defer registry.mu.RUnlock()
-	return sortedNames(registry.rerank)
-}
-
-func (registry *adapterRegistry) embedder(name string) (model.EmbeddingAdapter, bool) {
-	registry.mu.RLock()
-	defer registry.mu.RUnlock()
-	adapter, found := registry.embedding[name]
-	return adapter, found
-}
-
-func (registry *adapterRegistry) embedderNames() []string {
-	registry.mu.RLock()
-	defer registry.mu.RUnlock()
-	return sortedNames(registry.embedding)
+	return registry.rerank.Keys()
 }
 
 func (registry *adapterRegistry) reranker(name string) (model.RerankAdapter, bool) {
 	registry.mu.RLock()
 	defer registry.mu.RUnlock()
-	adapter, found := registry.rerank[name]
-	return adapter, found
+	return registry.rerank.Get(name)
 }
 
 func (registry *adapterRegistry) shutdown(ctx context.Context) []error {
@@ -130,21 +106,19 @@ func (registry *adapterRegistry) shutdown(ctx context.Context) []error {
 		if !closes {
 			return
 		}
-		if _, done := seen[candidate]; done {
-			return
+		if reflect.ValueOf(candidate).Comparable() {
+			if _, done := seen[candidate]; done {
+				return
+			}
+			seen[candidate] = struct{}{}
 		}
-		seen[candidate] = struct{}{}
 		closers = append(closers, closer)
 	}
 	if registry.fallback != nil {
-		collect(registry.fallback)
+		collect(registry.fallback.adapter)
 	}
-	for _, name := range sortedNames(registry.embedding) {
-		collect(registry.embedding[name])
-	}
-	for _, name := range sortedNames(registry.rerank) {
-		collect(registry.rerank[name])
-	}
+	registry.embedding.Each(func(adapter *safeEmbedder) { collect(adapter.adapter) })
+	registry.rerank.Each(func(adapter model.RerankAdapter) { collect(adapter) })
 	registry.mu.RUnlock()
 	var failures []error
 	for _, closer := range closers {
@@ -165,39 +139,19 @@ func shutdownSafely(ctx context.Context, closer model.AdapterShutdown) (err erro
 }
 
 func (n *Narsil) RegisterEmbeddingAdapter(name string, adapter EmbeddingAdapter) error {
+	if n.stopping.Err() != nil {
+		return engineShutDown()
+	}
+	checked, err := inspectNamedEmbedder(name, adapter)
+	if err != nil {
+		return err
+	}
 	leave, err := n.enter()
 	if err != nil {
 		return err
 	}
 	defer leave()
-	if err := schema.ValidateRegisteredEmbeddingAdapter(name, guardedEmbedder(adapter)); err != nil {
-		return err
-	}
-	entries := n.sortedEntries()
-	affected := make([]*indexEntry, 0, len(entries))
-	for _, entry := range entries {
-		if entry.embeddingName != name || entry.config.Embedding == nil {
-			continue
-		}
-		_, err := schema.ValidateEmbeddingConfig(entry.config.Embedding.Fields, guardedEmbedder(adapter), nil, entry.parsed)
-		if err != nil {
-			code := narsilerr.CodeOf(err)
-			message := err.Error()
-			if engineError, isEngineError := narsilerr.As(err); isEngineError {
-				message = engineError.Message
-			}
-			return narsilerr.New(code, fmt.Sprintf("Cannot bind embedding adapter %q to index %q: %s", name, entry.name, message),
-				map[string]any{"indexName": entry.name, "adapter": name})
-		}
-		affected = append(affected, entry)
-	}
-	n.adapters.mu.Lock()
-	n.adapters.embedding[name] = adapter
-	n.adapters.mu.Unlock()
-	for _, entry := range affected {
-		entry.bindEmbedder(adapter)
-	}
-	return nil
+	return n.adapters.registerEmbedding(name, checked)
 }
 
 func (n *Narsil) RegisterRerankAdapter(name string, adapter RerankAdapter) error {
@@ -210,7 +164,7 @@ func (n *Narsil) RegisterRerankAdapter(name string, adapter RerankAdapter) error
 		return err
 	}
 	n.adapters.mu.Lock()
-	n.adapters.rerank[name] = adapter
+	n.adapters.rerank.Set(name, adapter)
 	n.adapters.mu.Unlock()
 	return nil
 }

@@ -61,6 +61,10 @@ const (
 
 type EmbeddingAdapter = model.EmbeddingAdapter
 
+type VariableEmbeddingAdapter = model.VariableEmbeddingAdapter
+
+// BatchEmbeddingAdapter embeds many texts in one call, which the engine uses
+// for InsertBatch when an adapter offers it.
 type BatchEmbeddingAdapter = model.BatchEmbeddingAdapter
 
 type RerankAdapter = model.RerankAdapter

@@ -175,8 +175,9 @@ func (s EmbeddingSource) IsList() bool {
 }
 
 type EmbeddingFieldConfig struct {
-	Adapter EmbeddingAdapterRef
-	Fields  map[string]EmbeddingSource
+	Adapter    EmbeddingAdapterRef
+	Fields     map[string]EmbeddingSource
+	Dimensions Optional[int]
 }
 
 type IndexConfig struct {

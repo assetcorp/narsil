@@ -19,6 +19,7 @@ func (n *Narsil) DropIndex(ctx context.Context, name string) error {
 		return err
 	}
 	n.memory.memoryReleased()
+	dropped.Embedding = copyEmbedding(dropped.Embedding)
 	return n.plugins.index(ctx, hookOnIndexDrop, &model.IndexContext{IndexName: name, Config: dropped})
 }
 

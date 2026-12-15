@@ -74,9 +74,6 @@ func (n *Narsil) closedSummaryOf(meta metadata.Metadata) (closedSummary, error) 
 	if err := schema.RequireSurfaceFormsForPartialFields(parsed, config.SurfaceForms); err != nil {
 		return closedSummary{}, err
 	}
-	if _, _, err := n.resolveEmbedding(config, parsed, false); err != nil {
-		return closedSummary{}, err
-	}
 	if err := schema.ValidateVectorStorage(config.VectorPromotion, n.filesystemDurability()); err != nil {
 		return closedSummary{}, err
 	}
@@ -87,7 +84,12 @@ func (n *Narsil) closedSummaryOf(meta metadata.Metadata) (closedSummary, error) 
 	if partitions <= 0 {
 		partitions = partitionCountOf(config)
 	}
+	embedding, err := n.adapters.bind(meta.IndexName, config.Embedding, parsed, false, nil)
+	if err != nil {
+		return closedSummary{}, err
+	}
 	summary := closedSummary{
+		embedding:      embedding,
 		documentCount:  int(meta.DocumentCount.Or(0)),
 		partitionCount: partitions,
 		language:       core.LanguageName(found),

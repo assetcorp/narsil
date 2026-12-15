@@ -95,7 +95,7 @@ func embeddingFromSettings(stored *is.Embedding) *model.EmbeddingFieldConfig {
 		}
 		fields[target] = model.EmbeddingSourceField(path)
 	}
-	config := &model.EmbeddingFieldConfig{Fields: fields}
+	config := &model.EmbeddingFieldConfig{Fields: fields, Dimensions: fromUint32(stored.Dimensions)}
 	if name, named := stored.Adapter.Get(); named {
 		config.Adapter = model.RegisteredEmbeddingAdapter(name)
 	}

@@ -212,6 +212,11 @@ func Decode(value any, code string) (Metadata, error) {
 }
 
 func readChecked(record map[string]any, meta *Metadata) error {
+	if embedding, ok, err := is.ReadEmbedding(record["embedding"], nil); err != nil {
+		return err
+	} else if ok {
+		meta.Embedding = &embedding
+	}
 	if raw, has := record["text_storage"]; has {
 		storage, isText := raw.(string)
 		if !isText || !is.IsStorageMode(storage) {

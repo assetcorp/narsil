@@ -7,33 +7,14 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/narsilerr"
 )
 
-type namedEntries[V any] struct {
-	byName map[string]V
-	order  []string
-}
-
-func (n *namedEntries[V]) set(name string, value V) {
-	if _, held := n.byName[name]; !held {
-		n.order = append(n.order, name)
-	}
-	n.byName[name] = value
-}
-
-func (n *namedEntries[V]) names() []string {
-	return append([]string{}, n.order...)
-}
-
 type Registry struct {
 	mu         sync.RWMutex
-	tokenizers namedEntries[model.Tokenizer]
-	stopWords  namedEntries[model.StopWords]
+	tokenizers model.Registered[model.Tokenizer]
+	stopWords  model.Registered[model.StopWords]
 }
 
 func NewRegistry() *Registry {
-	return &Registry{
-		tokenizers: namedEntries[model.Tokenizer]{byName: map[string]model.Tokenizer{}},
-		stopWords:  namedEntries[model.StopWords]{byName: map[string]model.StopWords{}},
-	}
+	return &Registry{}
 }
 
 func IsECMAScriptWhiteSpace(character rune) bool {
@@ -68,7 +49,7 @@ func (r *Registry) RegisterTokenizer(name string, tokenizer model.Tokenizer) err
 		return narsilerr.New(narsilerr.CodeConfigInvalid, `Tokenizer "`+name+`" needs a tokenize method`, map[string]any{"tokenizer": name})
 	}
 	r.mu.Lock()
-	r.tokenizers.set(name, tokenizer)
+	r.tokenizers.Set(name, tokenizer)
 	r.mu.Unlock()
 	return nil
 }
@@ -83,7 +64,7 @@ func (r *Registry) RegisterStopWords(name string, stopWords model.StopWords) err
 		return narsilerr.New(narsilerr.CodeConfigInvalid, `Stop word set "`+name+`" needs a Set of words or a function returning one`, map[string]any{"stopWords": name})
 	}
 	r.mu.Lock()
-	r.stopWords.set(name, stopWords)
+	r.stopWords.Set(name, stopWords)
 	r.mu.Unlock()
 	return nil
 }
@@ -91,10 +72,10 @@ func (r *Registry) RegisterStopWords(name string, stopWords model.StopWords) err
 func (r *Registry) Tokenizer(name string) (model.Tokenizer, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	tokenizer, found := r.tokenizers.byName[name]
+	tokenizer, found := r.tokenizers.Get(name)
 	if !found {
 		return nil, narsilerr.New(narsilerr.CodeConfigInvalid, `Tokenizer "`+name+`" is not registered on this engine`,
-			map[string]any{"tokenizer": name, "available": r.tokenizers.names()})
+			map[string]any{"tokenizer": name, "available": r.tokenizers.Keys()})
 	}
 	return tokenizer, nil
 }
@@ -102,10 +83,10 @@ func (r *Registry) Tokenizer(name string) (model.Tokenizer, error) {
 func (r *Registry) StopWords(name string) (model.StopWords, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	stopWords, found := r.stopWords.byName[name]
+	stopWords, found := r.stopWords.Get(name)
 	if !found {
 		return model.StopWords{}, narsilerr.New(narsilerr.CodeConfigInvalid, `Stop word set "`+name+`" is not registered on this engine`,
-			map[string]any{"stopWords": name, "available": r.stopWords.names()})
+			map[string]any{"stopWords": name, "available": r.stopWords.Keys()})
 	}
 	return stopWords, nil
 }

@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"math"
 	"reflect"
 
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
@@ -11,17 +10,13 @@ import (
 )
 
 type boundAdapter struct {
-	adapter model.EmbeddingAdapter
+	adapter *safeEmbedder
 	entry   *indexEntry
-	binding uint64
 }
 
 func (bound boundAdapter) fits(entry *indexEntry) bool {
-	current, binding := entry.boundEmbedderWithBinding()
-	if entry == bound.entry && binding == bound.binding {
-		return true
-	}
-	return sameEmbedder(bound.adapter, current)
+	return entry.embedding != nil && bound.entry.embedding.dimensions == entry.embedding.dimensions &&
+		sameEmbedder(bound.adapter, entry.embedding.adapter())
 }
 
 type queryEmbedding struct {
@@ -38,112 +33,92 @@ func (embedded *queryEmbedding) fits(entry *indexEntry) bool {
 	return embedded.boundAdapter.fits(entry)
 }
 
-func sameEmbedder(used, current model.EmbeddingAdapter) (same bool) {
-	if current == nil {
+func sameEmbedder(used, current *safeEmbedder) bool {
+	if used == nil || current == nil {
 		return false
 	}
-	kind := reflect.TypeOf(used)
-	if kind != reflect.TypeOf(current) || !kind.Comparable() {
-		return false
-	}
-	defer func() {
-		if recover() != nil {
-			same = false
-		}
-	}()
-	return used == current
+	return used == current || (used.full == current.full && reflect.ValueOf(used.adapter).Comparable() &&
+		used.adapter == current.adapter)
 }
 
-func (entry *indexEntry) queryEmbedderFor(params model.QueryParams) (model.EmbeddingAdapter, uint64, error) {
+func (entry *indexEntry) queryEmbedderFor(params model.QueryParams) (*safeEmbedder, error) {
 	vector := params.Vector
 	if vector == nil {
-		return nil, 0, nil
+		return nil, nil
 	}
 	text, hasText := vector.Text.Get()
 	if !hasText {
-		return nil, 0, nil
+		return nil, nil
 	}
 	if vector.Value != nil {
-		return nil, 0, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid, "Vector query cannot have both 'text' and 'value'", nil)
+		return nil, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid, "Vector query cannot have both 'text' and 'value'", nil)
 	}
-	adapter, binding := entry.boundEmbedderWithBinding()
+	adapter := entry.embedding.adapter()
 	if adapter == nil {
 		if entry.embeddingName != "" {
-			return nil, 0, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
+			return nil, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
 				fmt.Sprintf("Vector query with 'text' needs embedding adapter %q, which is not registered on this engine. Register it with RegisterEmbeddingAdapter or supply a raw vector.", entry.embeddingName),
 				map[string]any{"adapter": entry.embeddingName})
 		}
-		return nil, 0, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
+		return nil, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
 			"Vector query with 'text' requires an embedding adapter on the index or instance", nil)
 	}
 	if text == "" {
-		return nil, 0, narsilerr.New(narsilerr.CodeDocValidationFailed, "Vector query 'text' must not be empty", nil)
+		return nil, narsilerr.New(narsilerr.CodeDocValidationFailed, "Vector query 'text' must not be empty", nil)
 	}
-	return adapter, binding, nil
+	return adapter, nil
 }
 
-func embedQueryText(ctx context.Context, adapter model.EmbeddingAdapter, params model.QueryParams) (model.QueryParams, error) {
+func embedQueryText(ctx context.Context, adapter *safeEmbedder, vector *model.VectorQueryConfig) ([]float32, error) {
+	text, _ := vector.Text.Get()
+	field := vector.Field
 	admission, _ := ctx.Value(multiAdmissionKey{}).(*multiAdmission)
 	if admission == nil {
-		return resolveEmbedding(ctx, adapter, params)
+		return adapter.queryVector(ctx, text, field)
 	}
 	if err := ctx.Err(); err != nil {
-		return params, err
+		return nil, err
 	}
 	if !admission.hold() {
-		return params, narsilerr.New(CodeTooManyRequests, "The multi-search has too many unfinished adapter calls", nil)
+		return nil, narsilerr.New(CodeTooManyRequests, "The multi-search has too many unfinished adapter calls", nil)
 	}
 	type answer struct {
-		vector *model.VectorQueryConfig
+		vector []float32
 		err    error
 	}
 	ready := make(chan answer, 1)
-	vector := *params.Vector
 	go func() {
 		defer admission.release()
-		result, err := resolveEmbedding(ctx, adapter, model.QueryParams{Vector: &vector})
-		ready <- answer{vector: result.Vector, err: err}
+		raw, err := adapter.queryVector(ctx, text, field)
+		ready <- answer{vector: raw, err: err}
 	}()
 	select {
 	case <-ctx.Done():
-		return params, ctx.Err()
+		return nil, ctx.Err()
 	case result := <-ready:
-		params.Vector = result.vector
-		return params, result.err
+		return result.vector, result.err
 	}
 }
 
-func resolveEmbedding(ctx context.Context, adapter model.EmbeddingAdapter, params model.QueryParams) (model.QueryParams, error) {
-	vector := params.Vector
-	text, _ := vector.Text.Get()
-	embedder := safeEmbedder{adapter: adapter}
-	raw, err := embedder.Embed(ctx, text, model.EmbeddingForQuery)
+func (s *safeEmbedder) queryVector(ctx context.Context, text, field string) ([]float32, error) {
+	raw, err := s.Embed(ctx, text, model.EmbeddingForQuery)
 	if err != nil {
 		if _, isEngineError := narsilerr.As(err); isEngineError {
-			return params, err
+			return nil, err
 		}
-		return params, narsilerr.New(narsilerr.CodeEmbeddingFailed,
+		return nil, narsilerr.New(narsilerr.CodeEmbeddingFailed,
 			"The embedding adapter cannot embed the query: "+err.Error(), map[string]any{"cause": err.Error()})
 	}
-	if raw == nil {
-		return params, narsilerr.New(narsilerr.CodeEmbeddingFailed,
-			"Adapter returned undefined for query embedding, expected Float32Array", nil)
+	return raw, validateEmbedded(raw, field, s.full)
+}
+
+func resolveQueryVector(params model.QueryParams, raw []float32, dimensions int) (model.QueryParams, error) {
+	value, err := embeddingVector(raw, dimensions, params.Vector.Field)
+	if err != nil {
+		return params, err
 	}
-	dimensions := embedder.Dimensions()
-	if len(raw) != dimensions {
-		return params, narsilerr.New(narsilerr.CodeEmbeddingDimensionMismatch,
-			fmt.Sprintf("Adapter returned %d-dimensional vector for query, expected %d", len(raw), dimensions),
-			map[string]any{"expected": dimensions, "actual": len(raw)})
-	}
-	for at, value := range raw {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
-			return params, narsilerr.New(narsilerr.CodeEmbeddingFailed,
-				fmt.Sprintf("Adapter returned vector with %s at index %d for query embedding", formatNonFinite(value), at),
-				map[string]any{"index": at})
-		}
-	}
-	resolved := *vector
-	resolved.Value = append([]float32(nil), raw...)
+	resolved := *params.Vector
+	resolved.Value = value
 	resolved.Text = model.Optional[string]{}
 	params.Vector = &resolved
 	return params, nil
@@ -169,7 +144,7 @@ func (n *Narsil) embedForQuery(ctx context.Context, indexName string, entry *ind
 			release()
 			return nil, nil, queryEmbedding{}, queryAdapterKeptChanging(indexName, embeddings)
 		}
-		adapter, binding, err := entry.queryEmbedderFor(params)
+		adapter, err := entry.queryEmbedderFor(params)
 		if err != nil {
 			release()
 			return nil, nil, queryEmbedding{}, err
@@ -178,16 +153,21 @@ func (n *Narsil) embedForQuery(ctx context.Context, indexName string, entry *ind
 			return entry, release, queryEmbedding{params: params}, nil
 		}
 		release()
-		resolved, err := embedQueryText(ctx, adapter, params)
+		raw, err := embedQueryText(ctx, adapter, params.Vector)
 		if err != nil {
 			return nil, nil, queryEmbedding{}, err
 		}
-		embedded := queryEmbedding{boundAdapter: boundAdapter{adapter: adapter, entry: entry, binding: binding},
-			params: resolved, embeddings: embeddings + 1}
+		embedded := queryEmbedding{boundAdapter: boundAdapter{adapter: adapter, entry: entry}, embeddings: embeddings + 1}
 		if entry, release, err = n.acquire(indexName); err != nil {
 			return nil, nil, queryEmbedding{}, err
 		}
-		if embedded.fits(entry) {
+		if sameEmbedder(adapter, entry.embedding.adapter()) {
+			embedded.entry = entry
+			embedded.params, err = resolveQueryVector(params, raw, entry.embedding.dimensions)
+			if err != nil {
+				release()
+				return nil, nil, queryEmbedding{}, err
+			}
 			return entry, release, embedded, nil
 		}
 		embedded.superseded = true
