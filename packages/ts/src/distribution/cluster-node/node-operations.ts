@@ -1,3 +1,4 @@
+import type { QueryEmbeddings } from '../../engine/resolve-vector-text'
 import type { GetOptions } from '../../types/reads'
 import type { QueryResult } from '../../types/results'
 import type { AnyDocument } from '../../types/schema'
@@ -192,7 +193,8 @@ export function createClusterNodeOperations(deps: ClusterNodeOperationDeps): Clu
     },
 
     async preflight(indexName, params) {
-      return read(indexName, name => preflightCluster(readDeps, name, params, indexName))
+      const cache: QueryEmbeddings | undefined = params.vector?.text === undefined ? undefined : new Map()
+      return read(indexName, name => preflightCluster(readDeps, name, params, indexName, cache))
     },
 
     async rebuildAnalysis(indexName) {
@@ -250,23 +252,24 @@ export function createClusterNodeOperations(deps: ClusterNodeOperationDeps): Clu
 
     multiQuery: (async request => {
       const { clusterMultiQuery } = await import('./reads/multi-search')
-      return clusterMultiQuery(deps, request, (index, query) =>
+      return clusterMultiQuery(deps, request, (index, query, cache, signal) =>
         trackOp(index, () =>
           readFollowingTheName(
             names,
             index,
-            name => queryCluster(readDeps, name, query, index),
+            name => queryCluster(readDeps, name, query, index, cache, signal),
             answer => leftOutAPartition(answer.coverage),
           ),
         ),
       )
     }) as ClusterNode['multiQuery'],
     async query<T = AnyDocument>(indexName: string, params: QueryParams): Promise<QueryResult<T>> {
+      const cache: QueryEmbeddings | undefined = params.vector?.text === undefined ? undefined : new Map()
       return trackOp(indexName, () =>
         readFollowingTheName(
           names,
           indexName,
-          name => queryCluster<T>(readDeps, name, params, indexName),
+          name => queryCluster<T>(readDeps, name, params, indexName, cache),
           answer => leftOutAPartition(answer.coverage),
         ),
       )

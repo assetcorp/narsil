@@ -38,6 +38,7 @@ export interface DistributedQueryResult {
 }
 
 export interface QueryRoutingDeps {
+  vectorText?: string
   transport: NodeTransport
   sourceNodeId: string
   getAllocation: (indexName: string) => Promise<AllocationTable | null>

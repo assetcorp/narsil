@@ -230,12 +230,14 @@ export interface EmbeddingAdapter {
     readonly dimensions: number;
     embed(input: string, purpose: 'document' | 'query', signal?: AbortSignal): Promise<Float32Array>;
     embedBatch?(inputs: string[], purpose: 'document' | 'query', signal?: AbortSignal): Promise<Float32Array[]>;
+    readonly minDimensions?: number;
     shutdown?(): Promise<void>;
 }
 
 // @public
 export interface EmbeddingFieldConfig {
     adapter?: EmbeddingAdapter | string;
+    dimensions?: number;
     fields: Record<string, string | string[]>;
 }
 

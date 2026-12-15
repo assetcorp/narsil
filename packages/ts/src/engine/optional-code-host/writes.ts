@@ -24,7 +24,7 @@ import { storedBM25Params, validateBM25Params } from '../../search/bm25-params'
 import { isSyncEpoch, newSyncEpoch } from '../../sync/epoch'
 import { loadSchemaCodeFor } from '../../workers/schema-code'
 import { arrayPositionsAreStale } from '../array-positions'
-import { BATCH_CHUNK_SIZE, MIN_DOCUMENTS_FOR_SEGMENTS } from '../constants'
+import { BATCH_CHUNK_SIZE, EMBEDDING_CONCURRENCY, MIN_DOCUMENTS_FOR_SEGMENTS } from '../constants'
 import { loadEmbedCode } from '../embed-code'
 import { insertDocument } from '../mutations/insert'
 import {
@@ -61,6 +61,7 @@ import { getVectorFieldPaths } from '../vector-fields'
 export function writesHostPart() {
   return {
     BATCH_CHUNK_SIZE,
+    EMBEDDING_CONCURRENCY,
     MIN_DOCUMENTS_FOR_SEGMENTS,
     admitBufferedUpsert,
     admitInsert,

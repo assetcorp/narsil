@@ -55,11 +55,17 @@ export async function distributedQuery(
     ...config,
   }
 
-  const binding = queryBindingOf(wireParamsToLocal(params))
+  const original = wireParamsToLocal(params)
+  if (deps.vectorText !== undefined && original.vector) original.vector.text = deps.vectorText
+  const binding = queryBindingOf(original)
 
   if (params.searchAfter !== null) {
     const decoded = decodePageCursor(params.searchAfter)
     requireMatchingCursor(decoded, params.searchAfter, wireSortSignature(params.sort), true, binding)
+    if (deps.vectorText !== undefined) {
+      const partitionBinding = queryBindingOf(wireParamsToLocal(params))
+      params = { ...params, searchAfter: encodePageCursor({ ...decoded, binding: partitionBinding }) }
+    }
   }
 
   const limit = Math.max(params.limit, 0)

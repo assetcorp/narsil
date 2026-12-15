@@ -190,6 +190,7 @@ export const ClientErrorCodes: {
 // @public
 export interface CreateIndexEmbedding {
     adapter?: string;
+    dimensions?: number;
     fields: Record<string, string | string[]>;
 }
 

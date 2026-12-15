@@ -184,15 +184,15 @@ export interface VectorIndexConfig {
 /**
  * Connects an index to an embedding adapter and says which fields feed it.
  *
- * The engine embeds the named source fields on every insert and update, so a
- * document arrives as text and is stored with its vector alongside.
+ * On each write, the engine embeds the source text for each missing vector.
  *
  * @public
  */
 export interface EmbeddingFieldConfig {
-  /** An adapter instance, or a registered adapter name. Only a name survives
-   * durability recovery, since instances cannot be serialised. */
+  /** Use a registered name to reconnect the adapter after a restart. */
   adapter?: EmbeddingAdapter | string
+  /** The index keeps this many values per vector. For shorter vectors, the engine scales the prefix to unit length. The default is the adapter's full length. */
+  dimensions?: number
   /** This maps each vector field to the text field, or fields, the engine embeds into it. */
   fields: Record<string, string | string[]>
 }

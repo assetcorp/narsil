@@ -1,9 +1,11 @@
-import { ErrorCodes, NarsilError } from '#platform/embed-host'
+import { EMBEDDING_CONCURRENCY, ErrorCodes, NarsilError } from '#platform/embed-host'
 
 export { bindEmbedHost } from '#platform/embed-host'
+export { embedQueryWithAdapterOf, resolveVectorText } from './resolve-vector-text'
 
 import type { EmbeddingAdapter } from '../types/adapters'
 import type { EmbeddingFieldConfig } from '../types/schema'
+import { embeddingPrefix, validateVector } from './embedding-vector'
 
 export interface BatchEmbedResult {
   embedded: Map<number, Set<string>>
@@ -30,33 +32,6 @@ export function assertDocumentCarriesMappedVectors(
       )
     }
   }
-}
-
-function validateVector(vector: unknown, targetField: string, expectedDimensions: number): Float32Array {
-  if (!(vector instanceof Float32Array)) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_FAILED,
-      `Adapter returned ${typeof vector} for field "${targetField}", expected Float32Array`,
-      { field: targetField, returnedType: typeof vector },
-    )
-  }
-  if (vector.length !== expectedDimensions) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
-      `Adapter returned ${vector.length}-dimensional vector for field "${targetField}", expected ${expectedDimensions}`,
-      { field: targetField, expected: expectedDimensions, actual: vector.length },
-    )
-  }
-  for (let i = 0; i < vector.length; i++) {
-    if (!Number.isFinite(vector[i])) {
-      throw new NarsilError(
-        ErrorCodes.EMBEDDING_FAILED,
-        `Adapter returned vector with ${vector[i]} at index ${i} for field "${targetField}"`,
-        { field: targetField, index: i },
-      )
-    }
-  }
-  return vector
 }
 
 function resolveFieldValue(document: Record<string, unknown>, path: string): unknown {
@@ -167,7 +142,11 @@ export async function embedDocumentFields(
       let vector: Float32Array
       try {
         const raw = await adapter.embed(text, 'document', signal)
-        vector = validateVector(raw, targetField, adapter.dimensions)
+        vector = embeddingPrefix(
+          validateVector(raw, targetField, adapter.dimensions),
+          embeddingConfig.dimensions,
+          targetField,
+        )
       } catch (err) {
         throw wrapAdapterError(err, targetField)
       }
@@ -227,18 +206,20 @@ export async function embedBatchDocumentFields(
       if (needsEmbedding.length === 0) continue
 
       const texts = needsEmbedding.map(entry => entry.text)
-      let vectors: Float32Array[]
+      let vectors: Array<Float32Array | NarsilError>
 
       try {
         if (adapter.embedBatch) {
           vectors = await adapter.embedBatch(texts, 'document', signal)
         } else {
           vectors = []
-          const concurrency = 8
-          for (let start = 0; start < texts.length; start += concurrency) {
-            const chunk = texts.slice(start, start + concurrency)
-            const chunkResults = await Promise.all(chunk.map(t => adapter.embed(t, 'document', signal)))
-            vectors.push(...chunkResults)
+          for (let start = 0; start < texts.length; start += EMBEDDING_CONCURRENCY) {
+            signal?.throwIfAborted()
+            const chunk = texts.slice(start, start + EMBEDDING_CONCURRENCY)
+            const results = await Promise.allSettled(chunk.map(async text => adapter.embed(text, 'document', signal)))
+            for (const result of results) {
+              vectors.push(result.status === 'fulfilled' ? result.value : wrapAdapterError(result.reason, targetField))
+            }
           }
         }
       } catch (err) {
@@ -255,8 +236,19 @@ export async function embedBatchDocumentFields(
 
       for (let j = 0; j < needsEmbedding.length; j++) {
         const { docIndex } = needsEmbedding[j]
-        const validated = validateVector(vectors[j], targetField, adapter.dimensions)
-        setFieldValue(documents[docIndex], targetField, validated)
+        try {
+          const raw = vectors[j]
+          if (raw instanceof NarsilError) throw raw
+          const vector = validateVector(raw, targetField, adapter.dimensions)
+          setFieldValue(
+            documents[docIndex],
+            targetField,
+            embeddingPrefix(vector, embeddingConfig.dimensions, targetField),
+          )
+        } catch (error) {
+          failed.set(docIndex, wrapAdapterError(error, targetField))
+          continue
+        }
 
         let fieldSet = embedded.get(docIndex)
         if (!fieldSet) {
@@ -280,6 +272,7 @@ export async function embedBatchDocumentFields(
 
 export interface WriteEmbedding {
   adapter: EmbeddingAdapter
+  dimensions: number | undefined
   mapping: EmbeddingFieldConfig['fields']
   fields: Map<Record<string, unknown>, Set<string>>
 }
@@ -335,5 +328,9 @@ export async function embedDocumentsForWrite(
       }
     }
   }
-  return { embedding: { adapter, mapping: embeddingConfig.fields, fields }, failed, documentFailures }
+  return {
+    embedding: { adapter, dimensions: embeddingConfig.dimensions, mapping: embeddingConfig.fields, fields },
+    failed,
+    documentFailures,
+  }
 }

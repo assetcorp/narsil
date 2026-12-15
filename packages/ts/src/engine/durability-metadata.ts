@@ -183,6 +183,7 @@ export function metadataConfigOf(entry: IndexRegistryEntry): MetadataConfig {
   const embedding = entry.config.embedding
     ? {
         fields: entry.config.embedding.fields,
+        ...(entry.config.embedding.dimensions !== undefined ? { dimensions: entry.config.embedding.dimensions } : {}),
         ...(entry.embeddingAdapterName !== null ? { adapter: entry.embeddingAdapterName } : {}),
       }
     : undefined

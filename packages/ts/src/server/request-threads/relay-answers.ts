@@ -1,6 +1,6 @@
 import type { EngineCore } from '../../engine/core'
 import { loadRerankRuntime } from '../../engine/query/fixed-depth-code'
-import { resolveVectorText } from '../../engine/resolve-vector-text'
+import { type EmbeddedQuery, embedQueryWithAdapterOf } from '../../engine/resolve-vector-text'
 import { isNarsilError } from '../../errors'
 import { ServerErrorCodes, toHttpError } from '../errors'
 import type { Authorizer } from '../request'
@@ -46,14 +46,19 @@ export async function answerEmbed(
   signal?: AbortSignal,
 ): Promise<RelayReply> {
   try {
-    const entry = core.requireIndex(request.indexName)
-    const resolved = await resolveVectorText(
-      { vector: request.vector },
-      entry.embeddingAdapter,
-      signal === undefined ? core.abortController.signal : AbortSignal.any([core.abortController.signal, signal]),
-      entry.embeddingAdapterName,
-    )
-    const value = resolved.vector?.value
+    const combined = signal ? AbortSignal.any([core.abortController.signal, signal]) : core.abortController.signal
+    let resolved: EmbeddedQuery | null = null
+    do {
+      combined.throwIfAborted()
+      resolved = await embedQueryWithAdapterOf(
+        request.indexName,
+        { vector: request.vector },
+        core.requireIndex(request.indexName),
+        combined,
+        resolved,
+      )
+    } while (!resolved.matches(core.requireIndex(request.indexName)))
+    const value = resolved.params.vector?.value
     return {
       type: 'embedded',
       requestId: request.requestId,

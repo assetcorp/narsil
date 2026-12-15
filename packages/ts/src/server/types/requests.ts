@@ -27,6 +27,8 @@ export interface CreateIndexRequest {
 export interface CreateIndexEmbedding {
   /** This names an adapter the server registered under `embeddingAdapters`. */
   adapter?: string
+  /** The server keeps this many values per vector and scales shorter vectors to unit length. The default is the adapter's full length. */
+  dimensions?: number
   /** This maps each vector field to the text field, or fields, the server embeds into it. */
   fields: Record<string, string | string[]>
 }

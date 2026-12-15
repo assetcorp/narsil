@@ -6,6 +6,7 @@ import {
   SUGGEST_OVERSAMPLE_FACTOR,
   SUGGEST_OVERSAMPLE_PADDING,
 } from '../../../engine/constants'
+import type { QueryEmbeddings } from '../../../engine/resolve-vector-text'
 import { clampRowCount } from '../../../search/pagination'
 import type { PreflightResult, SuggestResult } from '../../../types/results'
 import type { QueryParams, SuggestParams } from '../../../types/search'
@@ -22,6 +23,7 @@ import { rerunOnNewerGeneration } from '../analysis-change/rerun'
 import { countIsExactFor } from '../query-conversion'
 import { routableAllocation } from '../routable-allocation'
 import { bm25RoutingFor } from './bm25'
+import { embedClusterQuery } from './embedding'
 import { type ClusterReadDeps, gatherFromEveryPartition, sendReadRequest } from './scatter'
 
 /**
@@ -111,6 +113,7 @@ export async function preflightCluster(
   indexName: string,
   params: QueryParams,
   settingName: string,
+  cache?: QueryEmbeddings,
 ): Promise<PreflightResult> {
   const allocation = await routableAllocation(deps.config.coordinator, indexName)
   if (allocation === null) {
@@ -119,8 +122,12 @@ export async function preflightCluster(
 
   const startTime = performance.now()
   const coordinator = deps.config.coordinator
+  const resolved =
+    params.vector?.text === undefined
+      ? params
+      : await embedClusterQuery(deps, await deps.vectorReads.settingsOf(indexName, allocation), params, cache)
   const gathered = await rerunOnNewerGeneration(deps.analysisView, indexName, async () => {
-    const { wireParams, indexBm25, carriesBm25 } = await bm25RoutingFor(deps, settingName, params)
+    const { wireParams, indexBm25, carriesBm25 } = await bm25RoutingFor(deps, settingName, resolved)
     wireParams.analysisGeneration = await deps.analysisView.generationFor(indexName)
     const bm25Allocation = carriesBm25
       ? await allocationForBm25Query(indexName, allocation, () => coordinator.listNodes())
@@ -132,7 +139,7 @@ export async function preflightCluster(
       if (group.nodeId === deps.nodeId) {
         const local = await deps.analysisView
           .answerAt(indexName, wireParams.analysisGeneration ?? 0, () =>
-            deps.engine.preflightPartitions(indexName, params, group.partitionIds, indexBm25),
+            deps.engine.preflightPartitions(indexName, resolved, group.partitionIds, indexBm25),
           )
           .catch(rethrowAsRefusal)
         return { count: local.count, analysisStale: local.analysisStale === true }

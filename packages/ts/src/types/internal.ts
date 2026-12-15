@@ -217,6 +217,7 @@ export interface StoredChangesSetting {
 /** Persisted so recovery can restore field mappings and rebind the adapter by
  * name; the name is absent when the index was configured with a bare instance. */
 export interface IndexEmbeddingMetadata {
+  dimensions?: number
   adapter?: string
   fields: Record<string, string | string[]>
 }

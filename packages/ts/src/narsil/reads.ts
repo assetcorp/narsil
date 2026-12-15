@@ -8,8 +8,8 @@ import { yieldToEventLoop } from '../engine/orchestration/turn'
 import { executePreflight, executeQuery, loadQueryCode } from '../engine/query'
 import { loadRerankRuntime } from '../engine/query/fixed-depth-code'
 import { answerFromOneState } from '../engine/query/state'
-import type { EmbeddedQuery } from '../engine/resolve-vector-text'
-import { loadResolveVectorText } from '../engine/resolve-vector-text-code'
+import type { EmbeddedQuery, QueryEmbeddings } from '../engine/resolve-vector-text'
+import { embeddedFor } from '../engine/resolve-vector-text-code'
 import { ErrorCodes, NarsilError } from '../errors'
 import { collectQueryTermStats } from '../partitioning/distributed-scoring'
 import type { StatsExpansion } from '../partitioning/expanded-tokens'
@@ -25,6 +25,7 @@ import type { AnyDocument, BM25Params, IndexConfig } from '../types/schema'
 import type { ListParams, QueryParams, SuggestParams } from '../types/search'
 
 export interface ScopedReadOptions {
+  embeddings?: QueryEmbeddings
   signal?: AbortSignal
   partitionIds?: number[]
   globalStats?: GlobalStatistics
@@ -39,18 +40,6 @@ async function enterRead(core: EngineCore, indexName: string): Promise<void> {
 }
 
 type RerankRuntime = Awaited<ReturnType<typeof loadRerankRuntime>>
-
-async function embeddedFor(
-  core: EngineCore,
-  indexName: string,
-  params: QueryParams,
-  signal: AbortSignal,
-  earlier: EmbeddedQuery | null,
-): Promise<EmbeddedQuery | null> {
-  if (params.vector?.text === undefined) return null
-  const { embedQueryWithAdapterOf } = await loadResolveVectorText()
-  return embedQueryWithAdapterOf(indexName, params, core.requireIndex(indexName), signal, earlier)
-}
 
 export function phraseReadinessOf(core: EngineCore, indexName: string, config: IndexConfig): () => void {
   return () => {
@@ -96,7 +85,7 @@ async function queryUnderHold<T>(
   let runner: HeldIndexRerankRunner | undefined
   try {
     const entry = core.requireIndex(indexName)
-    if (embedded !== null && entry.embeddingAdapter !== embedded.adapter) return EMBEDDING_ADAPTER_CHANGED
+    if (embedded && !embedded.matches(entry)) return EMBEDDING_ADAPTER_CHANGED
     const manager = core.requireManager(indexName)
     const workerSearch = core.orchestrator.hasWorkerPool()
       ? core.orchestrator.searchViaWorker.bind(core.orchestrator)
@@ -169,7 +158,7 @@ export async function runEngineQuery<T = AnyDocument>(
   let embedded: EmbeddedQuery | null = null
   let replacedReranks = 0
   while (true) {
-    embedded = await embeddedFor(core, indexName, preparedParams, signal, embedded)
+    embedded = await embeddedFor(core, indexName, preparedParams, signal, embedded, options?.embeddings)
     const resolvedParams = embedded?.params ?? preparedParams
     const loading = loadQueryCode(resolvedParams)
     if (loading !== null) await loading
@@ -203,7 +192,7 @@ async function preflightUnderHold(
   const release = await core.indexState.acquire(indexName)
   try {
     const entry = core.requireIndex(indexName)
-    if (embedded !== null && entry.embeddingAdapter !== embedded.adapter) return null
+    if (embedded && !embedded.matches(entry)) return null
     const manager = core.requireManager(indexName)
     const workerSearch = core.orchestrator.hasWorkerPool()
       ? core.orchestrator.searchViaWorker.bind(core.orchestrator)

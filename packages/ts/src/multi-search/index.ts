@@ -9,6 +9,7 @@ import {
   sortSignatureOf,
 } from '#platform/multi-search-host'
 import type { EngineCore } from '../engine/core'
+import type { QueryEmbeddings } from '../engine/resolve-vector-text'
 import type { NarsilConfig } from '../types/config'
 import type { MergedResult, MergedSearch } from '../types/multi-search'
 import { badCursor, pageOf } from './cursor'
@@ -165,8 +166,10 @@ export async function multiQuery(
   const signal = outer ? AbortSignal.any([core.abortController.signal, outer]) : core.abortController.signal
   const request = readRequest(input)
   return admit(core, async () => {
-    if (request.mode !== 'merged')
-      return independent(request, (name, query) => runEngineQuery(core, name, query, { signal }), signal)
+    if (request.mode !== 'merged') {
+      const embeddings: QueryEmbeddings = new Map()
+      return independent(request, (name, query) => runEngineQuery(core, name, query, { signal, embeddings }), signal)
+    }
     const result = await withTargets(core, request, spaces, signal, targets =>
       mergeSearch(core, request, targets, signal, start),
     )

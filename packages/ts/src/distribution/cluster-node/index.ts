@@ -350,7 +350,7 @@ export async function createClusterNode(callerConfig: ClusterNodeConfig): Promis
         await operationTracker.drain()
         await suggestions.stop()
         allocationView.stop()
-        readViews.stop()
+        await readViews.stop()
         await deviceSync.stop()
 
         unregisterHandler?.()

@@ -47,6 +47,7 @@ export interface RestoreDeps {
   durability: DurabilityIntegration | null
   filesystemDurability: boolean
   embeddingAdapters: Map<string, EmbeddingAdapter>
+  restoringBindings: Map<string, IndexRegistryEntry>
   defaultEmbeddingAdapter: EmbeddingAdapter | null
   markAnalysisStale: (index: StaleIndex) => void
   clearAnalysisStale: (indexName: string) => void
@@ -105,14 +106,7 @@ export function prepareRestoredIndex(
     schema,
     language: languageName,
     ...configFields,
-    ...(embedding !== undefined
-      ? {
-          embedding: {
-            fields: embedding.fields,
-            ...(embedding.adapter !== undefined ? { adapter: embedding.adapter } : {}),
-          },
-        }
-      : {}),
+    ...(embedding !== undefined ? { embedding } : {}),
   }
   resolveIndexAnalysis(config)
   const adapterName = embedding?.adapter ?? null
@@ -120,10 +114,8 @@ export function prepareRestoredIndex(
   if (embedding !== undefined) {
     const candidate =
       adapterName !== null ? (deps.embeddingAdapters.get(adapterName) ?? null) : deps.defaultEmbeddingAdapter
-    if (candidate) {
-      validateEmbeddingConfig({ fields: embedding.fields, adapter: candidate }, schema, undefined)
-      embeddingAdapter = candidate
-    }
+    validateEmbeddingConfig(embedding, schema, candidate)
+    embeddingAdapter = candidate
   }
   const storedRevision = typeof configuration.analysisRevision === 'string' ? configuration.analysisRevision : null
   const synonyms = restoredSynonyms(configuration.synonyms, config, language, reject ?? rejectSnapshot)

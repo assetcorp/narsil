@@ -197,8 +197,10 @@ export interface EmbeddingAdapter {
    * @returns One vector per input, in the same order.
    */
   embedBatch?(inputs: string[], purpose: 'document' | 'query', signal?: AbortSignal): Promise<Float32Array[]>
-  /** Every vector this adapter returns is this long, which must match the schema's `vector[N]`. */
+  /** The adapter returns this many values in every vector. */
   readonly dimensions: number
+  /** An index can keep as few as this many values. Leave this unset for a model that supports only full-length vectors. */
+  readonly minDimensions?: number
   /** Releases whatever the adapter holds open, such as a model or a connection pool. */
   shutdown?(): Promise<void>
 }
