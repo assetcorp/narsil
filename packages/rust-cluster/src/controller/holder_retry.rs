@@ -49,6 +49,7 @@ impl Inner {
     }
 
     async fn ask_holders_again(&self) -> ClusterResult<()> {
+        let epoch = self.topology_epoch();
         let nodes = self.compatible_nodes().await?;
         let mut waiting: Vec<String> = lock(&self.state)
             .indexes_awaiting_holders
@@ -66,6 +67,7 @@ impl Inner {
                 .recover_index_partitions(
                     index_name,
                     nodes_for.for_index(index_name),
+                    epoch,
                     &mut departures,
                 )
                 .await

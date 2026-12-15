@@ -7,26 +7,26 @@ use narsil::Value;
 use super::departures::DepartureRun;
 use super::lead_handoff::HeldHandoffs;
 use super::metadata::index_metadata;
-use super::placement::nodes_for_each_index;
+use super::placement::{data_nodes, missing_holder, nodes_for_each_index};
+use super::state::same_placement;
 use super::table::{
     TableWrite, belongs_to_another_index, put_allocation_over, stamped_with, stored_table,
 };
 use super::{Inner, lock};
 use crate::allocator::{AllocationRequest, Table, allocate, holds_data_role};
-use crate::constants::{ALLOCATION_CAS_ATTEMPTS, ALLOCATION_RETRY_DELAY_MS, HOLDER_RETRY_BASE_MS};
+use crate::constants::{
+    ALLOCATION_CAS_ATTEMPTS, ALLOCATION_DEBOUNCE_MS, ALLOCATION_RETRY_DELAY_MS,
+    HOLDER_RETRY_BASE_MS,
+};
 use crate::coordinator::{NodeRegistration, SchemaEvent};
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::transport::BoxFuture;
 use crate::version::shares_major_version;
 
-fn any_data_node(nodes: &[NodeRegistration]) -> bool {
-    nodes.iter().any(holds_data_role)
-}
-
 fn compatible(nodes: Vec<NodeRegistration>) -> Vec<NodeRegistration> {
     nodes
         .into_iter()
-        .filter(|node| shares_major_version(&node.version))
+        .filter(|node| holds_data_role(node) && shares_major_version(&node.version))
         .collect()
 }
 
@@ -40,6 +40,14 @@ pub(super) fn lost_every_attempt(index_name: &str) -> ClusterError {
 }
 
 impl Inner {
+    pub(super) fn topology_epoch(&self) -> u64 {
+        lock(&self.state).topology_epoch
+    }
+
+    pub(super) fn topology_is_current(&self, epoch: u64) -> bool {
+        self.is_active() && self.topology_epoch() == epoch
+    }
+
     pub(super) fn schedule_allocation(self: &Arc<Self>, delay_ms: u64) {
         let due = tokio::time::Instant::now() + Duration::from_millis(delay_ms);
         let sequence = self.next_sequence();
@@ -81,6 +89,17 @@ impl Inner {
         Ok(compatible(self.coordinator().list_nodes().await?))
     }
 
+    async fn same_membership(
+        &self,
+        index_name: &str,
+        nodes: &[NodeRegistration],
+    ) -> ClusterResult<bool> {
+        let current = self.compatible_nodes().await?;
+        let nodes_for =
+            nodes_for_each_index(self.coordinator(), current, &self.known_indexes()).await?;
+        Ok(same_placement(nodes, nodes_for.for_index(index_name)))
+    }
+
     fn known_indexes(&self) -> Vec<String> {
         lock(&self.state).known_indexes.clone()
     }
@@ -101,20 +120,20 @@ impl Inner {
         if !schemas_listed {
             self.list_known_indexes().await?;
         }
+        let epoch = self.topology_epoch();
         let registered = self.coordinator().list_nodes().await?;
         if !self.is_active() {
             return Ok(());
         }
-        let registered_ids: HashSet<String> =
-            registered.iter().map(|node| node.node_id.clone()).collect();
-        let nodes = compatible(registered);
+        let registered = data_nodes(registered);
+        let nodes = compatible(registered.clone());
         let nodes_for =
             nodes_for_each_index(self.coordinator(), nodes, &self.known_indexes()).await?;
         let mut departures = DepartureRun::start(nodes_for.every_node());
         let mut any_failed = false;
         let mut visited = HashSet::new();
         loop {
-            if !self.is_active() {
+            if !self.topology_is_current(epoch) {
                 return Ok(());
             }
             let Some(index_name) = self.next_unvisited_index(&visited) else {
@@ -122,16 +141,17 @@ impl Inner {
             };
             visited.insert(index_name.clone());
             let placeable = nodes_for.for_index(&index_name);
-            let placed = if any_data_node(placeable) {
-                self.run_for_index(&index_name, placeable, Some(&mut departures))
+            let placed = if !placeable.is_empty() {
+                self.run_for_index(&index_name, placeable, epoch, Some(&mut departures))
                     .await
             } else {
-                self.fail_over_without_placement(&index_name, &registered_ids, &mut departures)
+                self.fail_over_without_placement(&index_name, &registered, epoch, &mut departures)
                     .await
             };
             let outcome = match placed {
-                Ok(()) => {
-                    self.recover_index_partitions(&index_name, placeable, &mut departures)
+                Ok(false) => continue,
+                Ok(true) => {
+                    self.recover_index_partitions(&index_name, placeable, epoch, &mut departures)
                         .await
                 }
                 Err(error) => Err(error),
@@ -141,7 +161,7 @@ impl Inner {
                 self.report(&index_name, &error);
             }
         }
-        if !self.is_active() {
+        if !self.topology_is_current(epoch) {
             return Ok(());
         }
         self.finish_departure_run(departures);
@@ -156,31 +176,41 @@ impl Inner {
         &self,
         index_name: &str,
         nodes: &[NodeRegistration],
+        epoch: u64,
         departures: Option<&mut DepartureRun>,
-    ) -> ClusterResult<()> {
+    ) -> ClusterResult<bool> {
         let mut held = HeldHandoffs::new();
         let outcome = self
-            .allocate_index(index_name, nodes, departures, &mut held)
+            .allocate_index(index_name, nodes, epoch, departures, &mut held)
             .await;
         if !matches!(outcome, Ok(true)) {
             self.lift_handoffs(index_name, nodes, &held).await;
         }
-        outcome.map(|_| ())
+        outcome
     }
 
     async fn allocate_index(
         &self,
         index_name: &str,
         nodes: &[NodeRegistration],
+        epoch: u64,
         mut departures: Option<&mut DepartureRun>,
         held: &mut HeldHandoffs,
     ) -> ClusterResult<bool> {
         let no_retained = HashSet::new();
-        for _ in 0..ALLOCATION_CAS_ATTEMPTS {
-            if !self.is_active() {
+        for attempt in 0..ALLOCATION_CAS_ATTEMPTS {
+            if !self.topology_is_current(epoch) {
                 return Ok(false);
             }
             let stored = stored_table(self.coordinator(), index_name).await?;
+            if (attempt > 0
+                || stored
+                    .as_ref()
+                    .is_some_and(|table| missing_holder(table, nodes)))
+                && !self.same_membership(index_name, nodes).await?
+            {
+                return Ok(false);
+            }
             if !self.is_active() {
                 return Ok(false);
             }
@@ -220,13 +250,13 @@ impl Inner {
             })?;
             self.confirm_failover_copies(nodes, current, &mut table, &metadata.index_uuid)
                 .await;
-            if !self.is_active() {
+            if !self.topology_is_current(epoch) {
                 return Ok(false);
             }
             let table = self
                 .hand_over_leads(index_name, current, table, nodes, held)
                 .await;
-            if !self.is_active() {
+            if !self.topology_is_current(epoch) {
                 return Ok(false);
             }
             let write = TableWrite {
@@ -247,14 +277,24 @@ impl Inner {
         &self,
         index_name: &str,
         nodes: &[NodeRegistration],
+        epoch: u64,
         departures: &mut DepartureRun,
     ) -> ClusterResult<()> {
+        if !self.topology_is_current(epoch) {
+            return Ok(());
+        }
         let outcome = self
-            .recover_unassigned_partitions(index_name, nodes)
+            .recover_unassigned_partitions(index_name, nodes, epoch)
             .await?;
-        lock(&self.state).await_holders(index_name, outcome.ask_again);
-        if outcome.promoted && any_data_node(nodes) {
-            self.run_for_index(index_name, nodes, Some(departures))
+        {
+            let mut state = lock(&self.state);
+            if state.topology_epoch != epoch {
+                return Ok(());
+            }
+            state.await_holders(index_name, outcome.ask_again);
+        }
+        if outcome.promoted && !nodes.is_empty() {
+            self.run_for_index(index_name, nodes, epoch, Some(departures))
                 .await?;
         }
         Ok(())
@@ -275,7 +315,7 @@ impl Inner {
         }
     }
 
-    async fn handle_schema_created(&self, index_name: &str) -> ClusterResult<()> {
+    async fn handle_schema_created(self: &Arc<Self>, index_name: &str) -> ClusterResult<()> {
         lock(&self.state).know_index(index_name);
         if !self.is_active() {
             return Ok(());
@@ -286,8 +326,9 @@ impl Inner {
         if !self.is_active() {
             return Ok(());
         }
+        let epoch = self.topology_epoch();
         let nodes = self.compatible_nodes().await?;
-        if !any_data_node(&nodes) || !self.is_active() {
+        if nodes.is_empty() || !self.is_active() {
             return Ok(());
         }
         let stored = stored_table(self.coordinator(), index_name).await?;
@@ -304,11 +345,13 @@ impl Inner {
         let nodes_for =
             nodes_for_each_index(self.coordinator(), nodes, &self.known_indexes()).await?;
         let placeable = nodes_for.for_index(index_name);
-        if !any_data_node(placeable) || !self.is_active() {
+        if placeable.is_empty() || !self.topology_is_current(epoch) {
             return Ok(());
         }
         if current.is_some() {
-            return self.run_for_index(index_name, placeable, None).await;
+            self.run_for_index(index_name, placeable, epoch, None)
+                .await?;
+            return Ok(());
         }
         let no_retained = HashSet::new();
         let table = allocate(&AllocationRequest {
@@ -338,6 +381,9 @@ impl Inner {
         {
             return Ok(());
         }
-        self.run_for_index(index_name, placeable, None).await
+        if self.is_active() {
+            self.schedule_allocation(ALLOCATION_DEBOUNCE_MS);
+        }
+        Ok(())
     }
 }

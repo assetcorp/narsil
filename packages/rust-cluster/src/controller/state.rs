@@ -16,6 +16,7 @@ pub(crate) type Timer = Option<(u64, JoinHandle<()>)>;
 pub(crate) struct LoopState {
     pub(crate) known_indexes: Vec<String>,
     pub(crate) placement_by_node: HashMap<String, String>,
+    pub(crate) topology_epoch: u64,
     pub(crate) departed_at: HashMap<String, f64>,
     pub(crate) debounce: Timer,
     pub(crate) debounce_due: Option<tokio::time::Instant>,
@@ -40,6 +41,7 @@ fn abort(timer: &mut Timer) {
 impl LoopState {
     pub(crate) fn clear(&mut self) -> Vec<WatchHandle> {
         self.placement_by_node.clear();
+        self.topology_epoch += 1;
         abort(&mut self.debounce);
         self.debounce_due = None;
         abort(&mut self.departure);
@@ -81,7 +83,6 @@ impl LoopState {
             NodeEvent::Left(node_id) => {
                 self.placement_by_node.remove(node_id);
                 self.departed_at.insert(node_id.clone(), now_ms());
-                true
             }
             NodeEvent::Joined(registration) => {
                 self.departed_at.remove(&registration.node_id);
@@ -91,10 +92,24 @@ impl LoopState {
                 }
                 self.placement_by_node
                     .insert(registration.node_id.clone(), placement);
-                true
             }
         }
+        self.topology_epoch += 1;
+        true
     }
+}
+
+pub(super) fn same_placement(previous: &[NodeRegistration], current: &[NodeRegistration]) -> bool {
+    if current.len() != previous.len() {
+        return false;
+    }
+    let mut placements: HashMap<_, _> = previous
+        .iter()
+        .map(|node| (&node.node_id, placement_of(node)))
+        .collect();
+    current.iter().all(|node| {
+        !node.started_at.is_empty() && placements.remove(&node.node_id) == Some(placement_of(node))
+    })
 }
 
 fn placement_of(registration: &NodeRegistration) -> String {

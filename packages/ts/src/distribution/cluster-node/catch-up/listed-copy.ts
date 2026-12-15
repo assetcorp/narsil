@@ -24,7 +24,15 @@ export async function replicaListsPartition(
   for (const target of await resolveNodeTargets(replicaNodeId, deps)) {
     let payload: Uint8Array
     try {
-      payload = (await deps.transport.send(target, message)).payload
+      const response = await deps.transport.send(target, message)
+      if (
+        response.type !== message.type ||
+        response.sourceId !== replicaNodeId ||
+        response.requestId !== message.requestId
+      ) {
+        return false
+      }
+      payload = response.payload
     } catch (_) {
       continue
     }

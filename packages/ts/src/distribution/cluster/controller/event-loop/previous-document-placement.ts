@@ -1,9 +1,17 @@
 import type { ClusterCoordinator, NodeRegistration } from '../../../coordinator/types'
 import { readIndexMetadataSnapshot } from '../../index-metadata'
 import { isHiddenGeneration, readRebalanceRecord } from '../../rebalance/records'
-import { CHANGE_CAPTURE_SPEC_VERSION, reachesVersion } from '../../version'
+import { CHANGE_CAPTURE_SPEC_VERSION, reachesVersion, sharesMajorVersion } from '../../version'
 
 export type NodesForIndex = (indexName: string) => NodeRegistration[]
+
+export function dataNodes(nodes: NodeRegistration[]): NodeRegistration[] {
+  return nodes.filter(node => node.roles.includes('data'))
+}
+
+export function compatibleNodes(nodes: NodeRegistration[]): NodeRegistration[] {
+  return dataNodes(nodes).filter(node => sharesMajorVersion(node.version))
+}
 
 async function recordsPreviousDocuments(coordinator: ClusterCoordinator, indexName: string): Promise<boolean> {
   try {

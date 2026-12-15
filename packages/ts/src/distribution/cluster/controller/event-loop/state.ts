@@ -5,6 +5,7 @@ import { DEFAULT_CONTROLLER_CONFIG } from '../../constants'
 export interface EventLoopState {
   unwatchNodes: (() => void) | null
   placementByNodeId: Map<string, string>
+  topologyEpoch: number
   unwatchSchemas: (() => void) | null
   unwatchTransport: (() => void) | null
   knownIndexes: Set<string>
@@ -45,6 +46,7 @@ export function createEventLoopState(
     departureTimer: null,
     unwatchNodes: null,
     placementByNodeId: new Map(),
+    topologyEpoch: 0,
     unwatchSchemas: null,
     unwatchTransport: null,
     knownIndexes: new Set(initialIndexNames),
@@ -80,6 +82,7 @@ export function clearEventLoopWatchers(state: EventLoopState): void {
     state.unwatchNodes = null
   }
   state.placementByNodeId.clear()
+  state.topologyEpoch += 1
   if (state.unwatchSchemas !== null) {
     state.unwatchSchemas()
     state.unwatchSchemas = null
@@ -133,10 +136,21 @@ function placementOf(registration: NodeRegistration): string {
   return JSON.stringify(placement)
 }
 
+export function samePlacement(previous: NodeRegistration[], current: NodeRegistration[]): boolean {
+  if (previous.length !== current.length) return false
+  const placements = new Map(previous.map(node => [node.nodeId, placementOf(node)]))
+  return current.every(node => {
+    if (typeof node.startedAt !== 'string' || node.startedAt.length === 0) return false
+    const matches = placements.get(node.nodeId) === placementOf(node)
+    return matches && placements.delete(node.nodeId)
+  })
+}
+
 export function changesTopology(state: EventLoopState, event: NodeEvent): boolean {
   if (event.type === 'node_left' || event.registration === null) {
     state.placementByNodeId.delete(event.nodeId)
     state.departedAt.set(event.nodeId, Date.now())
+    state.topologyEpoch += 1
     return true
   }
   state.departedAt.delete(event.nodeId)
@@ -145,5 +159,6 @@ export function changesTopology(state: EventLoopState, event: NodeEvent): boolea
     return false
   }
   state.placementByNodeId.set(event.nodeId, placement)
+  state.topologyEpoch += 1
   return true
 }

@@ -168,9 +168,14 @@ export async function confirmFailoverCopies(
   const checks: Promise<void>[] = []
   for (const [partitionId, after] of next.assignments) {
     const before = previous.assignments.get(partitionId)
-    if (before?.primary == null || after.primary === null || before.primary === after.primary) continue
-    if (addressByNodeId.has(before.primary) || !before.inSyncSet.includes(after.primary)) continue
+    if (before?.primary == null || after.primary === null) continue
     const target = after.primary
+    const promotingReplica = !addressByNodeId.has(before.primary) && before.inSyncSet.includes(target)
+    const losingLastReplica =
+      before.primary === target &&
+      after.inSyncSet.length === 0 &&
+      before.inSyncSet.some(nodeId => !addressByNodeId.has(nodeId))
+    if (!promotingReplica && !losingLastReplica) continue
     const answer = pending.get(target) ?? askNodeForStores(deps, target, next.indexName, indexUuid)
     pending.set(target, answer)
     checks.push(

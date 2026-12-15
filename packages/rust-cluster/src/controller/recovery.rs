@@ -6,6 +6,7 @@ use narsil::{Map, Value, decode_msgpack, encode_msgpack};
 
 use super::Inner;
 use super::metadata::index_metadata;
+use super::placement::addresses_by_node;
 use super::table::{
     TableWrite, belongs_to_another_index, put_allocation_over, rewrite_for_current_index,
     stored_table,
@@ -114,10 +115,12 @@ fn read_answer(response: &TransportMessage, index_name: &str, index_uuid: &str) 
     let Ok(Value::Object(answer)) = decode_msgpack(&response.payload) else {
         return StoresAnswer::Unreachable;
     };
-    let answered_name = match answer.get("indexName") {
-        Some(Value::String(name)) if !name.is_empty() => name,
-        _ => return StoresAnswer::Unreachable,
-    };
+    if answer.get("error") == Some(&Value::Bool(true))
+        || index_name.is_empty()
+        || answer.get("indexName").and_then(Value::as_str) != Some(index_name)
+    {
+        return StoresAnswer::Unreachable;
+    }
     let answered_uuid = match answer.get("indexUuid") {
         None | Some(Value::Null) => None,
         Some(Value::String(uuid)) => Some(uuid.as_str()),
@@ -134,9 +137,6 @@ fn read_answer(response: &TransportMessage, index_name: &str, index_uuid: &str) 
             }
             _ => return StoresAnswer::Unreachable,
         }
-    }
-    if answered_name != index_name {
-        return StoresAnswer::Unreachable;
     }
     if answered_uuid != Some(index_uuid) {
         return StoresAnswer::IdentityMismatch;
@@ -218,10 +218,7 @@ impl Inner {
         index_uuid: &str,
     ) {
         let Some(previous) = previous else { return };
-        let live: HashMap<String, String> = nodes
-            .iter()
-            .map(|node| (node.node_id.clone(), node.address.clone()))
-            .collect();
+        let live = addresses_by_node(nodes);
         let mut candidates = Vec::new();
         let mut targets = HashSet::new();
         for (partition_id, after) in next.assignments.iter() {
@@ -231,7 +228,11 @@ impl Inner {
             let (Some(old), Some(target)) = (&before.primary, &after.primary) else {
                 continue;
             };
-            if old == target || live.contains_key(old) || !before.holds_in_sync(target) {
+            let promoting_replica = !live.contains_key(old) && before.holds_in_sync(target);
+            let losing_last_replica = old == target
+                && after.in_sync_set.is_empty()
+                && before.in_sync_set.iter().any(|id| !live.contains_key(id));
+            if !promoting_replica && !losing_last_replica {
                 continue;
             }
             targets.insert(target.clone());
@@ -359,18 +360,13 @@ impl Inner {
         &self,
         index_name: &str,
         nodes: &[NodeRegistration],
+        epoch: u64,
     ) -> ClusterResult<RecoveryOutcome> {
-        let live: HashMap<String, String> = nodes
-            .iter()
-            .map(|node| (node.node_id.clone(), node.address.clone()))
-            .collect();
-        if !self.is_active() {
-            return Ok(NOTHING_TO_RECOVER);
-        }
+        let live = addresses_by_node(nodes);
         let Some(mut table) = stored_table(self.coordinator(), index_name).await? else {
             return Ok(NOTHING_TO_RECOVER);
         };
-        if !has_recoverable_partition(&table) || !self.is_active() {
+        if !has_recoverable_partition(&table) || !self.topology_is_current(epoch) {
             return Ok(NOTHING_TO_RECOVER);
         }
         let mut answers = HashMap::new();
@@ -386,6 +382,9 @@ impl Inner {
                 .ask_holders(&holders, &live, index_name, &metadata.index_uuid)
                 .await;
             table.index_uuid = Some(metadata.index_uuid);
+        }
+        if !self.topology_is_current(epoch) {
+            return Ok(NOTHING_TO_RECOVER);
         }
         let write = self.write_recovery_outcome(&table, &live, &answers).await?;
         let unanswered = holders

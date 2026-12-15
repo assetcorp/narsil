@@ -4,26 +4,22 @@ import { ALLOCATION_RETRY_DELAY_MS } from '../../constants'
 import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { belongsToAnotherIndex, stampedWith } from '../../table-identity'
-import { sharesMajorVersion } from '../../version'
 import { finishDepartureRun, retainedNodesFor, startDepartureRun } from './departures'
 import { scheduleHolderRetry } from './holder-retry'
 import { type RetainedNodes, runAllocatorForIndex } from './index-allocation'
-import { nodesForEachIndex } from './previous-document-placement'
+import { compatibleNodes, dataNodes, nodesForEachIndex } from './previous-document-placement'
 import type { EventLoopState } from './state'
 import { tearDownAllocation } from './teardown'
 import { recoverUnassignedPartitions } from './unassigned-recovery'
 import { failOverWithoutPlacement } from './unplaceable-index'
 
-function holdsDataNode(nodes: NodeRegistration[]): boolean {
-  return nodes.some(node => node.roles.includes('data'))
-}
-
-function compatibleNodes(nodes: NodeRegistration[]): NodeRegistration[] {
-  return nodes.filter(node => sharesMajorVersion(node.version))
-}
-
 async function listCompatibleNodes(coordinator: ClusterCoordinator): Promise<NodeRegistration[]> {
   return compatibleNodes(await coordinator.listNodes())
+}
+
+function whileTopologyIsCurrent(state: EventLoopState, isController: () => boolean): () => boolean {
+  const epoch = state.topologyEpoch
+  return () => isController() && state.topologyEpoch === epoch
 }
 
 async function recoverIndexPartitions(
@@ -46,11 +42,13 @@ async function recoverIndexPartitions(
     nodes,
     isActive,
   )
+  if (!isActive()) return
   if (askAgain) state.indexesAwaitingHolders.add(indexName)
   else state.indexesAwaitingHolders.delete(indexName)
-  if (promoted && holdsDataNode(nodes)) {
+  if (promoted && nodes.length > 0) {
     await runAllocatorForIndex({
       coordinator,
+      knownIndexes: state.knownIndexes,
       writerNodeId: controllerNodeId,
       transport,
       indexName,
@@ -64,9 +62,10 @@ async function recoverIndexPartitions(
 async function askHoldersAgain(
   state: EventLoopState,
   coordinator: ClusterCoordinator,
-  isActive: () => boolean,
+  isController: () => boolean,
   onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const nodes = await listCompatibleNodes(coordinator)
   const waiting = [...state.indexesAwaitingHolders]
   const nodesFor = await nodesForEachIndex(coordinator, nodes, waiting)
@@ -85,9 +84,10 @@ async function askHoldersAgain(
 async function runAllocatorForAllIndexes(
   state: EventLoopState,
   coordinator: ClusterCoordinator,
-  isActive: () => boolean,
+  isController: () => boolean,
   onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const writerNodeId = state.controllerNodeId
   if (writerNodeId === null || !isActive()) {
     return
@@ -103,7 +103,7 @@ async function runAllocatorForAllIndexes(
   }
 
   const nodes = compatibleNodes(registered)
-  const registeredNodeIds = new Set(registered.map(node => node.nodeId))
+  const registeredData = dataNodes(registered)
   const nodesFor = await nodesForEachIndex(coordinator, nodes, state.knownIndexes)
   const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
   const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
@@ -114,9 +114,10 @@ async function runAllocatorForAllIndexes(
     }
     try {
       const placeable = nodesFor(indexName)
-      if (holdsDataNode(placeable)) {
-        await runAllocatorForIndex({
+      if (placeable.length > 0) {
+        const written = await runAllocatorForIndex({
           coordinator,
+          knownIndexes: state.knownIndexes,
           writerNodeId,
           transport: state.transport,
           indexName,
@@ -124,8 +125,17 @@ async function runAllocatorForAllIndexes(
           isActive,
           retainedFor,
         })
+        if (!written) continue
       } else {
-        await failOverWithoutPlacement(coordinator, writerNodeId, indexName, registeredNodeIds, isActive, retainedFor)
+        const current = await failOverWithoutPlacement(
+          coordinator,
+          writerNodeId,
+          indexName,
+          registeredData,
+          isActive,
+          retainedFor,
+        )
+        if (!current) continue
       }
       await recoverIndexPartitions(state, coordinator, indexName, placeable, isActive, retainedFor)
     } catch (error) {
@@ -140,12 +150,12 @@ async function runAllocatorForAllIndexes(
     return
   }
   finishDepartureRun(state, departures, () => {
-    scheduleDebouncedAllocation(state, coordinator, isActive, onError)
+    scheduleDebouncedAllocation(state, coordinator, isController, onError)
   })
-  scheduleHolderRetry(state, isActive, () => askHoldersAgain(state, coordinator, isActive, onError))
+  scheduleHolderRetry(state, isController, () => askHoldersAgain(state, coordinator, isController, onError))
 
   if (anyIndexFailed && isActive()) {
-    scheduleDebouncedAllocation(state, coordinator, isActive, onError, ALLOCATION_RETRY_DELAY_MS)
+    scheduleDebouncedAllocation(state, coordinator, isController, onError, ALLOCATION_RETRY_DELAY_MS)
   }
 }
 
@@ -203,19 +213,21 @@ export async function allocateIndexNow(
     return
   }
   try {
+    const current = whileTopologyIsCurrent(state, isActive)
     const nodes = await listCompatibleNodes(coordinator)
-    if (holdsDataNode(nodes) && isActive()) {
+    if (nodes.length > 0 && current()) {
       const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
       const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
       const placeable = (await nodesForEachIndex(coordinator, nodes, state.knownIndexes))(indexName)
-      if (holdsDataNode(placeable)) {
+      if (placeable.length > 0) {
         await runAllocatorForIndex({
           coordinator,
+          knownIndexes: state.knownIndexes,
           writerNodeId,
           transport: state.transport,
           indexName,
           nodes: placeable,
-          isActive,
+          isActive: current,
           retainedFor,
         })
       }
@@ -232,8 +244,10 @@ async function handleSchemaCreated(
   coordinator: ClusterCoordinator,
   writerNodeId: string,
   state: EventLoopState,
-  isActive: () => boolean,
+  isController: () => boolean,
+  onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
+  const isActive = whileTopologyIsCurrent(state, isController)
   const knownIndexes = state.knownIndexes
   knownIndexes.add(indexName)
 
@@ -247,7 +261,7 @@ async function handleSchemaCreated(
   }
 
   const nodes = await listCompatibleNodes(coordinator)
-  if (!holdsDataNode(nodes) || !isActive()) {
+  if (nodes.length === 0 || !isActive()) {
     return
   }
 
@@ -264,10 +278,18 @@ async function handleSchemaCreated(
   const currentTable = ownTable === null || ownTable.assignments.size === 0 ? null : ownTable
 
   const placeable = (await nodesForEachIndex(coordinator, nodes, knownIndexes))(indexName)
-  if (!holdsDataNode(placeable) || !isActive()) {
+  if (placeable.length === 0 || !isActive()) {
     return
   }
-  const run = { coordinator, writerNodeId, transport: state.transport, indexName, nodes: placeable, isActive }
+  const run = {
+    coordinator,
+    knownIndexes,
+    writerNodeId,
+    transport: state.transport,
+    indexName,
+    nodes: placeable,
+    isActive,
+  }
   if (currentTable !== null) {
     await runAllocatorForIndex(run)
     return
@@ -298,7 +320,7 @@ async function handleSchemaCreated(
     return
   }
 
-  await runAllocatorForIndex(run)
+  if (isController()) scheduleDebouncedAllocation(state, coordinator, isController, onError)
 }
 
 /**
@@ -328,7 +350,7 @@ export async function handleSchemaEvent(
       state.knownIndexes.add(event.indexName)
       return
     }
-    await handleSchemaCreated(event.indexName, coordinator, state.controllerNodeId, state, isActive)
+    await handleSchemaCreated(event.indexName, coordinator, state.controllerNodeId, state, isActive, onError)
     return
   }
 
