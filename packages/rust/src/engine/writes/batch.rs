@@ -13,7 +13,6 @@ use crate::error::{NarsilError, Result};
 use crate::index::partition::in_keyword_batch;
 use crate::value::Map;
 
-/// Moves each document whose log record failed from the batch's successes to its failures.
 fn settle_logged(result: &mut BatchResult, failures: Vec<LogFailure>) {
     for failure in failures {
         for doc_id in &failure.doc_ids {
@@ -44,12 +43,8 @@ fn refused_without_id(document: &Map, resolved: Option<&str>, error: NarsilError
     BatchFailure { doc_id, error }
 }
 
-/// What one try at writing a batch chunk did.
 pub(crate) enum ChunkWrite {
-    /// The chunk held the write lock, and the batch's result holds every document of it.
     Written,
-    /// The write lock refused the chunk with `error`. The caller can write the chunk again on the index that took
-    /// the name, or add `failed`, which holds every document of the chunk, to the batch's result.
     Refused {
         error: NarsilError,
         failed: Vec<BatchFailure>,
@@ -59,7 +54,6 @@ pub(crate) enum ChunkWrite {
     },
 }
 
-/// One chunk of a batch insert, with the ID that a plugin hook already saw for each document where one did.
 pub(crate) struct InsertChunk {
     held: HeldChunk,
     ids: Vec<Option<String>>,
@@ -68,7 +62,6 @@ pub(crate) struct InsertChunk {
 }
 
 impl InsertChunk {
-    /// Refuses every document of the chunk with `error`.
     pub(crate) fn refuse(self, error: &NarsilError, result: &mut BatchResult) {
         result.failed.extend(self.refusals);
         let documents = self.held.documents().iter().zip(&self.refused);
@@ -105,9 +98,6 @@ impl InsertChunk {
     }
 }
 
-/// Splits a batch insert into chunks of [`BATCH_CHUNK_DOCUMENTS`] documents. `resolved_ids` gives, by position,
-/// the ID that a plugin hook already saw for a document, and the engine resolves the ID of every document past its
-/// end, or with `None` there, from the document under the write lock.
 pub(crate) fn insert_chunks(
     documents: Vec<Map>,
     resolved_ids: Vec<Option<String>>,
@@ -133,11 +123,6 @@ pub(crate) fn insert_chunks(
     }
 }
 
-/// Inserts one chunk of a batch, refusing each bad document alone.
-///
-/// The engine checks the required fields and embeds the text of the chunk before it takes the write lock, so that
-/// an embedding call holds up no other write. Where the lock refuses the chunk, the chunk keeps its documents and
-/// their embedded copies, so that the caller can write it again on the index that a restore put under the name.
 pub(crate) fn insert_chunk(
     index: &IndexState,
     memory: &MemoryGuard,
@@ -222,13 +207,11 @@ fn settle(
     })
 }
 
-/// One chunk of a batch update, each update with its ID.
 pub(crate) struct UpdateChunk {
     updates: Vec<(String, HeldWrite)>,
 }
 
 impl UpdateChunk {
-    /// Refuses every update of the chunk with `error`.
     pub(crate) fn refuse(self, error: &NarsilError, result: &mut BatchResult) {
         refuse_each(
             result,
@@ -250,7 +233,6 @@ impl UpdateChunk {
     }
 }
 
-/// Splits a batch update into chunks of [`BATCH_CHUNK_DOCUMENTS`] updates.
 pub(crate) fn update_chunks(updates: Vec<(String, Map)>) -> Vec<UpdateChunk> {
     let mut chunks = Vec::new();
     let mut pending = updates.into_iter();
@@ -267,11 +249,6 @@ pub(crate) fn update_chunks(updates: Vec<(String, Map)>) -> Vec<UpdateChunk> {
     }
 }
 
-/// Replaces the documents of one chunk of a batch update, refusing each bad update alone.
-///
-/// The engine checks and embeds each update before it takes the write lock for the chunk, and reports the updates
-/// that those checks refuse ahead of those that the write refuses. Where the lock refuses the chunk, the chunk keeps
-/// its updates as [`insert_chunk`] keeps its documents.
 pub(crate) fn update_chunk(
     index: &IndexState,
     memory: &MemoryGuard,
@@ -322,7 +299,6 @@ pub(crate) fn update_chunk(
     settle(result, appended)
 }
 
-/// Removes many documents, refusing each missing one alone.
 pub(crate) fn remove_batch(index: &IndexState, doc_ids: Vec<String>) -> Result<BatchResult> {
     let mut result = BatchResult::default();
     let (appended, batched) = {

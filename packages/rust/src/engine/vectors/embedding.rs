@@ -9,7 +9,6 @@ use crate::schema::{BaseType, CompiledSchema, flatten_schema};
 use crate::util::unwind::panic_text;
 use crate::value::{Map, Value};
 
-/// Where an index finds the adapter that fills its embedded vector fields.
 #[derive(Clone)]
 enum AdapterSource {
     Instance(Arc<dyn EmbeddingAdapter>),
@@ -17,7 +16,6 @@ enum AdapterSource {
     Unbound,
 }
 
-/// The embedded vector fields of an index and the adapter that fills them.
 #[derive(Clone)]
 pub(crate) struct EmbeddingBinding {
     pub(crate) fields: Vec<(String, Vec<String>)>,
@@ -26,7 +24,6 @@ pub(crate) struct EmbeddingBinding {
 }
 
 impl EmbeddingBinding {
-    /// Returns the adapter as it stands now, which a later registration under the same name replaces.
     pub(crate) fn adapter(&self, registry: &AdapterRegistry) -> Option<Arc<dyn EmbeddingAdapter>> {
         match &self.source {
             AdapterSource::Instance(adapter) => Some(Arc::clone(adapter)),
@@ -35,7 +32,6 @@ impl EmbeddingBinding {
         }
     }
 
-    /// Returns the registered name that the index's configuration gives, or `None` for an instance.
     pub(crate) fn adapter_name(&self) -> Option<&str> {
         match &self.source {
             AdapterSource::Named(name) => Some(name),
@@ -137,7 +133,6 @@ fn type_name_of(flat: &Map, path: &str) -> String {
         .to_string()
 }
 
-/// Checks each mapping of an embedding configuration against the schema and against an adapter's dimensions.
 pub(crate) fn validate_embedding_fields(
     fields: &[(String, Vec<String>)],
     schema: &CompiledSchema,
@@ -214,10 +209,6 @@ pub(crate) fn validate_embedding_fields(
     Ok(())
 }
 
-/// Binds an index's embedding configuration to its adapter, checking every mapping as the index is created.
-///
-/// A `deferred` binding accepts a registered name that the engine does not hold yet, as recovery does before the
-/// caller registers the adapter, and leaves the mappings unchecked until then.
 pub(crate) fn bind_embedding(
     config: Option<&EmbeddingConfig>,
     schema: &CompiledSchema,
@@ -279,7 +270,6 @@ pub(crate) fn bind_embedding(
     }))
 }
 
-/// What an adapter call returned, with a panic turned into the text that it carried.
 pub(crate) enum AdapterFailure {
     Raised(NarsilError),
     Failed(String),
@@ -293,8 +283,6 @@ impl AdapterFailure {
         }
     }
 
-    /// Returns the error to report, keeping an engine error that the adapter raised and wrapping anything else with
-    /// the embedded vector `field` that the call fills, where it fills one.
     pub(crate) fn into_error(
         self,
         wrap: impl FnOnce(&str) -> String,
@@ -314,8 +302,6 @@ impl AdapterFailure {
     }
 }
 
-/// Calls an adapter, turning its error and any panic into an [`AdapterFailure`], so that a broken adapter leaves the
-/// engine as it was.
 pub(crate) fn call_adapter<T>(
     call: impl FnOnce() -> std::result::Result<T, AdapterError>,
 ) -> std::result::Result<T, AdapterFailure> {
@@ -328,8 +314,6 @@ pub(crate) fn call_adapter<T>(
     }
 }
 
-/// Checks a vector that an adapter returned for the embedded vector field `field`, or for a query where `field` is
-/// `None`, which must hold `dimensions` finite elements.
 pub(crate) fn require_usable_embedding(
     vector: &[f32],
     dimensions: usize,

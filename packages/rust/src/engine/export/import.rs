@@ -12,25 +12,17 @@ use crate::format::document_export::{
 use crate::schema::flatten_schema;
 use crate::value::{Map, Value};
 
-/// One line of a document export that an import refused, with the reason.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportRefusal {
-    /// The number of the line in the export, counted from 1 at the header.
     pub line: usize,
-    /// The error code of the refusal.
     pub code: ErrorCode,
-    /// Why the import refused the line.
     pub message: String,
 }
 
-/// What an import of a document export did.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocumentImportResult {
-    /// The number of documents that the import wrote.
     pub imported: u64,
-    /// The number of lines that the import refused.
     pub refused_count: u64,
-    /// The refused lines with the lowest line numbers, at most 1,000 of them, in line order.
     pub refused: Vec<ImportRefusal>,
 }
 
@@ -224,8 +216,6 @@ impl ImportState<'_> {
     }
 }
 
-/// Reads a document export into `index`, creating the index from the export's header where the engine holds no
-/// index of that name.
 pub(crate) fn import_document_export(
     engine: &Narsil,
     index: &str,

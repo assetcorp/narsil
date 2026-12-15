@@ -246,10 +246,6 @@ def _checked_manifest(spec: DatasetSpec, directory: Path) -> dict:
 
 
 def verified_local_dir(spec: DatasetSpec, cache_dir: Path, environ: Mapping[str, str] = os.environ) -> Path | None:
-    """The local copy of an artifact, read in place, once an earlier fetch has
-    hashed every file in it against the manifest the config pins. The marker
-    stays in the cache directory because the local copy is mounted read-only."""
-
     local = _local_source(environ, spec.dataset_id)
     if local is None or spec.artifact is None:
         return None
@@ -263,10 +259,6 @@ def verified_local_dir(spec: DatasetSpec, cache_dir: Path, environ: Mapping[str,
 
 
 def artifact_location(spec: DatasetSpec, cache_dir: Path, environ: Mapping[str, str] = os.environ) -> Path | None:
-    """Where the harness reads a fetched artifact from: the cache directory the
-    download filled, or the verified local copy, or nothing until the embed step
-    has fetched it."""
-
     if spec.artifact is None:
         return None
     cached = artifact_dir(cache_dir, spec.dataset_id)
@@ -312,11 +304,6 @@ def _download_artifact(spec: DatasetSpec, target: Path) -> Path:
 
 
 def fetch_artifact(spec: DatasetSpec, cache_dir: Path, environ: Mapping[str, str] = os.environ) -> Path:
-    """The directory holding the dataset's verified artifact. A local copy under
-    `BENCH_ARTIFACT_DIR` is hashed once and then read where it is, and otherwise
-    every file the manifest lists is downloaded into the cache, with any file
-    already present and matching its digest left alone."""
-
     if spec.artifact is None:
         raise ArtifactError(f"dataset '{spec.dataset_id}' declares no artifact")
     located = artifact_location(spec, cache_dir, environ)

@@ -9,15 +9,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Next waits for the next event and returns it. The first event is a *Subscribed, each later one a
-// *Batch, and the last one a *Resync where the positions no longer lead to the index's changes.
-//
-// It returns io.EOF after a *Resync and after Close. It returns an *narsil.Error with
-// CHANGES_NOT_ENABLED when capture turns off, with the code in the close reason when the index's setting
-// refuses the subscription, with CONFIG_INVALID when the server refuses the epoch, the positions, or the
-// filter, with CLIENT_INVALID_RESPONSE when the server sends a message that breaks the protocol, and with
-// CLIENT_CONNECTION_FAILED when the connection fails or the credential expires, in which case follow
-// again from the saved positions. Once it returns an error, it returns the same error on every call.
 func (s *Subscription) Next() (Event, error) {
 	s.reading.Lock()
 	defer s.reading.Unlock()
@@ -96,9 +87,6 @@ func (s *Subscription) finish(failure error) error {
 	return outcome
 }
 
-// All returns the events of Next for a range loop, which ends without an error after a *Resync or
-// Close, and after yielding the one error that ends the subscription. The loop body may call Ack and
-// Close. All closes the subscription when the loop ends.
 func (s *Subscription) All() iter.Seq2[Event, error] {
 	return func(yield func(Event, error) bool) {
 		defer s.Close()
@@ -111,14 +99,6 @@ func (s *Subscription) All() iter.Seq2[Event, error] {
 	}
 }
 
-// Ack tells the server that the caller has saved these positions, which frees the window for further
-// changes. Pass only saved positions, each at or below a ScannedSeqNo that the feed returned or the
-// partition's position in Subscribed. Ack keeps the highest saved position of every partition and
-// sends all of them, because the server expects each acknowledgement to name every partition once.
-//
-// It fails with CHANGES_INVALID_POSITIONS for a partition that the index lacks or for a position above
-// what the feed returned, and it does nothing before the *Subscribed event or once the subscription
-// has ended.
 func (s *Subscription) Ack(positions []Position) error {
 	message, err := s.ackMessage(positions)
 	if message == nil || err != nil {
@@ -162,8 +142,6 @@ func (s *Subscription) ackMessage(positions []Position) ([]byte, error) {
 	return boundedMessage(map[string]any{"type": "ack", "positions": positionList(every)})
 }
 
-// Close closes the connection with a close handshake, after which Next returns io.EOF. Calling it again
-// does nothing.
 func (s *Subscription) Close() error {
 	if !s.closing.CompareAndSwap(false, true) {
 		return nil

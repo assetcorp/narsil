@@ -14,8 +14,6 @@ struct Bucket {
     triples: u64,
 }
 
-/// Gathers the removal entry of every document of a paged segment, one token at a time, in scratch files that each
-/// hold a run of document ordinals, so that the writer lays them out in ordinal order without holding them all.
 pub(crate) struct RemovalWriter {
     buckets: Vec<Bucket>,
     ordinals_per_bucket: u32,
@@ -31,8 +29,6 @@ fn held_capacity() -> usize {
 }
 
 impl RemovalWriter {
-    /// Opens a writer for `document_count` documents whose entries hold at most `upper_bound_entries` pairs, with
-    /// enough scratch files that each holds near `REMOVAL_BUCKET_TARGET_BYTES`.
     pub(crate) fn open(
         names: &ScratchNames,
         document_count: u32,
@@ -58,8 +54,6 @@ impl RemovalWriter {
         })
     }
 
-    /// Records that the document at `ordinal` holds `token` `occurrences` times. A document's tokens arrive in
-    /// ascending order.
     pub(crate) fn add(&mut self, ordinal: u32, token: u32, occurrences: u32) -> Result<()> {
         let at = (ordinal / self.ordinals_per_bucket) as usize;
         let Some(bucket) = self
@@ -83,7 +77,6 @@ impl RemovalWriter {
         Ok(())
     }
 
-    /// Writes the `removalOffsets` and `removals` sections in ordinal order, one scratch file at a time.
     pub(crate) fn drain(self, offsets: &mut SectionSink, values: &mut SectionSink) -> Result<()> {
         let mut next_value = 0u64;
         let per = self.ordinals_per_bucket;

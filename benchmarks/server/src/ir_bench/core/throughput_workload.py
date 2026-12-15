@@ -17,16 +17,6 @@ PREPARE_METHOD_BY_TRACK = {
 
 @dataclass(frozen=True)
 class Workload:
-    """A picklable description of the one request a track measures.
-
-    A closure over a live HTTP client cannot cross a process boundary, so the
-    load generator hands its worker processes this description instead of a
-    callable, and each worker builds a separate driver from it. The fields after
-    `ef` carry the search-time driver state the track's setup established, so a
-    worker queries the operating point the recall tuning chose rather than the
-    driver's defaults.
-    """
-
     engine: EngineConfig
     bm25: BM25Params
     track: str
@@ -39,15 +29,6 @@ class Workload:
 
 
 def open_driver(workload: Workload):
-    """Builds the driver a worker process issues its requests through, restoring
-    the search-time state that the parent process set on its driver during setup.
-    The profile, the metric, and the rescore oversample each change what a vector
-    request asks the engine for, so a worker that skipped them would measure a
-    different operating point from the one the harness reports.
-
-    The caller owns the returned driver and closes it.
-    """
-
     driver = build_driver(workload.engine, workload.bm25)
     set_profile = getattr(driver, "set_vector_profile", None)
     if workload.vector_profile is not None and set_profile is not None:

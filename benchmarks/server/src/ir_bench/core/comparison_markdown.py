@@ -27,12 +27,6 @@ def _and_join(names: list[str]) -> str:
 
 
 def _rank_info(pairs: list[tuple[str, float | None]], engine: str, places: int, higher_is_better: bool) -> dict | None:
-    """Standard-competition rank of `engine` among the engines that report a value, judged
-    at the precision the value is displayed so engines whose printed numbers match count as
-    tied and share a rank. Reports the rank, how many engines are ranked, whether the engine
-    sits in the top group, and that group's display value and members; None when the engine
-    has no value."""
-
     scored = [(name, value) for name, value in pairs if value is not None]
     displayed = {name: f"{value:.{places}f}" for name, value in scored}
     if engine not in displayed:
@@ -55,11 +49,6 @@ def _rank_info(pairs: list[tuple[str, float | None]], engine: str, places: int, 
 
 
 def _server_rankable(row: dict, key: str) -> float | None:
-    """A server-side latency value eligible to win the fastest marker. An integer-ms
-    engine whose value sits at or below the 1 ms resolution floor is below what it can
-    measure, so it is not crowned fastest; it stays eligible once its reported time
-    clears the floor, which happens on the larger corpora."""
-
     value = _value(row, "latency_server", key)
     if value is None:
         return None
@@ -69,11 +58,6 @@ def _server_rankable(row: dict, key: str) -> float | None:
 
 
 def _server_best_mark(rows: list[dict], key: str, places: int) -> float | None:
-    """The server-side latency to mark as fastest, or None when the column cannot be
-    ranked honestly. If any engine reports a time below its resolution floor, its true
-    latency is hidden below what its timer resolves, so no engine is crowned; the
-    per-engine standing still states narsil's rank among engines above the floor."""
-
     rankable: list[float | None] = []
     for row in rows:
         if _value(row, "latency_server", key) is None or not ranks_on_speed(row):
@@ -107,20 +91,10 @@ def _fmt_opt(value: float | None, places: int) -> str:
 
 
 def _head(labels: list[str]) -> list[str]:
-    """A table's header row and its delimiter row, built from one label list so the
-    delimiter always has exactly one column per header cell; a mismatch stops the block
-    rendering as a table at all."""
-
     return ["| " + " | ".join(labels) + " |", "| " + " | ".join("---" for _ in labels) + " |"]
 
 
 def _distinct_best(values: list[float | None], higher_is_better: bool, places: int) -> float | None:
-    """The value to mark as best, or None when there is no distinct winner. Distinctness
-    is judged at the precision each cell displays, so engines that render the same number
-    are treated as tied: they either share the marker or, when every engine shows the same
-    value (as on the vector track at matched recall), none is marked, since a marker on
-    every cell highlights nothing."""
-
     present = [value for value in values if value is not None]
     if len(present) < 2 or len({f"{value:.{places}f}" for value in present}) < 2:
         return None

@@ -57,10 +57,6 @@ class EngineConfig:
 
 @dataclass(frozen=True)
 class VectorConfig:
-    """Settings shared by the vector and hybrid tracks. The dense vectors come
-    from one model run once and fed identically to every engine, so the metric,
-    dimension, and build-time HNSW parameters are fixed here for all of them."""
-
     model: str
     sparse_model: str
     dims: int
@@ -97,9 +93,6 @@ def _require(table: dict, key: str, where: str):
 
 
 def parse_size(value: str) -> int:
-    """Parse a Docker-style size such as '8g', '40gb', or a raw byte count into
-    bytes, using binary units to match how Docker interprets mem_limit."""
-
     text = value.strip().lower()
     if not text:
         raise ValueError("empty size value")
@@ -273,11 +266,6 @@ def _load_latency(section: dict) -> LatencyConfig:
 
 
 def select_datasets(config: BenchmarkConfig, only: str | None) -> tuple[DatasetSpec, ...]:
-    """Resolve which datasets the harness measures. A comma-separated selection matches
-    configured ids exactly and may include large datasets. With no selection the
-    default set is every dataset not flagged `large`, so the small BEIR suite runs
-    on a laptop while million-passage corpora stay opt-in for a sized machine."""
-
     if only and only.strip():
         wanted = {name.strip() for name in only.split(",") if name.strip()}
         selected = tuple(spec for spec in config.datasets if spec.dataset_id in wanted)

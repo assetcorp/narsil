@@ -3,7 +3,6 @@ use super::sink::FinishedSection;
 use super::write::padding_before;
 use crate::error::Result;
 
-/// One section of a paged segment that a streaming writer assembles: held in memory, or in a scratch file.
 pub(crate) enum AssembledSection {
     Held(PlannedSection),
     Spilled(FinishedSection),
@@ -22,8 +21,6 @@ impl AssembledSection {
     }
 }
 
-/// Hands every byte of the payload of a paged segment with head `head` and `sections` to `write` in order,
-/// copying each spilled section from its scratch file a chunk at a time.
 pub(crate) fn write_assembled(
     head: &PagedHead,
     sections: &mut [AssembledSection],

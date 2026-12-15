@@ -7,12 +7,6 @@ use super::leases::ManagedLease;
 use crate::error::ClusterResult;
 
 impl EtcdCoordinator {
-    /// Takes the lease `key` for `node_id`, which holds for `ttl_ms` rounded up to whole seconds, and returns
-    /// whether `node_id` holds it, renewing it where `node_id` held it already.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn acquire_lease(
         &self,
         key: &str,
@@ -67,11 +61,6 @@ impl EtcdCoordinator {
         Ok(true)
     }
 
-    /// Renews the lease `key` where `node_id` holds it through this coordinator, and returns whether it held.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown.
     pub async fn renew_lease(&self, key: &str, node_id: &str) -> ClusterResult<bool> {
         self.timed("renewLease", async {
             let _active = self.inner.lease_operations.read().await;
@@ -90,11 +79,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Revokes the lease `key` where this coordinator holds it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown.
     pub async fn release_lease(&self, key: &str) -> ClusterResult<()> {
         self.timed("releaseLease", async {
             let _active = self.inner.lease_operations.read().await;
@@ -109,11 +93,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Returns the node id that holds the lease `key`, or `None` where nobody holds it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn lease_holder(&self, key: &str) -> ClusterResult<Option<String>> {
         self.timed("getLeaseHolder", self.read_lease_holder(key))
             .await

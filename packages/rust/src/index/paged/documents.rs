@@ -8,7 +8,6 @@ use crate::error::{Result, load_failed, load_failed_with};
 use crate::format::paged_segment::MAX_DOCUMENT_BLOCK_RAW_BYTES;
 use crate::value::{Decoder, Value};
 
-/// Where one compressed block of documents starts in the `documents` section, and the first ordinal it holds.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BlockEntry {
     pub(crate) first_ordinal: u32,
@@ -17,7 +16,6 @@ pub(crate) struct BlockEntry {
     pub(crate) raw_length: u32,
 }
 
-/// One block of documents once decompressed, with the byte where each of its documents starts.
 pub(crate) struct DocumentBlock {
     bytes: Vec<u8>,
     starts: Vec<u32>,
@@ -148,7 +146,6 @@ impl PagedSections {
         Ok(loaded)
     }
 
-    /// Returns the stored bytes of the document at `ordinal`, decompressing the block that holds it.
     pub(crate) fn document_bytes(&self, ordinal: u32) -> Result<Vec<u8>> {
         if ordinal >= self.document_count {
             return load_failed_with(

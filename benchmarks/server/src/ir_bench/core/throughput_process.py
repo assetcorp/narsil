@@ -39,12 +39,6 @@ class _ThreadResult:
 
 @dataclass
 class ProcessResult:
-    """What one load-generator process reports for the measured window: the work it
-    completed, the wall-clock and CPU time it spent doing so, and the per-request
-    latencies it collected. Summing CPU across processes is what makes the
-    client-saturation read meaningful, because one process stays capped near a
-    single core by the interpreter lock however many threads it runs."""
-
     completed: int = 0
     errors: int = 0
     cpu_seconds: float = 0.0
@@ -62,10 +56,6 @@ class PhaseOutcome:
 
 @dataclass(frozen=True)
 class PackedVectors:
-    """Query vectors as one float32 matrix, so a spawned load-generator process
-    receives a raw buffer once per pass in place of a pickled list of Python floats
-    several times its size."""
-
     vectors: np.ndarray
 
 
@@ -112,13 +102,6 @@ def _drive(
     collect: bool,
     capture_server: bool,
 ) -> _ThreadResult:
-    """One closed-loop worker. It sweeps the whole query set in order from an offset
-    unique to its id, so workers start on different queries yet each still cycles
-    through every one, issuing the next request the instant the previous returns
-    until the window closes. The worker drops a request still in flight when the
-    window closes, so a slow tail cannot inflate throughput. Every call is guarded,
-    so one failing request increments the error count and the worker carries on."""
-
     result = _ThreadResult()
     count = len(items)
     index = worker_id % count
@@ -160,11 +143,6 @@ def _drive_window(
     collect: bool,
     capture_server: bool,
 ) -> list[_ThreadResult]:
-    """This process's share of the closed loop for one window. Its threads spend
-    nearly all their time waiting on a socket, so they overlap in-flight requests
-    without competing for the interpreter lock; the parent adds processes to lift the
-    lock's ceiling on the request-building and response-parsing work between them."""
-
     deadline = perf_counter() + seconds
     with ThreadPoolExecutor(max_workers=threads) as pool:
         futures = [
@@ -191,11 +169,6 @@ def _worker(
     barrier,
     outbox,
 ) -> None:
-    """One load-generator process. It builds a separate driver, warms its connections
-    and whatever the driver loads lazily on the client side, then waits at the
-    barrier so every process opens its measured window together. A failure aborts the
-    barrier, which frees the parent to report it at once."""
-
     driver = None
     load: PreparedLoad | None = None
     try:
@@ -244,10 +217,6 @@ def _worker(
 
 
 def split_workers(concurrency: int, processes: int) -> list[int]:
-    """How many in-flight requests each process drives. `concurrency` keeps its
-    meaning as the total load offered, so a level measured across processes stays
-    comparable with the same level measured in one process."""
-
     count = max(1, min(processes, concurrency))
     base, extra = divmod(concurrency, count)
     return [base + (1 if index < extra else 0) for index in range(count)]
@@ -263,17 +232,6 @@ def run_phase(
     capture_server: bool,
     engine_cpu: CpuCounter | None,
 ) -> PhaseOutcome:
-    """Starts the load generator, releases every process into the measured window at
-    once, and collects what each reports. Warmup runs inside the processes that take
-    the measurement, so the measured window opens on connections the engine has
-    already accepted and no worker pays a handshake inside it.
-
-    The setup timeout has to cover everything a worker does before it reaches the
-    barrier: spawning, importing, building its driver, loading whatever that driver
-    embeds on the client side, and running the whole warmup window. `items` is what
-    `pack_items` returned for the query set, which is the plain list for a keyword
-    workload."""
-
     shares = split_workers(concurrency, processes)
     context = mp.get_context("spawn")
     barrier = context.Barrier(len(shares) + 1)

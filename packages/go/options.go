@@ -10,11 +10,8 @@ const (
 	noTimeout      = time.Duration(0)
 )
 
-// NoTimeout, set as Config.Timeout, makes the client wait for as long as the server takes on every try.
-// The context of each call still bounds it.
 const NoTimeout = time.Duration(-1)
 
-// CallOption changes one call. Pass any number of them last.
 type CallOption func(*callSettings)
 
 type callSettings struct {
@@ -23,15 +20,12 @@ type callSettings struct {
 	maxResponseBytes *int64
 }
 
-// WithTimeout makes the client wait this long for an answer on each try of this call, in place of
-// Config.Timeout. Zero or less waits for as long as the server takes, bounded only by the context.
 func WithTimeout(timeout time.Duration) CallOption {
 	return func(settings *callSettings) {
 		settings.timeout = &timeout
 	}
 }
 
-// WithHeader adds a header to this call, replacing a header of the same name from Config.Headers.
 func WithHeader(name, value string) CallOption {
 	return func(settings *callSettings) {
 		if settings.headers == nil {
@@ -41,9 +35,6 @@ func WithHeader(name, value string) CallOption {
 	}
 }
 
-// WithMaxResponseBytes makes the client stop reading the answer of this call past this many bytes and
-// fail with CLIENT_INVALID_RESPONSE, in place of Config.MaxResponseBytes. Zero reads whatever the
-// server sends.
 func WithMaxResponseBytes(limit int64) CallOption {
 	return func(settings *callSettings) {
 		settings.maxResponseBytes = &limit

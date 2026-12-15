@@ -14,15 +14,11 @@ use crate::error::Result;
 use crate::value::Value;
 use forms::form_error;
 
-/// Reads a file that engine 0.3.0 wrote, of the layout `layout`, which is `segment-file`, `snapshot-bundle`, or
-/// `index-snapshot`, and returns what a reader recovers from it as JSON: the stored documents of each partition,
-/// the parts of each vector field, and each numbered graph.
 #[doc(hidden)]
 pub fn read_earlier_file(layout: &str, bytes: &[u8]) -> Result<Value> {
     earlier::read_earlier_file(layout, bytes)
 }
 
-/// Reads a sample file of the conformance kind `kind`, such as `keyword-segment`, and returns its JSON form.
 pub fn read_sample(kind: &str, bytes: &[u8], storage: Option<&str>) -> Result<Value> {
     match kind {
         "vector-file" => vectors::read_vector_file(bytes, storage),
@@ -43,7 +39,6 @@ pub fn read_sample(kind: &str, bytes: &[u8], storage: Option<&str>) -> Result<Va
     }
 }
 
-/// Writes a file of the conformance kind `kind` from its JSON form.
 pub fn write_sample(kind: &str, form: &Value, storage: Option<&str>) -> Result<Vec<u8>> {
     let Value::Object(map) = form else {
         return Err(form_error("the form is not an object"));

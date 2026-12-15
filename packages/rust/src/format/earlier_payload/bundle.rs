@@ -8,19 +8,12 @@ use super::vector_parts::{EarlierVectorField, decode_vector_field, vector_fields
 
 const SNAPSHOT_BUNDLE_VERSION: f64 = 2.0;
 
-/// The snapshot bundle that engine 0.3.0 saved under `<indexName>/snapshot` on the snapshot-only tier.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SnapshotBundle {
-    /// The flat schema of the index.
     pub(crate) schema: Map,
-    /// The name of the index's language.
     pub(crate) language: String,
-    /// One version 2 partition payload for each partition, in partition order, for
-    /// [`decode_v2_documents`](super::decode_v2_documents) to read.
     pub(crate) partitions: Vec<Vec<u8>>,
-    /// Each vector field path with its parts and graphs, in the order that the reference reader walks them.
     pub(crate) vector_indexes: Vec<(String, EarlierVectorField)>,
-    /// The log position that the bundle covers for each partition.
     pub(crate) checkpoint: Vec<PartitionCheckpoint>,
 }
 
@@ -56,13 +49,6 @@ fn partitions_of(raw: Option<Value>) -> Result<Vec<Vec<u8>>> {
         .collect()
 }
 
-/// Reads the payload of a snapshot bundle that engine 0.3.0 wrote, after the caller has opened its envelope,
-/// with the checks of the reference reader in its order.
-///
-/// It raises `ENVELOPE_VERSION_MISMATCH` for a bundle of a layout other than 2, `SCHEMA_INVALID_TYPE` for a
-/// schema that names an unknown type, and `PERSISTENCE_LOAD_FAILED` for a bundle without a schema, a language,
-/// or a list of partition payloads, and for a malformed vector field. It leaves out each checkpoint entry that
-/// lacks a whole partition ID, log position, or primary term, as the reference reader does.
 pub(crate) fn decode_snapshot_bundle(payload: &[u8]) -> Result<SnapshotBundle> {
     let mut map = match decode_value(payload)? {
         Value::Object(map) => map,

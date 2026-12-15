@@ -55,23 +55,6 @@ def measure_latency(
     warmup_items: Sequence[Any] = (),
     prior_trips: Sequence[Trip] = (),
 ) -> dict[str, Any]:
-    """Latency for one query at a time. The caller supplies a closure that issues
-    a single query and returns the engine's SearchResponse, so keyword, vector,
-    and hybrid tracks all measure the same way and the vector closure runs at the
-    matched-recall operating point.
-
-    Client wall-clock and the query time that the engine reports come from the SAME
-    single call per sample, so the two are directly comparable. The engine-reported
-    time is the headline; the client round-trip is kept alongside. An engine that
-    exposes no server-side query time records the server set as absent (distinct
-    from a real 0 ms), never as zero.
-
-    The measurement sends `warmup_items` once, unrecorded, before the timed trips. `prior_trips`
-    are timed trips the caller already made over the same items at the same
-    operating point, which count towards the trip budget so a confirmation pass
-    is never repeated for its timings alone.
-    """
-
     for item in warmup_items:
         run_once(item)
 

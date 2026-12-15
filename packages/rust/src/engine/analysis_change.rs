@@ -30,8 +30,6 @@ fn recorded_pending(index: &IndexState) -> Option<PendingAnalysis> {
         .and_then(|log| log.metadata(index).pending_analysis)
 }
 
-/// Records `pending` as the analysis change that the index's metadata file holds, under the index's write lock so
-/// that no other metadata write of the index runs in between.
 pub(super) fn record_pending(index: &IndexState, pending: Option<PendingAnalysis>) -> Result<()> {
     let Some(log) = index.log() else {
         return Ok(());
@@ -75,8 +73,6 @@ pub(super) fn rebuild_event(
     }
 }
 
-/// The result of one rebuild, with the event that reports how it ended, which the caller raises once it frees the
-/// index's change slot, so that a listener of that event can start another change.
 pub(super) type Finished<T> = (T, Option<NarsilEvent>);
 
 pub(super) fn announce<T>(
@@ -100,9 +96,6 @@ fn changed_under_change(index_name: &str) -> NarsilError {
     )
 }
 
-/// Rebuilds the terms of `index` under `target` while the index keeps answering searches from its old terms, and
-/// switches to the new terms once they hold every write. A change of settings records `generation` as the
-/// analysis that the new terms come from, and `hold_before_switch` keeps the new terms aside until it returns.
 pub(super) fn rebuild_under(
     engine: &EngineInner,
     index: &IndexState,
@@ -184,8 +177,6 @@ pub(super) fn rebuild_under(
     (outcome, Some(event))
 }
 
-/// Goes on with the analysis change that `pending` records, keeping the record where the change fails, so that a
-/// later restart or rebuild tries it again.
 fn resume(
     engine: &EngineInner,
     index: &IndexState,
@@ -294,13 +285,10 @@ fn rebuild_index_analysis(engine: &EngineInner, index: &IndexState) -> Result<()
     )
 }
 
-/// Reports whether the metadata file of `index` records an analysis change that has not finished.
 pub(crate) fn has_pending_change(index: &IndexState) -> bool {
     recorded_pending(index).is_some()
 }
 
-/// Rebuilds the terms of the index called `name`, or finishes the analysis change that it records, and runs the
-/// rebuild again on the index that took the name where a close or a restore retired the index meanwhile.
 pub(crate) fn rebuild_named(engine: &EngineInner, name: &str) -> Result<()> {
     let mut reached = None;
     let outcome = announcing_epoch(engine, name, || {
@@ -315,8 +303,6 @@ pub(crate) fn rebuild_named(engine: &EngineInner, name: &str) -> Result<()> {
     outcome
 }
 
-/// Goes on with the analysis change that the metadata file of `index` records, on a separate thread, so that the
-/// engine finishes each change that it accepted before a restart or a close.
 pub(crate) fn resume_interrupted_change(engine: &Arc<EngineInner>, index: &Arc<IndexState>) {
     if recorded_pending(index).is_none() {
         return;
@@ -346,7 +332,6 @@ pub(crate) fn resume_interrupted_change(engine: &Arc<EngineInner>, index: &Arc<I
         });
 }
 
-/// Goes on with every analysis change that a restart interrupted, each on a separate thread.
 pub(crate) fn resume_interrupted_changes(engine: &Arc<EngineInner>) {
     for index in engine.index_list() {
         resume_interrupted_change(engine, &index);
@@ -354,20 +339,6 @@ pub(crate) fn resume_interrupted_changes(engine: &Arc<EngineInner>) {
 }
 
 impl Narsil {
-    /// Gives an index that matches text under new analysis settings, once the new terms answer every search.
-    ///
-    /// The engine builds the new terms beside the old ones while searches keep matching under the old settings and
-    /// writes keep arriving, and each search matches under one set of settings. A durable engine first records the
-    /// change in the index's metadata, then commits a checkpoint of the new terms as it switches, and goes on with
-    /// the change after a restart at any point before that checkpoint. A change to the settings that the index
-    /// already holds completes with no rebuild, and a later change stops one that runs.
-    ///
-    /// Fails with `LANGUAGE_NOT_SUPPORTED` for an unknown language, with `CONFIG_INVALID` for an unregistered
-    /// name, a stop word function, or a synonym word that breaks the synonym rules under the new settings, with
-    /// `ANALYSIS_CHANGE_REPLACED` where a later change replaces this one, with `PARTITION_REBALANCING_BACKPRESSURE`
-    /// during a rebalance, with `ANALYSIS_REBUILD_MEMORY_EXCEEDED` where a second copy of the index's terms would
-    /// pass the process's memory limit, and with `PERSISTENCE_SAVE_FAILED` where the checkpoint fails, which
-    /// leaves the old terms answering.
     pub fn change_analysis(&self, index: &str, change: &AnalysisChange) -> Result<()> {
         let mut reached = None;
         let outcome = announcing_epoch(&self.inner, index, || {
@@ -385,11 +356,6 @@ impl Narsil {
         outcome.map(|_| ())
     }
 
-    /// Rebuilds the terms of an index whose results report `analysis_stale`, under the analysis that its settings
-    /// give now, and finishes an analysis change that a restart interrupted. An index whose terms are current
-    /// returns at once.
-    ///
-    /// Fails as [`Narsil::change_analysis`] does.
     pub fn rebuild_analysis(&self, index: &str) -> Result<()> {
         rebuild_named(&self.inner, index)
     }

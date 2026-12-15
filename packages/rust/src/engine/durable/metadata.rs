@@ -34,7 +34,6 @@ fn now_ms() -> f64 {
         .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
 }
 
-/// Returns the metadata that a new durable index starts from, which records the analysis that built its terms.
 pub(crate) fn created_metadata(name: &str, language: &Language) -> IndexMetadata {
     let mut metadata = IndexMetadata::new(name, Map::new());
     metadata.analysis_revision = Some(language.revision().to_string());
@@ -133,8 +132,6 @@ fn stop_word_list(words: &HashSet<String>) -> Vec<String> {
     list
 }
 
-/// Builds the metadata that a durable index writes, keeping from `base` every recorded fact that its configuration
-/// does not hold.
 pub(crate) fn metadata_of(index: &IndexState, base: &IndexMetadata) -> IndexMetadata {
     let config = &*index.config();
     let layout = index.partitions();
@@ -241,7 +238,6 @@ fn restored_embedding(embedding: &EmbeddingMetadata) -> EmbeddingConfig {
     }
 }
 
-/// Rebuilds the configuration that a stored index was created with, as every Narsil engine reads it back.
 pub(crate) fn config_of(metadata: &IndexMetadata) -> Result<IndexConfig> {
     let mut config = IndexConfig::new(Value::Object(nest_schema(&metadata.schema)));
     config.language = Some(metadata.language.clone());

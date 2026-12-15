@@ -12,11 +12,6 @@ use crate::coordinator::types::{IndexMetadataEvent, SchemaEvent};
 use crate::error::ClusterResult;
 
 impl EtcdCoordinator {
-    /// Returns the bytes stored under `key`, or `None` where etcd holds none.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn get(&self, key: &str) -> ClusterResult<Option<Vec<u8>>> {
         self.timed("get", async {
             self.inner.ensure_open()?;
@@ -29,13 +24,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Writes `value` under `key` only while `key` holds `expected`, or while it holds nothing where `expected` is
-    /// `None`, and returns whether etcd took the write.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the request would pass `max_request_bytes`, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn compare_and_set(
         &self,
         key: &str,
@@ -67,11 +55,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Deletes `key`.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn delete(&self, key: &str) -> ClusterResult<()> {
         self.timed("delete", async {
             self.inner.ensure_open()?;
@@ -83,12 +66,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Returns the schema stored for `index_name`, or `None` where etcd holds none.
-    ///
-    /// # Errors
-    ///
-    /// Fails where the stored schema is not MessagePack, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be
-    /// reached.
     pub async fn schema(&self, index_name: &str) -> ClusterResult<Option<Value>> {
         self.timed("getSchema", async {
             self.inner.ensure_open()?;
@@ -105,12 +82,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Stores `schema` for `index_name`.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the request would pass `max_request_bytes`, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn put_schema(&self, index_name: &str, schema: &Value) -> ClusterResult<()> {
         self.timed("putSchema", async {
             self.inner.ensure_open()?;
@@ -127,11 +98,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Deletes the schema of `index_name`.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn drop_schema(&self, index_name: &str) -> ClusterResult<()> {
         self.timed("dropSchema", async {
             self.inner.ensure_open()?;
@@ -143,11 +109,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Returns the name of every index with a stored schema, in code point order.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn list_schemas(&self) -> ClusterResult<Vec<String>> {
         self.timed("listSchemas", async {
             self.inner.ensure_open()?;
@@ -170,13 +131,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Calls `handler` with every schema that is written or dropped from now on, until the returned handle stops
-    /// the watch.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown or where 64 watches already run, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn watch_schemas<F>(&self, handler: F) -> ClusterResult<WatchHandle>
     where
         F: Fn(SchemaEvent) + Send + Sync + 'static,
@@ -209,13 +163,6 @@ impl EtcdCoordinator {
         watch_prefix(&self.inner, prefix, handlers).await
     }
 
-    /// Calls `handler` with every change to the stored configuration of an index from now on, until the returned
-    /// handle stops the watch.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown or where 64 watches already run, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn watch_index_metadata<F>(&self, handler: F) -> ClusterResult<WatchHandle>
     where
         F: Fn(IndexMetadataEvent) + Send + Sync + 'static,

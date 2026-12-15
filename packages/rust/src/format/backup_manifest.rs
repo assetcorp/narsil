@@ -16,76 +16,47 @@ const MAX_BACKUP_FILE_PATH_LENGTH: usize = 1_024;
 const MAX_HISTORY_FILE_BYTES: u64 = 16_777_216;
 const SHA256_HEX_DIGITS: usize = 64;
 
-/// A file of a cluster backup, stored under the SHA-256 of its bytes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredFile {
-    /// The SHA-256 of the file's bytes, as 64 lowercase hexadecimal digits.
     pub sha256: String,
-    /// The file's length in bytes.
     pub bytes: u64,
 }
 
-/// A file that a partition of a cluster backup lists, under its key without the leading `<indexName>/`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListedFile {
-    /// The file's key without the leading `<indexName>/`.
     pub key: String,
-    /// Where the store holds the file's bytes.
     pub file: StoredFile,
 }
 
-/// One partition of a cluster backup.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupPartition {
-    /// The partition's id.
     pub partition_id: u64,
-    /// The sequence number of the newest write that the partition's files hold.
     pub last_seq_no: f64,
-    /// The partition's segment manifest.
     pub manifest: StoredFile,
-    /// Every file that the partition's manifest lists, in its order.
     pub files: Vec<ListedFile>,
 }
 
-/// The rules that placed the partitions of a backed up index.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupConstraints {
-    /// Whether the cluster spreads each partition's copies across zones.
     pub zone_awareness: bool,
-    /// The node attribute that holds a node's zone.
     pub zone_attribute: String,
-    /// The most copies that one node holds, or `None` for no limit.
     pub max_shards_per_node: Option<f64>,
 }
 
-/// The manifest of a cluster backup, which the store holds under `<keyPrefix>/backups/<backupName>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupManifest {
-    /// The backup's name.
     pub name: String,
-    /// The UUID of the cluster that took the backup.
     pub cluster_uuid: String,
-    /// The index that the backup holds.
     pub index_name: String,
-    /// When the backup started, in milliseconds since the Unix epoch.
     pub started_at: f64,
-    /// When the controller wrote the manifest, in milliseconds since the Unix epoch.
     pub completed_at: f64,
-    /// The index's partition count.
     pub partition_count: u64,
-    /// The index's sync epoch where device sync was on.
     pub sync_epoch: Option<String>,
-    /// `sync` or `changes` for a backup that device sync or change capture took.
     pub taken_by: Option<String>,
-    /// The index's replication factor.
     pub replication_factor: f64,
-    /// The rules that placed the index's partitions.
     pub constraints: BackupConstraints,
-    /// The index configuration payload.
     pub config: StoredFile,
-    /// The query history files, where the backup holds them.
     pub query_history: Option<Vec<StoredFile>>,
-    /// One entry for each partition, in partition id order.
     pub partitions: Vec<BackupPartition>,
 }
 
@@ -119,11 +90,6 @@ fn is_safe_file_key(key: &str) -> bool {
     key.encode_utf16().count() <= MAX_BACKUP_FILE_PATH_LENGTH && key.split('/').all(is_path_segment)
 }
 
-/// Returns the stored file that `value` describes as a backup manifest holds it.
-///
-/// # Errors
-///
-/// Fails with `BACKUP_DAMAGED`, naming `backup_name`, where `value` lacks a SHA-256 digest or a valid length.
 pub fn stored_file(value: Option<&Value>, backup_name: &str) -> Result<StoredFile> {
     let map = value.and_then(Value::as_object);
     let sha256 = map
@@ -160,12 +126,6 @@ fn listed_file(value: &Value, backup_name: &str) -> Result<ListedFile> {
     }
 }
 
-/// Returns the partition entry that `value` describes as a backup manifest holds it.
-///
-/// # Errors
-///
-/// Fails with `BACKUP_DAMAGED`, naming `backup_name`, where the entry breaks a rule of a backup manifest, such as
-/// a partition id of `partition_count` or more, an unsafe key, or one key listed twice.
 pub fn backup_partition(
     value: &Value,
     backup_name: &str,
@@ -312,12 +272,6 @@ pub(crate) fn backup_manifest_from_wire(raw: &Value, backup_name: &str) -> Resul
     })
 }
 
-/// Returns the manifest of the backup `backup_name` that `bytes` hold.
-///
-/// # Errors
-///
-/// Fails with `BACKUP_DAMAGED` where the bytes fail to decode or break a rule of a backup manifest, such as a
-/// name other than `backup_name`.
 pub fn decode_backup_manifest(bytes: &[u8], backup_name: &str) -> Result<BackupManifest> {
     let what = format!("manifest of backup '{backup_name}'");
     let expected = Expectation {

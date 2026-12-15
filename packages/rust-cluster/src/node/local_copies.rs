@@ -28,16 +28,6 @@ impl ClusterNode {
         }
     }
 
-    /// Returns the document stored under `document_id` in this node's copy of `index_name`, vectors included, or
-    /// `None` where the copy holds none.
-    ///
-    /// The answer comes from this node alone, so it can lag the partition's primary.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `INDEX_ORPHANED` while the copy is orphaned, with `INDEX_NOT_FOUND` where the node holds no copy
-    /// of the index, with `CONFIG_INVALID` on a node without the `data` role, with `NODE_NOT_READY` before the node
-    /// has joined, and with `NODE_NOT_JOINED` after it shut down.
     pub async fn local_document(
         &self,
         index_name: &str,
@@ -48,18 +38,6 @@ impl ClusterNode {
             .await
     }
 
-    /// Deletes this node's orphaned copy of `index_name` and its stored data, after which the node answers for
-    /// that name again.
-    ///
-    /// The call changes nothing in the cluster, so an index of the same name on other nodes keeps its documents.
-    /// Absent metadata can follow from a coordinator restored from a backup, in which case the orphaned copy can be
-    /// the only one left, so drop it only once you know that you don't need it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the node holds no orphaned copy of that name or holds no `data` role, with
-    /// `NODE_NOT_READY` before the node has joined, with `NODE_NOT_JOINED` after it shut down, and with the
-    /// engine's error where it cannot delete the copy.
     pub async fn drop_orphaned_copy(&self, index_name: &str) -> ClusterResult<()> {
         self.joined_data_role()?
             .drop_orphaned_copy(index_name)

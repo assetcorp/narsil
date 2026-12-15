@@ -60,13 +60,6 @@ def _class_name(index: str) -> str:
 
 
 class WeaviateDriver:
-    """Dedicated vector database. Indexes the shared dense vectors in HNSW with
-    `vectorizer: none`. Hybrid combines the BM25 that Weaviate runs over the text property
-    with the dense vector through the `hybrid` operator (rankedFusion, the
-    reciprocal-rank family, alpha 0.5). Weaviate's HNSW exploration factor `ef` is
-    a class-level setting, so the harness's per-query value is applied by updating
-    the class config when it changes."""
-
     def __init__(self, engine: EngineConfig, bm25: BM25Params) -> None:
         self.name = engine.name
         self.run_tag = engine.run_tag
@@ -86,10 +79,6 @@ class WeaviateDriver:
         self._ef_cache: dict[str, int] = {}
 
     def set_vector_profile(self, profile: str) -> None:
-        """Adopts a profile the driver did not itself create the class under, so a
-        load-generator process searching a class another process built asks for the
-        same precision the run tuned to."""
-
         self._vector_profile = profile
 
     def close(self) -> None:
@@ -247,10 +236,6 @@ class WeaviateDriver:
         return {"index_size_bytes": None, "raw": response.json()}
 
     def build_identity(self) -> dict | None:
-        """Weaviate's meta endpoint reports a semver version but no git build hash,
-        so the recorded image digest carries the commit-level identity. A failure
-        degrades to None."""
-
         try:
             response = self._client.get("/v1/meta")
             if not response.is_success:

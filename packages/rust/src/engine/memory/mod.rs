@@ -26,7 +26,6 @@ use macos as platform;
 #[cfg(windows)]
 use windows as platform;
 
-/// The resident memory of this process that no file backs, and the memory that it may use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProcessMemory {
     pub(crate) process_bytes: u64,
@@ -39,8 +38,6 @@ impl ProcessMemory {
     }
 }
 
-/// Reads the resident memory of this process that no file backs and its limit, or returns `None` on a system that
-/// reports neither.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) fn read_process_memory() -> Option<ProcessMemory> {
     let process_bytes = platform::process_bytes()?;
@@ -56,8 +53,6 @@ pub(crate) fn read_process_memory() -> Option<ProcessMemory> {
     None
 }
 
-/// Reads the whole resident memory of this process, file-backed pages included, or returns `None` on a system
-/// that reports none.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) fn read_resident_bytes() -> Option<u64> {
     platform::resident_bytes()
@@ -68,8 +63,6 @@ pub(crate) fn read_resident_bytes() -> Option<u64> {
     None
 }
 
-/// Hands the allocator's free pages back to the system where the allocator allows it, and reports whether any
-/// went back.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) fn release_free_pages() -> bool {
     platform::release_free_pages()

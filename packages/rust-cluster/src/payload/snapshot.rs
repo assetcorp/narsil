@@ -1,7 +1,6 @@
 use super::fields::{Field, fields_of};
 use crate::wire::{write_bin, write_map_header, write_str, write_uint};
 
-/// The `ReplicationSnapshotHeader` that a `replication.snapshot_start` carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SnapshotHeader {
     pub(crate) last_seq_no: u64,
@@ -11,7 +10,6 @@ pub(crate) struct SnapshotHeader {
     pub(crate) checksum: u64,
 }
 
-/// The fields of a `replication.snapshot_start` whose values hold the types that the payload declares.
 pub(crate) struct SnapshotStart {
     pub(crate) header: Option<SnapshotHeader>,
     pub(crate) header_shaped: bool,
@@ -19,7 +17,6 @@ pub(crate) struct SnapshotStart {
     pub(crate) sync_session: Option<Option<String>>,
 }
 
-/// A later payload of a snapshot answer, by the keys that it holds.
 pub(crate) enum SnapshotPart<'a> {
     Chunk {
         partition_id: Option<u64>,

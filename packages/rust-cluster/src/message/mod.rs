@@ -6,8 +6,6 @@ use crate::error::{ClusterError, ClusterResult, codes};
 use crate::wire::{self, Reader};
 use crate::wire_size;
 
-/// The `type` of the message that a carrier sends in place of an answer where its listener failed or where it
-/// could not decode the request.
 pub const CARRIER_ERROR_TYPE: &str = "error";
 
 fn carrier_error_text(payload: &[u8]) -> String {
@@ -18,29 +16,21 @@ fn carrier_error_text(payload: &[u8]) -> String {
     String::from_utf8_lossy(&payload[..end]).into_owned()
 }
 
-/// The suffix that a node adds to a request's `type` to name its refusal of that request.
 pub const ERROR_TYPE_SUFFIX: &str = ".error";
 
-/// The message types of `packages/spec/distribution/transport.md`.
 pub mod message_types;
 
 pub(crate) use message_types::is_specified as is_specified_message_type;
 
-/// One message between two cluster nodes, whose payload holds the MessagePack body that its `type` defines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransportMessage {
-    /// What the message is, such as `cluster.ping`.
     pub message_type: String,
-    /// The node id of the sender.
     pub source_id: String,
-    /// The id that pairs an answer with its request.
     pub request_id: String,
-    /// The encoded body.
     pub payload: Bytes,
 }
 
 impl TransportMessage {
-    /// Returns a message with the four envelope fields.
     pub fn new(
         message_type: impl Into<String>,
         source_id: impl Into<String>,
@@ -55,8 +45,6 @@ impl TransportMessage {
         }
     }
 
-    /// Reports whether an answer is a failure: a carrier error, a refusal whose type ends in `.error`, or a payload
-    /// that holds `error: true`.
     pub fn is_failure(&self) -> bool {
         if self.message_type == CARRIER_ERROR_TYPE || self.message_type.ends_with(ERROR_TYPE_SUFFIX)
         {
@@ -68,8 +56,6 @@ impl TransportMessage {
         )
     }
 
-    /// Returns the failure that an answer carries, reading the code and message of a refusal payload and the
-    /// UTF-8 text of a carrier error, or `None` for a successful answer.
     pub fn failure(&self) -> Option<ClusterError> {
         if !self.is_failure() {
             return None;
@@ -126,7 +112,6 @@ pub(crate) fn encode_message_into(out: &mut Vec<u8>, message: &TransportMessage)
     wire::write_bin(out, &message.payload);
 }
 
-/// Returns the MessagePack encoding of `message`, which both carriers send as the envelope.
 pub fn encode_message(message: &TransportMessage) -> Vec<u8> {
     let mut out = Vec::with_capacity(encoded_message_len(message));
     encode_message_into(&mut out, message);
@@ -140,12 +125,6 @@ fn undecodable(reason: &str) -> ClusterError {
     )
 }
 
-/// Returns the message that `bytes` holds, slicing the payload out of `bytes` without a copy.
-///
-/// # Errors
-///
-/// Fails with `TRANSPORT_DECODE_FAILED` where the bytes are not one MessagePack map that holds a string `type`,
-/// `sourceId`, and `requestId` and a binary `payload`.
 pub fn decode_message(bytes: &Bytes) -> ClusterResult<TransportMessage> {
     let mut reader = Reader::new(bytes);
     let malformed = |_| undecodable("the envelope is not valid MessagePack");
@@ -186,8 +165,6 @@ pub fn decode_message(bytes: &Bytes) -> ClusterResult<TransportMessage> {
     }
 }
 
-/// Returns the error payload of a refusal, `{ error: true, code, message }` with `details` where the error holds
-/// any.
 pub fn encode_error_payload(error: &ClusterError) -> Bytes {
     let mut reply = Map::with_capacity(4);
     reply.insert("error", Value::Bool(true));
@@ -203,7 +180,6 @@ pub fn encode_error_payload(error: &ClusterError) -> Bytes {
     Bytes::from(encode_msgpack(&Value::Object(reply)).unwrap_or_default())
 }
 
-/// Returns the refusal of `request` that `node_id` sends, typed as the request's type followed by `.error`.
 pub fn refusal(
     request: &TransportMessage,
     node_id: &str,

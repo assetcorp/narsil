@@ -60,7 +60,6 @@ fn keyword_payload_of(form: &Map) -> Result<Map> {
     Ok(payload)
 }
 
-/// Writes a paged keyword segment file from its JSON form, laying out its sections as a checkpoint does.
 pub(crate) fn write_paged_segment(form: &Map) -> Result<Vec<u8>> {
     let header = header_from_form(form)?;
     if header.version != PAGED_SEGMENT_ENVELOPE_VERSION

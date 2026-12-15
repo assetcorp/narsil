@@ -76,9 +76,6 @@ fn task_information<T>(flavor: u32, info: &mut T) -> bool {
     outcome == KERN_SUCCESS && usize::try_from(count).is_ok_and(|filled| filled >= words)
 }
 
-/// Returns the resident memory of this process less the pages that files back, which the task's VM information
-/// reports as its `external` memory, and returns the whole resident size where the kernel answers no VM
-/// information.
 pub(super) fn process_bytes() -> Option<u64> {
     let mut vm = TaskVmInfoRevisionZero::default();
     if task_information(TASK_VM_INFO, &mut vm) && vm.resident_size > 0 {
@@ -88,13 +85,11 @@ pub(super) fn process_bytes() -> Option<u64> {
     task_information(MACH_TASK_BASIC_INFO, &mut basic).then_some(basic.resident_size)
 }
 
-/// Returns the whole resident size of this process, file-backed pages included.
 pub(super) fn resident_bytes() -> Option<u64> {
     let mut basic = MachTaskBasicInfo::default();
     task_information(MACH_TASK_BASIC_INFO, &mut basic).then_some(basic.resident_size)
 }
 
-/// Returns the machine's memory, which bounds a process on macOS.
 pub(super) fn limit_bytes(_process_bytes: u64) -> Option<u64> {
     let mut bytes: u64 = 0;
     let mut length = std::mem::size_of::<u64>();

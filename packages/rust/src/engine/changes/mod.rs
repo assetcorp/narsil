@@ -14,7 +14,6 @@ use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 use hold::HeldRun;
 
-/// The kind of work that rebuilds an index's partitions while the index keeps answering searches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChangeKind {
     Rebalance,
@@ -37,8 +36,6 @@ struct Slot {
     latest_claim: u64,
 }
 
-/// The one change of an index's partitions that may run at a time, with the IDs of the documents that writes
-/// touched while it ran, which the change applies to its new partitions before they replace the old ones.
 #[derive(Default)]
 pub(crate) struct LayoutChanges {
     slot: Mutex<Slot>,
@@ -74,7 +71,6 @@ fn busy(kind: ChangeKind, running: ChangeKind, index_name: &str) -> NarsilError 
     }
 }
 
-/// Returns the error that a change of an index's analysis ends with once a later change or a restore replaces it.
 pub(crate) fn replaced(index_name: &str) -> NarsilError {
     NarsilError::new(
         ErrorCode::ANALYSIS_CHANGE_REPLACED,
@@ -92,10 +88,6 @@ impl LayoutChanges {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Claims the slot for a change of `kind`. A rebalance fails with `PARTITION_REBALANCING_BACKPRESSURE` while
-    /// any change runs. An analysis change fails that way during a rebalance, and otherwise waits for the analysis
-    /// change that runs. With `stops_running`, it first asks that change to stop, and fails with
-    /// `ANALYSIS_CHANGE_REPLACED` where a later claim of that sort arrives while it waits.
     pub(crate) fn claim(
         &self,
         kind: ChangeKind,
@@ -147,10 +139,6 @@ impl LayoutChanges {
         Ok(ChangeTicket { changes: self })
     }
 
-    /// Holds the slot for a close of the index once no change runs, so that no rebuild starts while the index
-    /// closes. With `waits` false, returns `None` at once where a change runs. Fails with
-    /// `PARTITION_REBALANCING_BACKPRESSURE` where the change that runs belongs to the calling thread, which a
-    /// listener of that change would otherwise wait for forever.
     pub(crate) fn hold_for_close(
         &self,
         index_name: &str,
@@ -184,10 +172,6 @@ impl LayoutChanges {
         Ok(Some(ChangeTicket { changes: self }))
     }
 
-    /// Holds the slot for a restore that replaces the index, once the rebuild or the rebalance that runs has
-    /// stopped at the next point where it checks, so that neither reads the index's files while the restore moves
-    /// them. Returns `None` at once where a close holds the slot, because the close waits for the name that the
-    /// restore holds, or where the change that runs belongs to the calling thread.
     pub(crate) fn hold_for_restore(&self) -> Option<ChangeTicket<'_>> {
         let mut slot = self.slot();
         let caller = std::thread::current().id();
@@ -215,7 +199,6 @@ impl LayoutChanges {
         Some(ChangeTicket { changes: self })
     }
 
-    /// Reports whether a change of `kind` runs on the index.
     pub(crate) fn runs(&self, kind: ChangeKind) -> bool {
         self.slot()
             .running
@@ -229,13 +212,10 @@ impl LayoutChanges {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Returns the analysis change whose new terms wait for the controller's release, if one runs.
     pub(crate) fn held_run(&self) -> Option<Arc<HeldRun>> {
         self.held().clone()
     }
 
-    /// Records `run` as the held analysis change of the index, unless the held change of the index already builds
-    /// the same pending change. Returns the run that the index holds afterwards, with the run that `run` replaced.
     pub(crate) fn hold_run(&self, run: Arc<HeldRun>) -> (Arc<HeldRun>, Option<Arc<HeldRun>>) {
         let mut held = self.held();
         if let Some(current) = held.as_ref()
@@ -247,7 +227,6 @@ impl LayoutChanges {
         (run, replaced)
     }
 
-    /// Forgets `run` where it is the held analysis change of the index.
     pub(crate) fn forget_held_run(&self, run: &Arc<HeldRun>) {
         let mut held = self.held();
         if held
@@ -258,14 +237,10 @@ impl LayoutChanges {
         }
     }
 
-    /// Reports whether a rebalance runs on the index.
     pub(crate) fn is_rebalancing(&self) -> bool {
         self.runs(ChangeKind::Rebalance)
     }
 
-    /// Returns the number of partitions that sets the index's capacity while it holds `current` partitions: the
-    /// smaller of `current` and the target of a running rebalance, so that every write that the engine accepts
-    /// fits the new partitions.
     pub(crate) fn capacity_partitions(&self, current: usize) -> usize {
         match self.rebalance_target.load(Ordering::Acquire) {
             0 => current,
@@ -273,9 +248,6 @@ impl LayoutChanges {
         }
     }
 
-    /// Records that a write touches `id`, while the writer holds the index's write lock and before the write
-    /// applies. Fails with `PARTITION_REBALANCING_BACKPRESSURE` where a rebalance already holds the most writes
-    /// that it queues.
     pub(crate) fn track_write(&self, id: &str) -> Result<()> {
         if !self.tracking.load(Ordering::Acquire) {
             return Ok(());
@@ -299,20 +271,17 @@ impl LayoutChanges {
     }
 }
 
-/// The claim of one running change, which frees the slot when it drops.
 pub(crate) struct ChangeTicket<'a> {
     changes: &'a LayoutChanges,
 }
 
 impl ChangeTicket<'_> {
-    /// Records `target` as the partition count that the running rebalance moves the index to.
     pub(crate) fn set_rebalance_target(&self, target: usize) {
         self.changes
             .rebalance_target
             .store(target, Ordering::Release);
     }
 
-    /// Starts recording the IDs that writes touch, while the caller holds the index's write lock.
     pub(crate) fn start_tracking(&self) {
         if let Some(running) = self.changes.slot().running.as_mut() {
             running.tracking = true;
@@ -320,7 +289,6 @@ impl ChangeTicket<'_> {
         self.changes.tracking.store(true, Ordering::Release);
     }
 
-    /// Reports whether a later claim asked this change to stop.
     pub(crate) fn stopped(&self) -> bool {
         self.changes
             .slot()
@@ -329,7 +297,6 @@ impl ChangeTicket<'_> {
             .is_some_and(|running| running.stopped)
     }
 
-    /// Takes the IDs that writes touched since the last call, in no set order.
     pub(crate) fn drain(&self) -> Vec<String> {
         let mut slot = self.changes.slot();
         let Some(running) = slot.running.as_mut() else {

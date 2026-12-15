@@ -24,8 +24,6 @@ pub(crate) struct PrefixHandlers {
     pub(crate) delete: DeleteHandler,
 }
 
-/// A running watch, which delivers every change under its prefix until [`WatchHandle::stop`] ends it or the
-/// coordinator shuts down. Dropping the handle leaves the watch running.
 pub struct WatchHandle {
     stop: watch::Sender<bool>,
 }
@@ -44,7 +42,6 @@ impl Drop for WatchSlot {
 }
 
 impl WatchHandle {
-    /// Ends the watch, after which its handler receives no further change.
     pub fn stop(self) {
         self.stop.send_replace(true);
     }

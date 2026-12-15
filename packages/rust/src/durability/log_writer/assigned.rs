@@ -5,8 +5,6 @@ use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 
 impl PartitionLog {
-    /// Appends `writes` under `primary_term`, numbered from `first_seq_no`, which must follow the last record of
-    /// the log, so that the log keeps the numbers and the term that the partition's primary assigned.
     pub(crate) fn append_assigned(
         &self,
         directory: &DurableDirectory,

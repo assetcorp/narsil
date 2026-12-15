@@ -11,7 +11,6 @@ fn stored(checked: &Checked) -> Option<(&str, &Map)> {
     Some((candidate.id.as_str(), candidate.document.as_ref()?))
 }
 
-/// The memory that a primary reserves for its writes, a group of documents at a time, as a batch write does.
 pub(super) struct PrimaryRoom<'a> {
     projection: WriteProjection<'a>,
     positions: Vec<usize>,
@@ -60,7 +59,6 @@ impl<'a> PrimaryRoom<'a> {
         }
     }
 
-    /// Makes room for the write at `at` of `writes`, which holds until the call after the last write of its group.
     pub(super) fn reserve(
         &mut self,
         at: usize,

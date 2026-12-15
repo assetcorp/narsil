@@ -47,13 +47,6 @@ fn materialised_entries(entries: &[SegmentEntry]) -> Result<Option<Vec<SegmentEn
     Ok(Some(whole))
 }
 
-/// Builds one keyword segment payload from the live documents of `entries`, oldest segment first, laid out as the
-/// reference merge lays one out: documents numbered in segment order, tokens in code point order, and every column
-/// and table counted over the kept documents alone. The payload holds no tombstones and no write records.
-///
-/// Raises `PERSISTENCE_SAVE_FAILED` where the merged segment would hold more documents, field names, postings, or
-/// bytes than its layout can number, and `PARTITION_CORRUPTED` where two live documents share an ID or a segment
-/// contradicts itself.
 pub(crate) fn merge_segments(
     entries: &[SegmentEntry],
     schema: &CompiledSchema,
@@ -106,8 +99,6 @@ pub(crate) fn merge_segments(
     })
 }
 
-/// Builds the keyword segment payload of one segment's live documents, so that a frozen segment opened on it
-/// answers every search as `entry` does. A freeze is a merge of that one segment.
 pub(crate) fn freeze_segment(
     entry: &SegmentEntry,
     schema: &CompiledSchema,

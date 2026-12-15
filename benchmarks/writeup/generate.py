@@ -1,17 +1,3 @@
-"""Generate the numbers in BENCHMARKS.md and in the READMEs from the latest recorded run of each suite.
-
-Each page is hand-written prose with generated regions marked by HTML comments. This
-tool replaces the text between each `<!-- BENCH:<id> START -->` and its matching END
-marker, so the narrative stays human while every table, figure, and quoted number comes
-from the recorded runs. With `--check` it verifies that every committed page matches a
-fresh generation, that every figure the benchmark page embeds is committed, and, where
-matplotlib is installed, that every committed figure matches a fresh drawing of its run,
-exiting non-zero on any difference, which is what continuous integration runs.
-
-    python3 benchmarks/writeup/generate.py            # rewrite the pages in place
-    python3 benchmarks/writeup/generate.py --check     # fail if a page or a figure is out of date
-"""
-
 from __future__ import annotations
 
 import re

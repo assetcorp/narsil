@@ -1,11 +1,3 @@
-"""Build the embedded (in-process) section of the writeup from the in-process results.
-
-The in-process suite records one `results.json` per run and no comparison
-document, so the values here come straight from its tier objects: `tiers.textOnly`
-for indexing and query speed, `relevanceQuality` for ranking, and `vectorRelevance`
-for the embedded vector index.
-"""
-
 from __future__ import annotations
 
 from best_marks import best_text, marked

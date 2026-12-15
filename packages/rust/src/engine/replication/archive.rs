@@ -11,17 +11,6 @@ use crate::format::archive::{ArchiveSource, write_snapshot_archive};
 use crate::value::Value;
 
 impl PartitionCopies<'_> {
-    /// Writes the snapshot archive of one partition of a cluster copy to `out` and returns the position of the
-    /// copy that the archive holds, as a primary sends it to a replica whose gap its log no longer covers.
-    ///
-    /// The archive holds the index configuration and a checkpoint that lists this partition alone and no graph
-    /// part: one segment of its documents with each document's write record, the copy's term history, and one
-    /// vector file per field with the vectors of this partition's documents alone. The engine builds the files in
-    /// memory while it holds the index's write lock, so that every part describes the copy at the returned
-    /// position, and it writes `out` once it lets the lock go.
-    ///
-    /// Fails with the partition's failure where the copy failed, with `CONFIG_INVALID` where the index is not a
-    /// cluster copy or holds no such partition, and with `PERSISTENCE_SAVE_FAILED` where `out` refuses the bytes.
     pub fn archive_partition(
         &self,
         index: &str,
@@ -51,18 +40,6 @@ impl PartitionCopies<'_> {
         Ok(archive.position)
     }
 
-    /// Replaces one partition of a cluster copy with the snapshot archive that the partition's primary sent, and
-    /// numbers the copy's next entry after `position`, the position that the archive's header gives.
-    ///
-    /// The engine reads and checks every file of the archive, and decodes every document, before the partition
-    /// changes, and the other partitions keep serving meanwhile. It then removes the partition's documents, vectors,
-    /// log, and records, puts the archive's in their place, and saves the copy. Where the archive's terms came from
-    /// another analysis revision, the index reports its analysis stale until it rebuilds its terms.
-    ///
-    /// Fails with `PERSISTENCE_LOAD_FAILED` where the archive is malformed or describes another partition, schema,
-    /// analysis, or position, with `RESTORE_MEMORY_EXCEEDED` where its files would pass the process's memory limit,
-    /// and with `CONFIG_INVALID` where the index is not a cluster copy. A failure after the partition changed leaves
-    /// the partition failed.
     pub fn restore_partition(
         &self,
         index: &str,

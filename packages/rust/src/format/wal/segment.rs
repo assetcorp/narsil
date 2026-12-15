@@ -8,9 +8,7 @@ pub(crate) const RECORD_LENGTH_BYTES: usize = 4;
 pub(crate) const FRAME_CRC_BYTES: usize = 4;
 pub(crate) const WAL_FORMAT_VERSION_AT: usize = 4;
 
-/// The log framing version of a segment that holds no entry with a previous document.
 pub(crate) const WAL_FORMAT_VERSION: u8 = 1;
-/// The log framing version of a segment that can hold entries with a previous document.
 pub(crate) const WAL_FORMAT_VERSION_WITH_PREVIOUS_DOCUMENT: u8 = 2;
 
 pub(crate) fn segment_header(version: u8) -> [u8; SEGMENT_HEADER_BYTES] {
@@ -20,7 +18,6 @@ pub(crate) fn segment_header(version: u8) -> [u8; SEGMENT_HEADER_BYTES] {
     header
 }
 
-/// Returns the log framing version that a segment's header gives, or `None` for a segment shorter than its header.
 pub(crate) fn segment_version(data: &[u8]) -> Option<u8> {
     (data.len() >= SEGMENT_HEADER_BYTES).then(|| data[WAL_FORMAT_VERSION_AT])
 }
@@ -141,7 +138,6 @@ fn frame_at(data: &[u8], offset: usize, limit: usize) -> Result<Frame<'_>> {
     Ok(Frame { payload, end })
 }
 
-/// Reads every record of the durable region, raising `PERSISTENCE_WAL_CORRUPT` for any damage inside it.
 pub(crate) fn read_durable_region(
     data: &[u8],
     durable_byte_length: usize,
@@ -189,7 +185,6 @@ pub(crate) fn read_durable_region(
     Ok(entries)
 }
 
-/// Reads the records past the durable region up to the first damaged or out-of-order record.
 pub(crate) fn read_tail(
     data: &[u8],
     durable_byte_length: usize,

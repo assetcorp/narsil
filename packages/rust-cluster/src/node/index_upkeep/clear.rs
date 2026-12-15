@@ -85,17 +85,6 @@ impl ClusterNode {
         }
     }
 
-    /// Removes every document of a cluster index, one page of 1,000 documents at a time, through the primary of
-    /// each document's partition, so that every copy removes them. An index that the cluster holds no metadata for
-    /// is cleared in this node's local engine alone.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` before the node joins or once it shuts down, with `INDEX_ORPHANED` where this
-    /// node keeps an orphaned copy under that name, with `CONFIG_INVALID` for a name that starts with
-    /// `narsil-generation-`, with `QUERY_ROUTING_FAILED` where the cluster has yet to allocate the index or where
-    /// no document of a page could be removed, and with the local engine's `INDEX_NOT_FOUND` where neither the
-    /// cluster nor this node holds the index.
     pub async fn clear(&self, index_name: &str) -> ClusterResult<()> {
         let reads = self.inner.reads()?;
         self.track(Some(index_name), async {

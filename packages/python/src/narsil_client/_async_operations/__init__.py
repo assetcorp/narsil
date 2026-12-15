@@ -1,5 +1,3 @@
-"""Generated from packages/ts/openapi.json by packages/python/generator. Do not edit."""
-
 from narsil_client._async_operations.changes import ChangesOperations
 from narsil_client._async_operations.cluster import ClusterOperations
 from narsil_client._async_operations.documents import DocumentsOperations
@@ -24,4 +22,4 @@ class AsyncOperations(
     ChangesOperations,
     QuerySuggestionsOperations,
 ):
-    """These methods call every route of a Narsil server, one method for each route."""
+    pass

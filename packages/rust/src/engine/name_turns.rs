@@ -4,15 +4,12 @@ use std::thread::{self, ThreadId};
 
 use crate::error::{ErrorCode, NarsilError, Result};
 
-/// The index names that a create, a drop, or a restore holds, so that two of them never change the same name at
-/// once while calls on other names go ahead.
 #[derive(Default)]
 pub(crate) struct NameTurns {
     held: Mutex<HashMap<String, ThreadId>>,
     released: Condvar,
 }
 
-/// One held name, which goes back to the engine when this value drops.
 pub(crate) struct NameTurn<'a> {
     turns: &'a NameTurns,
     name: String,
@@ -32,8 +29,6 @@ fn held_by_this_thread(name: &str) -> NarsilError {
 }
 
 impl NameTurns {
-    /// Waits until no other call holds `name`, then holds it, and fails with `CONFIG_INVALID` where the calling
-    /// thread holds `name` already, as a listener or plugin hook of the call that holds it does.
     pub(crate) fn take(&self, name: &str) -> Result<NameTurn<'_>> {
         let caller = thread::current().id();
         let mut held = guarded(&self.held);
@@ -53,8 +48,6 @@ impl NameTurns {
         })
     }
 
-    /// Fails with `CONFIG_INVALID` where the calling thread holds `name`, as [`NameTurns::take`] would, so that a
-    /// caller can refuse before it changes anything else.
     pub(crate) fn refuse_held_by_this_thread(&self, name: &str) -> Result<()> {
         let caller = thread::current().id();
         match guarded(&self.held).get(name) {
@@ -63,7 +56,6 @@ impl NameTurns {
         }
     }
 
-    /// Holds `name` where no call holds it, and otherwise returns `None` at once.
     pub(crate) fn try_take(&self, name: &str) -> Option<NameTurn<'_>> {
         let mut held = guarded(&self.held);
         if held.contains_key(name) {

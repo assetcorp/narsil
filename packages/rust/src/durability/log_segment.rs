@@ -140,8 +140,6 @@ impl ActiveSegment {
         })
     }
 
-    /// Rewrites the framing version in the header of a segment that holds no record yet. A crash during the
-    /// one-byte write leaves either version in place, and a reader accepts both for an empty segment.
     pub(crate) fn raise_empty_version(
         &mut self,
         directory: &DurableDirectory,

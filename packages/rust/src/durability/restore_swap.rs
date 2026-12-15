@@ -4,8 +4,6 @@ use super::restore_journal::{RestoreStorage, unique_name};
 
 const RETIRED_INDEX_PREFIX: &str = ".retired-";
 
-/// How a swap of an index's files failed: with the index's files whole in their place, or part-way, when only the
-/// restore journal can finish the swap.
 pub(crate) enum SwapFailure {
     Untouched(NarsilError),
     Lost(NarsilError),
@@ -31,8 +29,6 @@ fn put_back(
     }
 }
 
-/// Moves the index's directory aside and the staged directory into its place, returning where the index's earlier
-/// files went. A failed move puts the index's directory back, so that the index keeps its files in their place.
 pub(crate) fn move_trees(
     storage: &dyn RestoreStorage,
     index_name: &str,

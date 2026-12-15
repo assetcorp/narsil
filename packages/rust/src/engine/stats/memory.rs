@@ -20,8 +20,6 @@ fn texts_bytes(texts: &Vec<String>) -> usize {
     })
 }
 
-/// Returns the heap bytes of a stored document, walking it with an explicit stack so that a deeply nested document
-/// costs no recursion.
 pub(crate) fn document_bytes(document: &Map) -> usize {
     let mut total = size_of::<Map>();
     let mut pending: Vec<&Value> = Vec::new();
@@ -167,9 +165,6 @@ fn segment_bytes(entry: &SegmentEntry) -> usize {
     held.saturating_add(entry.state.as_ref().map_or(0, |state| state.bytes()))
 }
 
-/// Returns an estimate of the heap bytes that one partition's segments hold: the documents, IDs, terms, postings,
-/// positions, and value columns that are in memory, leaving out the sections that a paged segment reads from its
-/// file.
 pub(crate) fn partition_bytes(snapshot: &PartitionSnapshot) -> u64 {
     let total = snapshot
         .segments

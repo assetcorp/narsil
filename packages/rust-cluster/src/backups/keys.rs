@@ -27,12 +27,6 @@ fn is_backup_name(name: &str) -> bool {
         && bytes.all(is_name_tail_byte)
 }
 
-/// Returns `backup_name` once it holds from 1 to 128 letters, digits, `.`, `_`, and `-`, and starts with a letter
-/// or a digit.
-///
-/// # Errors
-///
-/// Fails with `CONFIG_INVALID` for any other name.
 pub fn validate_backup_name(backup_name: &str) -> ClusterResult<String> {
     if is_backup_name(backup_name) {
         return Ok(backup_name.to_string());

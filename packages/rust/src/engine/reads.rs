@@ -8,23 +8,14 @@ use super::{DocumentProjection, EngineInner, Narsil};
 use crate::error::Result;
 use crate::value::Map;
 
-/// A summary of one index.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndexInfo {
-    /// The name that calls reach the index by.
     pub name: String,
-    /// The number of documents that the index holds, which a closed index reports as of its last checkpoint.
     pub document_count: u64,
-    /// The number of partitions that the index spreads its documents across.
     pub partition_count: usize,
-    /// The language that analyses the index's text.
     pub language: String,
-    /// Whether the index's terms came from an earlier analysis than its language module produces now, which a
-    /// closed index reports as `false` until it opens again.
     pub analysis_stale: bool,
-    /// Whether the index is in memory, on its files after a close, or parked after five failed reopens in a row.
     pub state: IndexResidencyState,
-    /// The number of times that this engine opened the index again from its files.
     pub reopen_count: u64,
 }
 
@@ -91,19 +82,10 @@ pub(crate) fn has(index: &IndexState, doc_id: &str) -> Result<bool> {
 }
 
 impl Narsil {
-    /// Returns the document stored under `doc_id`, or `None` where the index holds none.
-    ///
-    /// The document leaves out every vector field unless the index sets [`crate::IndexConfig::return_vectors`], and
-    /// [`Narsil::get_with`] takes a projection that asks for them.
     pub fn get(&self, index: &str, doc_id: &str) -> Result<Option<Map>> {
         self.get_with(index, doc_id, None)
     }
 
-    /// Returns the document stored under `doc_id`, cut down to the fields that `projection` keeps, or `None` where
-    /// the index holds none.
-    ///
-    /// A `None` projection keeps every field apart from the vector fields that the read leaves out, as
-    /// [`DocumentProjection`] describes, and [`DocumentProjection::None`] returns an empty map for a stored document.
     pub fn get_with(
         &self,
         index: &str,
@@ -114,16 +96,10 @@ impl Narsil {
             .read_index(index, |state| get(state, doc_id, projection))
     }
 
-    /// Returns the documents stored under each of `doc_ids` that the index holds, keyed by ID.
-    ///
-    /// Each document leaves out every vector field unless the index sets [`crate::IndexConfig::return_vectors`],
-    /// and [`Narsil::get_multiple_with`] takes a projection that asks for them.
     pub fn get_multiple(&self, index: &str, doc_ids: &[String]) -> Result<BTreeMap<String, Map>> {
         self.get_multiple_with(index, doc_ids, None)
     }
 
-    /// Returns the documents stored under each of `doc_ids` that the index holds, keyed by ID, each cut down to the
-    /// fields that `projection` keeps, as [`Narsil::get_with`] cuts one document.
     pub fn get_multiple_with(
         &self,
         index: &str,
@@ -134,12 +110,10 @@ impl Narsil {
             .read_index(index, |state| get_multiple(state, doc_ids, projection))
     }
 
-    /// Reports whether the index holds a document under `doc_id`.
     pub fn has(&self, index: &str, doc_id: &str) -> Result<bool> {
         self.inner.read_index(index, |state| has(state, doc_id))
     }
 
-    /// Returns the number of documents in the index.
     pub fn count_documents(&self, index: &str) -> Result<u64> {
         self.inner
             .read_index(index, |state| Ok(state.document_count()))

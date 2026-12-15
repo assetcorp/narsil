@@ -40,7 +40,6 @@ impl PagedMerge {
         self.head.document_count
     }
 
-    /// Adds the write record of each merged document, in the section order of the format.
     pub(crate) fn hold_write_records(&mut self, records: &WriteRecords) -> Result<()> {
         if records.seq_nos.len() != self.head.document_count as usize {
             return Err(NarsilError::new(

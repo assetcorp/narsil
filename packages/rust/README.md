@@ -73,6 +73,15 @@ The documents that a read returns leave out their vector fields, so `engine.get(
 
 `Narsil::open` with `NarsilConfig::default()` keeps every index in memory. When you set `durability` to a directory, the engine writes each change to a write-ahead log before the call returns, writes checkpoints in the background, and finds every index again after a restart. Every method that can fail returns a `NarsilError`, and its `code()` is the code that the TypeScript package raises for the same input, such as `DOC_VALIDATION_FAILED` for a malformed document.
 
+## Build a document from Rust values
+
+The `object!` macro converts each field into a `Value`. Use `pointer` to look up a field by its path.
+
+```rust
+let document = narsil::object! { "title" => "Dune", "year" => 1965 };
+assert_eq!(document.pointer("year").and_then(|year| year.as_f64()), Some(1965.0));
+```
+
 ## Share one engine across threads
 
 Every method takes `&self`, and the engine is `Send` and `Sync`, so threads can share one engine through an `Arc`. A search never waits for a write, because each search reads the partitions as they stood when it began, while one writer for each index applies its changes in order.

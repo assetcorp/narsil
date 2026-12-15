@@ -13,37 +13,22 @@ use crate::format::metadata_parts::{NamedAnalysis, PendingAnalysis};
 use crate::index::constants::ARRAY_POSITION_GAP;
 use crate::schema::BaseType;
 
-/// One analysis setting of an [`AnalysisChange`]: the value that the index holds, the value of its language, or a
-/// new value.
 #[derive(Clone, Debug, Default)]
 pub enum AnalysisSetting<T> {
-    /// Keeps the value that the index holds.
     #[default]
     Keep,
-    /// Returns to the value that the index's language gives.
     LanguageDefault,
-    /// Changes to this value.
     Set(T),
 }
 
-/// The analysis settings that [`crate::Narsil::change_analysis`] changes on a live index, where each setting that
-/// the change leaves at its default keeps the value that the index holds.
 #[derive(Clone, Debug, Default)]
 pub struct AnalysisChange {
-    /// The name of a language, such as `english`, or `None` to keep the index's language.
     pub language: Option<String>,
-    /// The name of a tokenizer that [`crate::Narsil::register_tokenizer`] bound.
     pub tokenizer: AnalysisSetting<String>,
-    /// A stop word set that the engine holds by name, or a set of words. A stop word function survives no restart,
-    /// so the engine refuses one.
     pub stop_words: AnalysisSetting<StopWordsSetting>,
-    /// Whether queries typed without marks also match the words that carry them. A change of this setting alone
-    /// switches the index with no rebuild, because folded matching changes no stored token.
     pub fold_marks: AnalysisSetting<bool>,
 }
 
-/// The analysis that a change moves an index to: its language, its tokenizer and stop word settings, its
-/// `fold_marks` setting, and the analyser that they resolve to.
 pub(crate) struct AnalysisTarget {
     pub(crate) language: Language,
     pub(crate) tokenizer: Option<TokenizerSetting>,
@@ -80,7 +65,6 @@ fn kept<T: Clone>(setting: &AnalysisSetting<T>, current: Option<&T>) -> Option<T
     }
 }
 
-/// Returns `config` with the language, tokenizer, stop words, and `fold_marks` setting of `target`.
 pub(crate) fn config_under(config: &IndexConfig, target: &AnalysisTarget) -> IndexConfig {
     let mut next = config.clone();
     next.language = Some(target.language.name().to_string());
@@ -116,8 +100,6 @@ fn build_target(
     })
 }
 
-/// Resolves the analysis that `change` moves `index` to, checking each setting in the order that every Narsil
-/// engine checks it.
 pub(crate) fn resolve_target(
     engine: &EngineInner,
     index: &IndexState,
@@ -126,8 +108,6 @@ pub(crate) fn resolve_target(
     resolve_config_target(engine, &index.name, &index.config(), change)
 }
 
-/// Resolves the analysis that `change` moves an index called `index_name` with `config` to, checking each setting
-/// in the order that every Narsil engine checks it.
 pub(crate) fn resolve_config_target(
     engine: &EngineInner,
     index_name: &str,
@@ -170,7 +150,6 @@ pub(crate) fn resolve_config_target(
     )
 }
 
-/// Resolves the analysis that a change recorded as pending moves `index` to.
 pub(crate) fn pending_target(
     engine: &EngineInner,
     index: &IndexState,
@@ -198,7 +177,6 @@ pub(crate) fn pending_target(
     )
 }
 
-/// Returns the analysis settings that a pending change records for `target`.
 pub(crate) fn pending_of(target: &AnalysisTarget, generation: u64) -> PendingAnalysis {
     let mut analysis = NamedAnalysis::default();
     if let Some(TokenizerSetting::Named(name)) = &target.tokenizer {
@@ -252,20 +230,16 @@ fn same_stop_words(left: Option<&StopWordsSetting>, right: Option<&StopWordsSett
     }
 }
 
-/// Reports whether `config` already gives the language, tokenizer, and stop words of `target`.
 pub(crate) fn holds_target(config: &IndexConfig, target: &AnalysisTarget) -> bool {
     config.language.as_deref().unwrap_or(DEFAULT_LANGUAGE) == target.language.name()
         && same_tokenizer(config.tokenizer.as_ref(), target.tokenizer.as_ref())
         && same_stop_words(config.stop_words.as_ref(), target.stop_words.as_ref())
 }
 
-/// Reports whether `config` already gives the `fold_marks` setting of `target`.
 pub(crate) fn holds_fold_marks(config: &IndexConfig, target: &AnalysisTarget) -> bool {
     config.fold_marks == target.fold_marks
 }
 
-/// Reports whether the stored terms of `index` came from another analysis than its language module and settings
-/// produce now, as `recorded` describes them, which a search reports until the index rebuilds its terms.
 pub(crate) fn terms_are_stale(index: &IndexState, recorded: &IndexMetadata) -> bool {
     let revision = index.analyser().language().revision();
     if recorded.analysis_revision.as_deref() != Some(revision) {

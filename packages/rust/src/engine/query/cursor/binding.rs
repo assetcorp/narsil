@@ -85,11 +85,6 @@ pub(super) fn write_value(stream: &mut Vec<u8>, value: &Value) {
     }
 }
 
-/// Returns the cursor binding of a listing, the FNV-1a hash of a binding stream that holds its filter in the
-/// filter slot and every other bound value absent, as eight lowercase hex digits.
-///
-/// A raw-bytes value binds as the reference engine binds a `Uint8Array`, a record keyed by each byte's index, and a
-/// timestamp binds as it binds a `Date`, a record with no keys.
 pub(crate) fn list_binding(filters: Option<&Value>) -> String {
     let mut stream = Vec::new();
     for slot in 0..BOUND_SLOT_COUNT {

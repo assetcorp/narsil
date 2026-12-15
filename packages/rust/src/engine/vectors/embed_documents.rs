@@ -72,8 +72,6 @@ fn embedding_failed(target: &str) -> impl FnOnce(&str) -> String + '_ {
     move |message| format!("Embedding failed for field \"{target}\": {message}")
 }
 
-/// Fills each embedded vector field that `document` lacks with the vector that the adapter returns for its source
-/// text, as a single write does before it checks the document.
 pub(crate) fn embed_document(
     binding: &EmbeddingBinding,
     adapter: &dyn EmbeddingAdapter,
@@ -100,11 +98,6 @@ fn is_source_error(error: &NarsilError) -> bool {
     )
 }
 
-/// Fills the embedded vector fields of every document of a batch that `skip` leaves in, with one adapter call per
-/// field.
-///
-/// Returns the documents that failed alone, by position, in the order that they failed. An error from the adapter
-/// itself fails every document of the call, which the caller reports for each one.
 pub(crate) fn embed_documents(
     binding: &EmbeddingBinding,
     adapter: &dyn EmbeddingAdapter,

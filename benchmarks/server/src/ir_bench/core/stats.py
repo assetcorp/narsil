@@ -9,10 +9,6 @@ CONFIDENCE = 0.95
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float:
-    """Nearest-rank percentile over an already-sorted list. An empty list yields
-    0.0 so a caller never divides into nothing; the rank is clamped to the valid
-    index range so fraction 0.0 and 1.0 return the min and max."""
-
     if not sorted_values:
         return 0.0
     rank = max(0, min(len(sorted_values) - 1, round(fraction * (len(sorted_values) - 1))))
@@ -52,10 +48,6 @@ def bootstrap_median_interval(
 
 
 def summarize_ms(samples_ms: list[float], under_load: bool = False) -> dict[str, float]:
-    """Mean and the p50/p90/p95/p99/max tail over a set of millisecond samples,
-    the shared shape used for both the serial single-query latency and the
-    per-request latency measured under concurrent load."""
-
     ordered = sorted(samples_ms)
     count = len(ordered)
     summary = {

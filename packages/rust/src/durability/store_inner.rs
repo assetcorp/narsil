@@ -206,7 +206,6 @@ impl StoreInner {
         outcome
     }
 
-    /// Waits up to `tick` for the store to stop, and reports whether it is stopping.
     pub(crate) fn wait_for_stop(&self, tick: Duration) -> bool {
         match self.stopping.lock() {
             Ok(guard) => match self

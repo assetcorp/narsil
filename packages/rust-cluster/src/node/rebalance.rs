@@ -168,22 +168,6 @@ impl ClusterNode {
         }
     }
 
-    /// Moves an index onto a new number of partitions, and returns once every read and write of the index goes to
-    /// the new layout.
-    ///
-    /// The node sends `cluster.rebalance` to the node that holds the controller lease, which copies every document
-    /// into a hidden index with the new partition count while the current layout keeps serving, and moves the index
-    /// name onto the new layout in a single allocation write. The node then polls the allocation table until it
-    /// names the new layout.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a count outside 1 to 65,536, for a count equal to the current one, or for a
-    /// name that starts with `narsil-generation-`, with `INDEX_NOT_FOUND` where the cluster holds no such index,
-    /// with `PARTITION_REBALANCING_BACKPRESSURE` while another change to the same index runs, with
-    /// `NODE_NOT_CONTROLLER` where no node holds the controller lease, with `QUERY_NO_ACTIVE_REPLICA` where the
-    /// controller cannot be reached, with `ALLOCATION_FAILED` where the controller aborts the change, and with
-    /// `NODE_NOT_JOINED` where the node shuts down while it waits.
     pub async fn rebalance(
         &self,
         index_name: &str,

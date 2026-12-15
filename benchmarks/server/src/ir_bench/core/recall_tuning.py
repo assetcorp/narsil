@@ -32,14 +32,6 @@ def tune_to_recall(
     target: float,
     secondary_target: float,
 ) -> TuningResult:
-    """Sweep the search-time knob upward until the engine clears the recall target
-    against the exact top-k, then report the smallest value that did. Latency is
-    later measured only at this operating point, which is the rule that keeps an
-    approximate-search comparison fair: no engine is allowed to look fast by
-    returning less accurate results. The first value to reach the looser secondary
-    target is recorded too. If nothing clears the primary target, the highest-recall
-    value is returned and flagged as not meeting it."""
-
     sweep: list[TuningPoint] = []
     chosen: TuningPoint | None = None
     secondary: TuningPoint | None = None

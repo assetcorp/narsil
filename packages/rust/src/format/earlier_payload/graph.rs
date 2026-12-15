@@ -304,8 +304,6 @@ fn later_graph(later: &[Vec<ResolvedNode<'_>>], template: NumberedGraph) -> Opti
     })
 }
 
-/// Numbers the HNSW graphs of one field's parts by the position of each vector across the parts, as a restore of
-/// the reference implementation resolves each node's document ID, and checks each graph that has a node.
 pub(super) fn earlier_graph_parts(
     parts: &[(EarlierVectorPart, &[Value])],
 ) -> Result<Option<GraphParts>> {

@@ -16,8 +16,6 @@ const HEAD_KEYS: usize = 6;
 const SECTION_KEYS: usize = 5;
 const STABLE_HEAD_ATTEMPTS: usize = 8;
 
-/// One section of a paged keyword segment: where its bytes start in the payload, how many there are, and the
-/// CRC-32 of each page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PagedSection {
     pub(crate) name: String,
@@ -39,7 +37,6 @@ impl PagedSection {
     }
 }
 
-/// The decoded head of a paged keyword segment.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PagedHead {
     pub(crate) schema: Map,
@@ -115,9 +112,6 @@ fn decode_section(raw: &Value, what: &str, allowed_page_bytes: &[u64]) -> Result
     })
 }
 
-/// Decodes the section list of a head whose payload holds `payload_length` bytes, raising
-/// `PERSISTENCE_LOAD_FAILED` for a section whose page size `allowed_page_bytes` leaves out, one that repeats a
-/// name, one that ends outside the payload, and one that overlaps another.
 pub(crate) fn decode_sections(
     raw: Option<&Value>,
     payload_length: u64,
@@ -166,8 +160,6 @@ pub(crate) fn decode_sections(
     Ok(sections)
 }
 
-/// Decodes the head of a paged keyword segment whose payload holds `payload_length` bytes, checking every section
-/// against the payload as the format requires.
 pub(crate) fn decode_paged_head(head: &[u8], payload_length: u64, what: &str) -> Result<PagedHead> {
     let raw = decode_value(head).map_err(|error| {
         NarsilError::new(
@@ -236,14 +228,11 @@ pub(crate) fn decode_paged_head(head: &[u8], payload_length: u64, what: &str) ->
     })
 }
 
-/// One section that a writer plans to place in a paged segment, in the order that it writes them.
 pub(crate) struct PlannedSection {
     pub(crate) name: &'static str,
     pub(crate) bytes: Vec<u8>,
 }
 
-/// One section that a head lists, known by its length and the CRC-32 of each of its pages, so that a writer can
-/// list a section that it holds in a scratch file.
 pub(crate) struct SectionPlan {
     pub(crate) name: &'static str,
     pub(crate) length: u64,
@@ -251,7 +240,6 @@ pub(crate) struct SectionPlan {
 }
 
 impl SectionPlan {
-    /// Returns the plan of `section`, whose bytes the writer holds whole.
     pub(crate) fn of(section: &PlannedSection) -> SectionPlan {
         SectionPlan {
             name: section.name,
@@ -261,8 +249,6 @@ impl SectionPlan {
     }
 }
 
-/// The encoded start of a paged segment's payload: the length and CRC-32 of the head, the head itself, and every
-/// section placed on its 4-byte boundary.
 pub(crate) struct EncodedHead {
     pub(crate) prefix: [u8; PAYLOAD_PREFIX_BYTES],
     pub(crate) head: Vec<u8>,
@@ -321,8 +307,6 @@ fn encode_head(fields: &PagedHead, planned: &[SectionPlan], offsets: &[u64]) -> 
     Ok(out)
 }
 
-/// Encodes the head of a paged segment that holds `planned` in order, placing each section on a 4-byte boundary
-/// after the head and repeating until the length of the head settles.
 pub(crate) fn encode_paged_head(
     fields: &PagedHead,
     planned: &[SectionPlan],

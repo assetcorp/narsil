@@ -11,7 +11,6 @@ use super::stats::QueryStats;
 use crate::error::Result;
 use crate::index::partition::PartitionSnapshot;
 
-/// One document that a keyword search scored.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct KeywordHit {
     pub(crate) id: String,
@@ -19,8 +18,6 @@ pub(crate) struct KeywordHit {
     pub(crate) components: Option<ScoreComponents>,
 }
 
-/// The documents that a keyword search of one partition scored, best first, with the number that matched and,
-/// where the query asks for it, the bitset of matched ordinals in each segment.
 #[derive(Debug, Default)]
 pub(crate) struct PartitionHits {
     pub(crate) hits: Vec<KeywordHit>,
@@ -28,8 +25,6 @@ pub(crate) struct PartitionHits {
     pub(crate) matched: Vec<Option<Vec<u32>>>,
 }
 
-/// What a search hands each segment beyond the query: the filter's bitset over its ordinals, and the meter that
-/// counts the work of its phrase matches.
 pub(crate) struct SegmentInputs<'a> {
     pub(crate) filters: Option<&'a [Vec<u32>]>,
     pub(crate) work: &'a mut dyn PhraseWork,
@@ -50,7 +45,6 @@ fn hit_order(left: &KeywordHit, right: &KeywordHit) -> Ordering {
     score_then_id((left.score, &left.id), (right.score, &right.id))
 }
 
-/// Scores every segment of a partition on the native core and merges their hits.
 pub(crate) fn search_partition(
     snapshot: &PartitionSnapshot,
     query: &KeywordQuery<'_>,

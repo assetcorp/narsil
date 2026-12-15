@@ -23,13 +23,11 @@ pub use maintenance::VectorMaintenanceStatus;
 use paths::{set_value_at, take_value_at, value_at};
 pub(crate) use write_embedding::{HeldChunk, HeldWrite};
 
-/// One vector field of an index: its schema path and the store and graph that hold its vectors.
 pub(crate) struct IndexVectorField {
     pub(crate) path: String,
     pub(crate) field: Arc<VectorField>,
 }
 
-/// The vector fields of an index, in schema order, with the adapter binding that fills them from text.
 pub(crate) struct IndexVectors {
     sequence: Arc<IndexSequence>,
     fields: Vec<IndexVectorField>,
@@ -38,7 +36,6 @@ pub(crate) struct IndexVectors {
 }
 
 impl IndexVectors {
-    /// Builds an empty vector field for each `vector[n]` field of the schema.
     pub(crate) fn new(
         schema: &CompiledSchema,
         config: &IndexConfig,
@@ -72,12 +69,10 @@ impl IndexVectors {
         })
     }
 
-    /// Returns every vector field of the index, in schema order, which a checkpoint saves and a restore fills.
     pub(crate) fn fields(&self) -> &[IndexVectorField] {
         &self.fields
     }
 
-    /// Returns the vector field at `path`, or `None` where the schema declares no vector field there.
     pub(crate) fn field(&self, path: &str) -> Option<&Arc<VectorField>> {
         self.fields
             .iter()
@@ -89,9 +84,6 @@ impl IndexVectors {
         self.fields.is_empty()
     }
 
-    /// Drops every vector of every field and the files that the fields read them from, for a restore that takes
-    /// the index out of the engine or for an engine shutdown, while the caller holds the index's write lock and no
-    /// read runs on the index.
     pub(crate) fn release_files(&self) {
         for entry in &self.fields {
             entry.field.release_files();
@@ -114,14 +106,10 @@ impl IndexVectors {
         &self.adapters
     }
 
-    /// Returns the embedding adapter that the index uses now, or `None` where it embeds nothing or its named
-    /// adapter is not registered.
     pub(crate) fn embedding_adapter(&self) -> Option<Arc<dyn EmbeddingAdapter>> {
         self.embedding.as_ref()?.adapter(&self.adapters)
     }
 
-    /// Raises `VECTOR_DIMENSION_MISMATCH` for a vector field that holds a list of finite numbers of the wrong length,
-    /// which every engine checks before it validates the rest of the document.
     pub(crate) fn require_dimensions(&self, document: &Map) -> Result<()> {
         for entry in &self.fields {
             let Some(Value::Array(items)) = value_at(document, &entry.path) else {
@@ -150,10 +138,6 @@ impl IndexVectors {
         Ok(())
     }
 
-    /// Moves every vector out of a document that passed validation, so that the partition stores none.
-    ///
-    /// Every write leaves a `null` vector field in the stored document, while an update clears every other value
-    /// at a vector path, as every Narsil engine does.
     pub(crate) fn take_vectors(
         &self,
         document: &mut Map,
@@ -191,8 +175,6 @@ impl IndexVectors {
         vectors.map(DocumentVectors::new)
     }
 
-    /// Puts vectors that [`IndexVectors::pinned_vectors`] returned back into their document, at the end and in
-    /// schema order.
     pub(crate) fn attach(&self, vectors: DocumentVectors, document: &mut Map) {
         for (entry, vector) in self.fields.iter().zip(vectors.into_vectors()) {
             if let Some(vector) = vector {

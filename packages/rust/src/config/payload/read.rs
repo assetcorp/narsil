@@ -102,7 +102,6 @@ fn boolean(value: Option<&Value>, field: &str, reject: Rejection<'_>) -> Result<
     }
 }
 
-/// Reads every setting of a stored configuration beside its schema, language, and embedding.
 pub(crate) fn restored_config_fields(payload: &Map, reject: Rejection<'_>) -> Result<IndexConfig> {
     let mut config = IndexConfig::default();
     match payload.get("tokenizer") {

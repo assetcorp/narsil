@@ -25,8 +25,6 @@ impl Drop for Searching {
     }
 }
 
-/// Runs `search` as one search that the process counts, so that [`each_partition`] adds a thread to it only while
-/// the threads that search number fewer than half the host's cores.
 pub(crate) fn counted<R>(search: impl FnOnce() -> R) -> R {
     let _searching = Searching::begin();
     search()
@@ -83,12 +81,6 @@ fn stopped() -> NarsilError {
     )
 }
 
-/// Searches every partition with `search` and returns each answer in partition order.
-///
-/// Where the partitions together hold at least [`SPREAD_MIN_DOCUMENTS`] documents in memory, the calling thread
-/// searches the first partition and hands each other partition to a separate thread for as long as the threads that
-/// search across the process number fewer than half the host's cores, and it searches the rest itself. A panic on
-/// such a thread reaches the caller as `INTERNAL_ERROR` for that partition.
 pub(crate) fn each_partition<T, F>(
     snapshots: &[Arc<PartitionSnapshot>],
     search: F,

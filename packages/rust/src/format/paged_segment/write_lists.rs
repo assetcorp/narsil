@@ -6,7 +6,6 @@ use crate::util::bytes::{offset_entry, offset_range};
 const TARGET_BLOCK_ENTRIES: usize = 128;
 const ABSENT_FIELD_LENGTH_BOUND: f64 = 0.0;
 
-/// The token sections of a paged segment, built from a keyword segment's postings.
 #[derive(Default)]
 pub(super) struct WrittenLists {
     pub(super) document_frequencies: Vec<u8>,
@@ -22,7 +21,6 @@ pub(super) struct WrittenLists {
     pub(super) removals: Vec<u8>,
 }
 
-/// One posting of a token as a paged segment lays it out, with the place of its positions in the writer's list.
 pub(crate) struct Row {
     pub(crate) document: u32,
     pub(crate) frequency: u16,
@@ -60,9 +58,6 @@ fn field_length_bound(columns: &[Option<&[u32]>], field: u16, document: u32) -> 
     }
 }
 
-/// Appends the block summaries of one token's `rows`, ascending by document and then field, to `out`, bounding
-/// each block's field lengths with `columns`, the field length column of each field index, and returns how many
-/// blocks it wrote.
 pub(crate) fn block_summaries(
     rows: &[Row],
     columns: &[Option<&[u32]>],
@@ -130,8 +125,6 @@ fn positions_of(segment: &KeywordSegment, posting: usize) -> &[u32] {
     offset_entry(&positions.values, &positions.offsets, posting)
 }
 
-/// Writes every token's postings in ascending order of document and then field, with its block summaries, its
-/// positions, and what each document contributes to it, as a paged segment lays them out.
 pub(super) fn write_lists(segment: &KeywordSegment) -> Result<WrittenLists> {
     let mut out = WrittenLists::default();
     let columns = segment.length_columns();

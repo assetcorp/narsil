@@ -24,8 +24,6 @@ fn kibibyte_field(text: &str, field: &str) -> Option<u64> {
     kibibytes.checked_mul(KIBIBYTE_BYTES)
 }
 
-/// Returns the resident memory of this process that no file backs, which is its anonymous and shared memory, and
-/// returns the whole resident set where the kernel reports neither figure.
 fn status_bytes() -> Option<u64> {
     let status = std::fs::read_to_string(PROCESS_STATUS_PATH).ok()?;
     let unbacked = kibibyte_field(&status, ANONYMOUS_RESIDENT_FIELD).and_then(|anonymous| {
@@ -49,7 +47,6 @@ pub(super) fn process_bytes() -> Option<u64> {
     status_bytes().or_else(statm_resident_bytes)
 }
 
-/// Returns the whole resident set of this process, file-backed pages included.
 pub(super) fn resident_bytes() -> Option<u64> {
     std::fs::read_to_string(PROCESS_STATUS_PATH)
         .ok()
@@ -66,8 +63,6 @@ fn smallest(limits: impl Iterator<Item = Option<u64>>) -> Option<u64> {
     limits.flatten().min()
 }
 
-/// Returns the smallest memory limit of this process's cgroup and of each cgroup above it, under cgroup v2 or
-/// the memory controller of cgroup v1, where any is set.
 fn cgroup_limit_bytes() -> Option<u64> {
     let membership = std::fs::read_to_string(PROCESS_CGROUP_PATH).ok()?;
     let mut found = None;
@@ -103,8 +98,6 @@ fn cgroup_limit_bytes() -> Option<u64> {
     found
 }
 
-/// Returns the memory that this process may use: its cgroup's limit where one lies below the machine's memory,
-/// and otherwise the smaller of the machine's memory and `process_bytes` plus the memory available.
 pub(super) fn limit_bytes(process_bytes: u64) -> Option<u64> {
     let info = std::fs::read_to_string(MEMORY_INFO_PATH).ok()?;
     let host = kibibyte_field(&info, TOTAL_MEMORY_FIELD)?;
@@ -161,8 +154,6 @@ fn trim_system_allocator() -> bool {
     false
 }
 
-/// Returns the allocator's free pages to the system, purging every jemalloc arena where the process loaded
-/// jemalloc, and reports whether the release ran.
 pub(super) fn release_free_pages() -> bool {
     match jemalloc_control() {
         Some(control) => unsafe {

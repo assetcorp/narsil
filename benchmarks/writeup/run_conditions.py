@@ -1,8 +1,3 @@
-"""These functions write the sentences about the conditions that every engine meets
-in a server run, which are the load, the Java and Narsil heaps inside the memory cap, and the
-path through which Narsil searches vector graphs. Each sentence comes from a value
-that the results record. Where an older run lacks a value, its sentence stays out."""
-
 from __future__ import annotations
 
 from render import and_join, dataset_name, engine_name, gibibytes, integer

@@ -1,5 +1,3 @@
-"""Generated from packages/ts/openapi.json by packages/python/generator. Do not edit."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -11,8 +9,6 @@ from narsil_client.models import TaskListPage, TaskRecord, TaskStatus, TaskType
 
 
 class TasksOperations(SyncOperationsBase):
-    """These methods call the Tasks routes of a Narsil server."""
-
     def list_tasks(
         self,
         *,
@@ -25,25 +21,6 @@ class TasksOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> TaskListPage:
-        """List task records, newest first.
-
-        `GET /tasks`
-
-        Args:
-            index_name: Keeps the tasks running against this index.
-            type: Keeps the tasks of these types.
-            status: Keeps the tasks at these statuses.
-            from_: Skips this many records, and starts at the newest by default.
-            limit: The page carries this many records, and 20 by default.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             TaskListPage,
             self._transport.json(
@@ -73,21 +50,6 @@ class TasksOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> TaskRecord:
-        """Read one task record.
-
-        `GET /tasks/{id}`
-
-        Args:
-            id: The id of the task.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             TaskRecord,
             self._transport.json(
@@ -110,21 +72,6 @@ class TasksOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> TaskRecord:
-        """Ask a running task to stop.
-
-        `POST /tasks/{id}/_cancel`
-
-        Args:
-            id: The id of the task.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 202: The server accepted the work and started a task.
-        """
         return cast(
             TaskRecord,
             self._transport.json(

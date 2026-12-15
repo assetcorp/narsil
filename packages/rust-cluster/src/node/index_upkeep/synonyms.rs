@@ -217,13 +217,6 @@ impl ClusterNode {
         require_settled(coordinator, deps, index_name, &serving).await
     }
 
-    /// Returns the synonym set of a cluster index, as its metadata stores it, or an empty list where it holds none.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a name that starts with `narsil-generation-`, with
-    /// `CONTROLLER_METADATA_INVALID` for a malformed name or stored set, with `INDEX_NOT_FOUND` where the cluster
-    /// holds no such index, and with `NODE_NOT_JOINED` before the node joins or once it shuts down.
     pub async fn synonyms(&self, index_name: &str) -> ClusterResult<Vec<SynonymRule>> {
         let reads = self.inner.reads()?;
         self.track(Some(index_name), async {
@@ -236,16 +229,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Replaces the synonym set of a cluster index: the node checks the rules against the index's analysis, stores
-    /// the set beside the metadata, points the metadata at it, and asks every node that holds a copy to apply it.
-    /// An empty list removes the set.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::synonyms`] does, with `CONFIG_INVALID` where a rule breaks a limit or holds a word
-    /// that the index analyses to no token or to several, with `PARTITION_REBALANCING_BACKPRESSURE` while the
-    /// index changes its partition count, with `CLUSTER_WRITE_BLOCKED` where the metadata kept changing over 5
-    /// attempts, with `QUERY_NODE_TIMEOUT` where a holder did not answer, and with the refusal that a holder sends.
     pub async fn replace_synonyms(
         &self,
         index_name: &str,
@@ -259,13 +242,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Replaces the synonym set of a cluster index with rules in their JSON form, a list whose rules each hold
-    /// `words` alone or `word` and `synonyms`. The node reads the rules only once the index is known and settled, so
-    /// malformed rules meet the same checks in the same order as on a TypeScript node.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::replace_synonyms`] does, and with `CONFIG_INVALID` for rules of the wrong shape.
     pub async fn replace_synonyms_json(
         &self,
         index_name: &str,

@@ -42,7 +42,6 @@ impl EngineInner {
     }
 }
 
-/// Puts back what the partition held before `written`, while the caller holds the write lock.
 pub(super) fn put_back(index: &IndexState, written: &PrimaryWritten) -> Result<()> {
     let id = &written.entry.document_id;
     match &written.prior {
@@ -71,7 +70,6 @@ fn entry_document(index: &IndexState, document: &Map) -> Result<Vec<u8>> {
     encode_document(packed.as_ref().unwrap_or(document))
 }
 
-/// The writes of one call on the primary, applied one after another while the caller holds the write lock.
 pub(super) struct PrimaryTurn<'a> {
     engine: &'a EngineInner,
     index: &'a IndexState,
@@ -123,7 +121,6 @@ impl<'a> PrimaryTurn<'a> {
         Ok(())
     }
 
-    /// Applies each write that passes its checks and has room in memory, and returns one outcome for each write.
     pub(super) fn apply_all(
         &mut self,
         writes: Vec<std::result::Result<Candidate, PrimaryRefusal>>,

@@ -24,7 +24,6 @@ fn strings(out: &mut Vec<u8>, name: &str, values: &[String]) {
     }
 }
 
-/// Encodes a keyword segment payload in the key order of the reference writer.
 pub(crate) fn encode_keyword_segment(segment: &KeywordSegment) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(
         segment.ids.len()

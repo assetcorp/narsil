@@ -1,5 +1,3 @@
-"""Generated from packages/ts/openapi.json by packages/python/generator. Do not edit."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -19,8 +17,6 @@ from narsil_client.models import (
 
 
 class SearchOperations(AsyncOperationsBase):
-    """These methods call the Search routes of a Narsil server."""
-
     async def multi_query(
         self,
         body: HttpMultiQuery,
@@ -29,21 +25,6 @@ class SearchOperations(AsyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> HttpMultiResult:
-        """Search several indexes independently or return one merged page.
-
-        `POST /multi-search`
-
-        Args:
-            body: The route reads this JSON body.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             HttpMultiResult,
             await self._transport.json(
@@ -70,23 +51,6 @@ class SearchOperations(AsyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> HttpQueryResult:
-        """Search an index.
-
-        `POST /indexes/{name}/search`
-
-        Args:
-            name: The name of the index.
-            body: Everything `POST /indexes/{name}/search` accepts, which is QueryParams with
-                a `group` that holds no reducer, because a function cannot cross JSON.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             HttpQueryResult,
             await self._transport.json(
@@ -113,23 +77,6 @@ class SearchOperations(AsyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> PreflightResult:
-        """Count the documents that a search matches, with no hits.
-
-        `POST /indexes/{name}/search/preflight`
-
-        Args:
-            name: The name of the index.
-            body: Everything `POST /indexes/{name}/search` accepts, which is QueryParams with
-                a `group` that holds no reducer, because a function cannot cross JSON.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             PreflightResult,
             await self._transport.json(
@@ -156,22 +103,6 @@ class SearchOperations(AsyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> SuggestResult:
-        """Complete a prefix from the terms of an index.
-
-        `POST /indexes/{name}/suggest`
-
-        Args:
-            name: The name of the index.
-            body: Everything Narsil.suggest accepts.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             SuggestResult,
             await self._transport.json(

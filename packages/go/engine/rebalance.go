@@ -135,15 +135,6 @@ func (entry *indexEntry) swapLayout(ctx context.Context, run *rebalanceRun, buil
 	return err
 }
 
-// Rebalance redistributes the documents of the index called indexName across
-// targetPartitionCount partitions. Reads keep answering from the old
-// partitions while the engine copies the documents, and writes that arrive in
-// the meantime wait in a queue of at most 10,000 entries, which the engine
-// logs before it acknowledges each write and applies before the new
-// partitions answer. The call returns CodePartitionCapacityExceeded for a
-// count below 1 or above maxPartitions, and CodePartitionRebalancingBackpressure
-// when the index is already rebalancing or is changing its analysis. A count
-// equal to the current one returns at once.
 func (n *Narsil) Rebalance(ctx context.Context, indexName string, targetPartitionCount int) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -212,14 +203,6 @@ func (n *Narsil) rebalanceHeld(ctx context.Context, entry *indexEntry, targetPar
 		NewPartitionCount: targetPartitionCount}, err
 }
 
-// UpdatePartitionConfig changes the capacity limits of the index called
-// indexName: each set field of partitions replaces the current value and each
-// unset field keeps it. The engine checks the values as CreateIndex does, and
-// returns CodePartitionCapacityExceeded when maxPartitions falls below the
-// current partition count or the new capacity falls below the document count,
-// and CodePartitionRebalancingBackpressure while the index rebalances. With
-// durability configured, the engine writes the index metadata that holds the
-// new limits before it returns.
 func (n *Narsil) UpdatePartitionConfig(ctx context.Context, indexName string, partitions PartitionConfig) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

@@ -16,8 +16,6 @@ use crate::vector::restore::{CheckpointRestoreShape, LoadedVectorFile};
 
 const EARLIER_FILE_MAX_ENVELOPE_VERSION: u8 = 2;
 
-/// What an earlier layout held: the log position that its checkpoint covers, and the manifest that the upgrade
-/// checkpoint starts from, which keeps each earlier vector file and continues each numbering.
 pub(crate) struct EarlierLoaded {
     pub(crate) checkpoint: Vec<PartitionCheckpoint>,
     pub(crate) prior: SegmentManifest,
@@ -30,8 +28,6 @@ fn read_earlier_bytes(store: &Backing, key: &str, missing: String) -> Result<Vec
         .ok_or_else(|| load_failed(missing).with_details([("key", Value::from(key))]))
 }
 
-/// Reads an earlier vector file or graph file, whose format requires a checksum, and returns the reference that
-/// the upgrade manifest lists for it with its payload.
 fn read_earlier_vector_file(
     store: &Backing,
     key: &str,
@@ -55,7 +51,6 @@ fn read_earlier_vector_file(
     Ok((reference, payload.bytes().to_vec()))
 }
 
-/// Opens the container of an earlier segment file: a partition payload and the IDs that it removes.
 fn earlier_segment(store: &Backing, key: &str) -> Result<(Vec<u8>, Vec<String>)> {
     let bytes = read_earlier_bytes(store, key, format!("Segment file \"{key}\" is missing"))?;
     let (_, payload) = open_lenient_envelope(&bytes, EARLIER_FILE_MAX_ENVELOPE_VERSION)?;
@@ -85,8 +80,6 @@ fn earlier_segment(store: &Backing, key: &str) -> Result<(Vec<u8>, Vec<String>)>
     Ok((partition.clone(), tombstones))
 }
 
-/// Adds a segment's field types to the types that the partition's earlier segments agree on, refusing a field
-/// that two segments give different types.
 fn add_segment_schema(agreed: &mut Map, schema: &Map) -> Result<()> {
     for (field, found) in schema.iter() {
         if let Some(existing) = agreed.get(field)
@@ -204,8 +197,6 @@ fn load_vector_field(
     }))
 }
 
-/// Loads the checkpoint of an earlier release's layout: each segment's stored documents, indexed again under the
-/// index's analysis in manifest order, then each vector field's files and its one-file graph.
 pub(crate) fn load_earlier_checkpoint(
     store: &Backing,
     index: &IndexState,

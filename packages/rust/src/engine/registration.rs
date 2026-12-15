@@ -94,7 +94,6 @@ pub(crate) fn register_embedding_adapter(
     Ok(())
 }
 
-/// Registers a rerank adapter under `name`, which a query's rerank step then gives.
 pub(crate) fn register_rerank_adapter(
     engine: &EngineInner,
     name: &str,

@@ -5,7 +5,6 @@ use super::query::constants::{
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 
-/// How long the engine waits for a rerank adapter, and the most hits that one query may rerank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RerankSettings {
     pub(crate) timeout_ms: u64,
@@ -22,7 +21,6 @@ impl Default for RerankSettings {
 }
 
 impl RerankSettings {
-    /// Checks `rerankTimeout` and `maxRerankWindow`, raising `CONFIG_INVALID` for a value outside its range.
     pub(crate) fn checked(
         timeout_ms: Option<u64>,
         max_window: Option<usize>,

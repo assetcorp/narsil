@@ -33,7 +33,6 @@ impl Drop for WriteTurn<'_> {
     }
 }
 
-/// One index of an engine: its settings and its partitions, which searches read and its one writer changes.
 pub(crate) struct IndexState {
     pub(crate) name: String,
     pub(crate) multi: super::query::multi::IndexMetadata,
@@ -116,33 +115,26 @@ impl IndexState {
         }
     }
 
-    /// Returns what the index records about popular query suggestions, which stays valid for the caller while a
-    /// change replaces it.
     pub(crate) fn suggestion_state(&self) -> Arc<SuggestionState> {
         read(&self.suggestions)
     }
 
-    /// Replaces what the index records about popular query suggestions, while the caller holds the write lock.
     pub(crate) fn replace_suggestion_state(&self, state: SuggestionState) {
         replace(&self.suggestions, Arc::new(state));
     }
 
-    /// Returns the index's settings as they stand, which stay valid for the caller while a change replaces them.
     pub(crate) fn config(&self) -> Arc<IndexConfig> {
         read(&self.config)
     }
 
-    /// Replaces the index's settings, while the caller holds the write lock.
     pub(crate) fn replace_config(&self, config: Arc<IndexConfig>) {
         replace(&self.config, config);
     }
 
-    /// Returns the analysis that writes and searches the index's terms now.
     pub(crate) fn analyser(&self) -> Analyser {
         self.partitions().analyser.clone()
     }
 
-    /// Reports whether the index's terms came from an earlier analysis than its language module produces now.
     pub(crate) fn analysis_stale(&self) -> bool {
         self.analysis_stale.load(Ordering::Acquire)
     }
@@ -151,8 +143,6 @@ impl IndexState {
         self.analysis_stale.store(stale, Ordering::Release);
     }
 
-    /// Returns the analysis generation that the index's terms come from: the one that the metadata of a durable
-    /// index records, or the one that an index without a write-ahead log keeps in memory.
     pub(crate) fn analysis_generation(&self) -> u64 {
         match self.log() {
             Some(log) => log.metadata(self).analysis_generation.unwrap_or(0),
@@ -165,7 +155,6 @@ impl IndexState {
             .store(generation, Ordering::Release);
     }
 
-    /// Returns the write-ahead log of a durable index, or `None` for an index that keeps everything in memory.
     pub(crate) fn log(&self) -> Option<&IndexLog> {
         self.log.get()
     }
@@ -174,7 +163,6 @@ impl IndexState {
         let _ = self.log.set(log);
     }
 
-    /// Returns what the index records as a cluster copy, or `None` for a standalone index.
     pub(crate) fn replicated_copy(&self) -> Option<&ReplicatedCopy> {
         self.replicated.get().map(Box::as_ref)
     }
@@ -183,7 +171,6 @@ impl IndexState {
         let _ = self.replicated.set(Box::new(copy));
     }
 
-    /// Returns the synonym set as it stands, which stays valid for the caller while an update replaces it.
     pub(crate) fn synonym_set(&self) -> Arc<SynonymSet> {
         Arc::clone(&self.partitions().synonyms)
     }
@@ -197,8 +184,6 @@ impl IndexState {
         self.publish_layout(Arc::new(layout));
     }
 
-    /// Returns the partitions as they stand, with the analysis and the synonym set that go with them, which stay
-    /// valid for the caller while a rebalance or an analysis change replaces them.
     pub(crate) fn partitions(&self) -> Arc<TextLayout> {
         read(&self.text)
     }
@@ -208,9 +193,6 @@ impl IndexState {
         self.publish_layout(Arc::new(layout));
     }
 
-    /// Gives the index an empty partition in place of each one that it holds, which drops every segment and closes
-    /// the file of each segment that it reads from disk, while the caller holds the write lock and no read runs on
-    /// the index.
     pub(crate) fn empty_partitions(&self) {
         let partitions = (0..self.partitions().len())
             .map(|_| Arc::new(Partition::new(PartitionSnapshot::new(self.track_positions))))
@@ -218,12 +200,10 @@ impl IndexState {
         self.replace_partitions(partitions);
     }
 
-    /// Replaces the partitions, their analysis, and the synonym set together, while the caller holds the write lock.
     pub(crate) fn replace_layout(&self, layout: TextLayout) {
         self.publish_layout(Arc::new(layout));
     }
 
-    /// Puts back a layout that [`IndexState::partitions`] returned, while the caller holds the write lock.
     pub(crate) fn restore_layout(&self, layout: Arc<TextLayout>) {
         self.publish_layout(layout);
     }
@@ -233,7 +213,6 @@ impl IndexState {
         replace(&self.text, layout);
     }
 
-    /// Takes the index's write lock, which every change holds so that changes apply one at a time.
     pub(crate) fn write_lock(&self) -> WriteTurn<'_> {
         WriteTurn {
             _lock: guarded(&self.writer),
@@ -241,9 +220,6 @@ impl IndexState {
         }
     }
 
-    /// Takes the write lock for a document write, refusing the write where a drop, a restore, or a close has taken
-    /// the index out of the engine while the write waited, so that no write reaches a log that another index now
-    /// owns.
     pub(crate) fn lock_writes(&self) -> Result<WriteTurn<'_>> {
         let writer = self.write_lock();
         if self.retired.load(Ordering::Acquire) {
@@ -294,13 +270,10 @@ impl IndexState {
         })
     }
 
-    /// Marks the index as out of the engine, while the caller holds its write lock, so that every later write to
-    /// this copy fails.
     pub(crate) fn retire(&self) {
         self.retired.store(true, Ordering::Release);
     }
 
-    /// Reports whether a drop or a restore has taken the index out of the engine.
     pub(crate) fn is_retired(&self) -> bool {
         self.retired.load(Ordering::Acquire)
     }
@@ -317,7 +290,6 @@ impl IndexState {
         std::iter::once(routed).chain((0..count).filter(move |&at| at != routed))
     }
 
-    /// Returns the partition that holds `id`, searching each partition in turn.
     pub(crate) fn locate(&self, partitions: &[Arc<Partition>], id: &str) -> Result<Option<usize>> {
         for at in self.routed_first(id, partitions.len()) {
             if let Some(partition) = partitions.get(at)
@@ -329,7 +301,6 @@ impl IndexState {
         Ok(None)
     }
 
-    /// Returns the document stored under `id` with its vectors put back, as a read or a hit returns it.
     pub(crate) fn full_document(&self, id: &str) -> Result<Option<Map>> {
         let (stored, pin) = self.published_document(id)?;
         let Some(stored) = stored else {

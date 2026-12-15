@@ -25,8 +25,6 @@ impl Narsil {
         Ok((state, outcome))
     }
 
-    /// Runs one document write against the index, which a close of the index waits for, and runs it again against
-    /// the index that took its name where a restore or a close retired the index while the write waited.
     fn write_one<T>(
         &self,
         index: &str,
@@ -59,10 +57,6 @@ impl Narsil {
         outcome
     }
 
-    /// Writes each chunk of a batch against the index, and writes a chunk again against the index that took the
-    /// name where a restore or a close retired the index while the chunk waited, so that each chunk lands whole in
-    /// one index. Where the write lock refuses a chunk otherwise, or the name holds no index once an earlier chunk
-    /// is written, `refuse` refuses that chunk and every later one.
     fn write_chunks<C>(
         &self,
         index: &str,
@@ -130,16 +124,6 @@ impl Narsil {
         }
     }
 
-    /// Inserts `document` and returns its ID: `doc_id` where given, else the document's string `id` field, else the
-    /// ID that the engine's ID generator gives, which is a new UUID version 7 by default.
-    ///
-    /// The engine calls the index's embedding adapter while it holds no write lock. Where a restore puts another
-    /// index under the name during that call, the document goes whole into that index, which embeds it again where
-    /// it has another adapter, and the insert fails with `WORKER_BUSY` once the adapter has changed after each of
-    /// three embeddings.
-    ///
-    /// Fails with `MEMORY_WRITE_BLOCKED` while process memory stays above the engine's block fraction, and where the
-    /// memory that indexing the document can take would carry the process past that fraction.
     pub fn insert(&self, index: &str, document: Map, doc_id: Option<&str>) -> Result<String> {
         self.inner.refuse_while_memory_full(index)?;
         let next_id = || self.inner.next_document_id();
@@ -162,15 +146,6 @@ impl Narsil {
         Ok(id)
     }
 
-    /// Inserts many documents, refusing each bad document alone, so one failure leaves the rest written.
-    ///
-    /// The engine writes the documents in chunks of 1,000, and each chunk goes whole into one index, embedded as
-    /// [`Narsil::insert`] embeds one document.
-    ///
-    /// Fails with `MEMORY_WRITE_BLOCKED` while process memory stays above the engine's block fraction. Where the
-    /// memory that indexing a document can take would carry the process past that fraction, the engine refuses that
-    /// document and every later one with `MEMORY_WRITE_BLOCKED`, and it keeps the documents that it has already
-    /// written.
     pub fn insert_batch(&self, index: &str, documents: Vec<Map>) -> Result<BatchResult> {
         self.inner.refuse_while_memory_full(index)?;
         let next_id = || self.inner.next_document_id();
@@ -208,12 +183,6 @@ impl Narsil {
         Ok(result)
     }
 
-    /// Replaces the document stored under `doc_id`, failing with `DOC_NOT_FOUND` where the index holds none.
-    ///
-    /// The engine embeds the new document as [`Narsil::insert`] embeds one.
-    ///
-    /// Fails with `MEMORY_WRITE_BLOCKED` while process memory stays above the engine's block fraction, and where the
-    /// memory that indexing the new document can take would carry the process past that fraction.
     pub fn update(&self, index: &str, doc_id: &str, document: Map) -> Result<()> {
         self.inner.refuse_while_memory_full(index)?;
         let plugins = &self.inner.plugins;
@@ -235,13 +204,6 @@ impl Narsil {
         Ok(())
     }
 
-    /// Replaces many documents, each given with its ID, refusing each bad update alone.
-    ///
-    /// The engine writes the updates in chunks as [`Narsil::insert_batch`] writes documents, and it refuses an update
-    /// that would carry the process past the block fraction, together with every later one, as that method refuses a
-    /// document.
-    ///
-    /// Fails with `MEMORY_WRITE_BLOCKED` while process memory stays above the engine's block fraction.
     pub fn update_batch(&self, index: &str, updates: Vec<(String, Map)>) -> Result<BatchResult> {
         self.inner.refuse_while_memory_full(index)?;
         let write = |state: &IndexState, chunk: &mut UpdateChunk, result: &mut BatchResult| {
@@ -289,7 +251,6 @@ impl Narsil {
         Ok(result)
     }
 
-    /// Removes the document stored under `doc_id`, failing with `DOC_NOT_FOUND` where the index holds none.
     pub fn remove(&self, index: &str, doc_id: &str) -> Result<()> {
         let plugins = &self.inner.plugins;
         if plugins.is_empty() {
@@ -305,7 +266,6 @@ impl Narsil {
         Ok(())
     }
 
-    /// Removes many documents, refusing each missing ID alone.
     pub fn remove_batch(&self, index: &str, doc_ids: Vec<String>) -> Result<BatchResult> {
         let result = self.remove_batch_hooked(index, doc_ids)?;
         if !result.succeeded.is_empty() {
@@ -336,10 +296,6 @@ impl Narsil {
         Ok(result)
     }
 
-    /// Runs a query against the index and returns a page of hits, best first.
-    ///
-    /// Every [`crate::Plugin::before_search`] hook runs first and can rewrite or refuse the query, and every
-    /// [`crate::Plugin::after_search`] hook then sees the query that ran and its result.
     pub fn query(&self, index: &str, params: &QueryParams) -> Result<QueryResult> {
         let state = self.inner.open_index(index)?;
         let plugins = &self.inner.plugins;
@@ -357,12 +313,6 @@ impl Narsil {
         Ok(result)
     }
 
-    /// Runs a query against the partitions of the index that `confinement` lists, the way a cluster data node
-    /// answers the partitions that a coordinator routed to it, and returns that node's share of the answer.
-    ///
-    /// The query scores against the statistics and the BM25 setting that `confinement` supplies, where it supplies
-    /// them, and it leaves every pinned document unplaced. Its coverage counts the listed partitions, and a listed
-    /// partition that the index does not hold counts as failed.
     #[doc(hidden)]
     pub fn query_partitions(
         &self,

@@ -42,15 +42,6 @@ def _not_open() -> NarsilError:
 
 
 class AsyncChangeSubscription:
-    """The async form of :class:`ChangeSubscription`, which works under asyncio or trio.
-
-    Open it with `async with`, which connects and subscribes, then iterate it with `async for` in one task. The
-    first event is a :class:`ChangesSubscribed`, each later one a :class:`ChangesBatch`, and a :class:`ChangesResync`
-    ends the iteration when the positions no longer lead to the index's changes. Await :meth:`ack` with each position
-    once you have saved it, because the server stops sending once the changes that you have not acknowledged pass
-    `window_bytes`. Leaving the `async with` block closes the connection and ends its background task.
-    """
-
     def __init__(
         self,
         core: TransportCore,
@@ -166,21 +157,6 @@ class AsyncChangeSubscription:
         return event
 
     async def ack(self, positions: Iterable[PositionInput]) -> None:
-        """Tells the server that you have saved these positions, which frees the window for further changes.
-
-        Pass only positions that you have saved, each at or below a `scanned_seq_no` that the feed returned. The
-        client keeps the highest saved position of every partition and sends all of them, because the server
-        expects each acknowledgement to cover every partition. The client drops an acknowledgement that arrives
-        before the first event or after the subscription ends.
-
-        Args:
-            positions: The saved positions of any partitions whose position moved, as :class:`ChangePosition`
-                values or as mappings with `partitionId` and `seqNo`.
-
-        Raises:
-            NarsilError: `CHANGES_INVALID_POSITIONS` for a position that is not a whole number, 0 or more, or for a
-                partition that the index lacks.
-        """
         from narsil_client import _change_wire as wire
 
         every = self._ledger.merged(positions)
@@ -194,7 +170,6 @@ class AsyncChangeSubscription:
                 return
 
     async def aclose(self) -> None:
-        """Closes the connection, after which the iteration ends without an error."""
         await self._finish(None)
 
     async def _finish(self, failure: NarsilError | None) -> None:

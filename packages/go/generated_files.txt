@@ -1,0 +1,11 @@
+generated_models.go
+generated_operations_changes.go
+generated_operations_cluster.go
+generated_operations_documents.go
+generated_operations_indexes.go
+generated_operations_maintenance.go
+generated_operations_query_suggestions.go
+generated_operations_search.go
+generated_operations_server.go
+generated_operations_sync.go
+generated_operations_tasks.go

@@ -69,14 +69,6 @@ def _archive_identity(dataset_id: str) -> dict:
 
 @lru_cache(maxsize=None)
 def corpus_fingerprint(dataset_id: str) -> str:
-    """Content identity of the indexed corpus, byte-identical to the in-process
-    suite's `sha256/len-framed/id-byte-sorted/v1`. Each record contributes its
-    doc id and the document_text output as length-framed UTF-8 (a 4-byte
-    big-endian length before each field, so no text byte can forge a record
-    boundary), with records ordered by the raw UTF-8 bytes of the id, an ordering
-    identical in any language. Proves both suites scored the identical corpus,
-    not merely a dataset of the same name."""
-
     records = [(doc_id.encode("utf-8"), body.encode("utf-8")) for doc_id, body in iter_documents(dataset_id)]
     records.sort(key=lambda record: record[0])
     hasher = hashlib.sha256()
@@ -97,14 +89,6 @@ def _safe_corpus_fingerprint(dataset_id: str) -> str | None:
 
 @lru_cache(maxsize=None)
 def dataset_content_id(dataset_id: str) -> dict:
-    """Content identity of the exact corpus and qrels under test. The MD5 that
-    ir_datasets verifies each source archive against pins the downloaded archive
-    (corpus, queries, and qrels together), and the corpus fingerprint pins the
-    indexed document text with the same algorithm the in-process suite uses, so
-    the two suites can prove they scored identical content. The fields stay None
-    when an id cannot be resolved, so the harness still records what it can and
-    never aborts here."""
-
     directory = _archive_dir(dataset_id)
     identity = archive.archive_identity(directory) if directory is not None else _archive_identity(dataset_id)
     identity["corpus_fingerprint"] = _safe_corpus_fingerprint(dataset_id)
@@ -117,11 +101,6 @@ def document_text(doc) -> str:
 
 
 def docs_dataset(dataset_id: str):
-    """Return the ir_datasets dataset that carries the corpus for an id. Some ids
-    hold queries and qrels on a split (for example `beir/msmarco/dev`) while the
-    corpus lives on the parent. When the id itself exposes no documents, fall back
-    to its parent so the same single-id config shape works for every dataset."""
-
     dataset = ir_datasets.load(dataset_id)
     if dataset.has_docs():
         return dataset

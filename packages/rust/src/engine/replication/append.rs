@@ -102,14 +102,6 @@ fn apply_run(
 }
 
 impl PartitionCopies<'_> {
-    /// Applies the entries of one partition in order, and appends each one to the write-ahead log with the
-    /// sequence number and the term that the primary assigned, returning once they are durable under the engine's
-    /// durability mode.
-    ///
-    /// The run stops at the first entry that the copy cannot apply and keeps the entries before it, as
-    /// [`AppliedRun`] reports. That entry, like a log failure, fails this partition alone, and the partition then
-    /// takes no entry until [`PartitionCopies::empty_partition`] or [`PartitionCopies::reload_partition`] replaces
-    /// it.
     pub fn append(
         &self,
         index: &str,

@@ -2,13 +2,10 @@ use crate::error::Result;
 
 use super::IndexVectors;
 
-/// The vectors of one document, one entry per vector field of the index in schema order, where `None` means the
-/// document holds no vector for that field.
 pub(crate) struct DocumentVectors {
     vectors: Vec<Option<Vec<f32>>>,
 }
 
-/// What an update replaced in each vector field, so that a failed write can put it back.
 #[derive(Default)]
 pub(crate) struct VectorUndo {
     replaced: Vec<(usize, Option<Vec<f32>>)>,
@@ -19,7 +16,6 @@ impl DocumentVectors {
         DocumentVectors { vectors }
     }
 
-    /// Returns the vector of the field at `position` in schema order.
     pub(crate) fn get(&self, position: usize) -> Option<&[f32]> {
         self.vectors.get(position)?.as_deref()
     }
@@ -30,8 +26,6 @@ impl DocumentVectors {
 }
 
 impl IndexVectors {
-    /// Stores the vectors of a new document, removing those it stored already where a later field refuses its
-    /// vector, so that a failed insert leaves no vector behind.
     pub(crate) fn insert_vectors(&self, doc_id: &str, vectors: &DocumentVectors) -> Result<()> {
         for (position, entry) in self.fields.iter().enumerate() {
             let Some(vector) = vectors.get(position) else {
@@ -53,8 +47,6 @@ impl IndexVectors {
         }
     }
 
-    /// Replaces the vectors of an existing document with `vectors`, removing those that it no longer holds, and
-    /// returns what it replaced. Where a field refuses its new vector, it puts back every field that it changed.
     pub(crate) fn update_vectors(
         &self,
         doc_id: &str,
@@ -90,7 +82,6 @@ impl IndexVectors {
         self.update_vectors(doc_id, &DocumentVectors::new(vec![None; self.fields.len()]))
     }
 
-    /// Puts back what [`IndexVectors::update_vectors`] replaced.
     pub(crate) fn undo(&self, doc_id: &str, undo: VectorUndo) {
         for (position, previous) in undo.replaced.into_iter().rev() {
             let Some(entry) = self.fields.get(position) else {
@@ -103,7 +94,6 @@ impl IndexVectors {
         }
     }
 
-    /// Removes every vector of a document, which succeeds for a field that holds none.
     pub(crate) fn remove_vectors(&self, doc_id: &str) -> Result<()> {
         let mut first_error = None;
         for entry in &self.fields {

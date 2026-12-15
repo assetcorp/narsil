@@ -7,8 +7,6 @@ use crate::error::Result;
 use crate::index::partition::PartitionSnapshot;
 use crate::index::segment::SegmentEntry;
 
-/// The statistics that every segment of a partition scores one query with, so that a document scores the same
-/// whichever segment holds it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct QueryStats {
     pub(crate) total_documents: f64,
@@ -26,8 +24,6 @@ impl QueryStats {
     }
 }
 
-/// Returns the tokens that a query term reaches in one segment through typos, in code point order, leaving out the
-/// group's token and its synonyms, which the group scores itself.
 pub(crate) fn typo_tokens_for<'a>(
     entry: &'a SegmentEntry,
     token: &'a str,
@@ -55,8 +51,6 @@ pub(crate) fn typo_tokens_for<'a>(
     }
 }
 
-/// Returns the tokens that a query term reaches in one segment through typos, as [`typo_tokens_for`] does, with
-/// the term's variants taken out and the typo matches of its unmarked form added, in code point order.
 pub(crate) fn term_matches_for<'a>(
     entry: &'a SegmentEntry,
     token: &'a str,
@@ -86,8 +80,6 @@ pub(crate) fn term_matches_for<'a>(
     Ok(matches)
 }
 
-/// Returns every term that a query can reach in one partition: its tokens, the members and synonyms of their
-/// groups, the tokens of its phrases, and the words that its typo tolerance reaches.
 pub(crate) fn candidate_terms(
     snapshot: &PartitionSnapshot,
     query: &KeywordQuery<'_>,
@@ -120,7 +112,6 @@ pub(crate) fn candidate_terms(
     Ok(terms)
 }
 
-/// Returns the number of live documents of a partition that hold `term`.
 pub(crate) fn partition_frequency(snapshot: &PartitionSnapshot, term: &str) -> Result<u64> {
     let mut total = 0u64;
     for entry in &snapshot.segments {
@@ -129,8 +120,6 @@ pub(crate) fn partition_frequency(snapshot: &PartitionSnapshot, term: &str) -> R
     Ok(total)
 }
 
-/// Returns the statistics of a partition for one query: its live documents, each field's average length, and the
-/// number of live documents that hold each term the query can reach.
 pub(crate) fn partition_query_stats(
     snapshot: &PartitionSnapshot,
     query: &KeywordQuery<'_>,

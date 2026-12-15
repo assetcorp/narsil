@@ -38,8 +38,6 @@ pub(crate) struct RerankRequest<'a> {
     pub(crate) limits: &'a SearchLimits,
 }
 
-/// Where a query stands once its read of the index ends: answered, or waiting for the rerank adapter to score the
-/// best hits of its first stage.
 pub(crate) enum QueryStep<'a> {
     Answered(QueryResult),
     Reranking(Box<AwaitingScores<'a>>),
@@ -124,8 +122,6 @@ fn stored_pins(index: &IndexState, snapshots: &QuerySnapshots, pins: &[Pin]) -> 
     Ok(stored)
 }
 
-/// Runs the first stage of a reranked query on `index`, which a read holds, and returns the query's page where the
-/// rerank adapter has no hit to score, or the texts of the best hits that it waits for the adapter to score.
 pub(crate) fn reranked_query<'a>(
     index: &Arc<IndexState>,
     request: RerankRequest<'a>,

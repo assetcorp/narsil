@@ -15,11 +15,6 @@ def build_engine_report(environment: dict, engine: dict, config_summary: dict, d
 
 
 def write_text_atomic(path: Path, text: str) -> None:
-    """Write through a sibling temp file and rename into place, so a crash mid-write
-    leaves either the previous file or nothing, never a truncated result a later
-    aggregation would read as valid. The temp carries the writer's pid so two
-    processes writing the same path never clobber each other's in-progress file."""
-
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
@@ -291,10 +286,6 @@ def _engine_build_line(engine: dict) -> str:
 
 
 def _provenance_lines(report: dict) -> list[str]:
-    """Provenance of the exact code and data under test: the engine's build
-    identity, the immutable image artifact it ran as, and the content hash of each
-    dataset, so a result can be tied to a precise engine build and corpus version."""
-
     engine = report["engine"]
     lines = [_engine_build_line(engine)]
     digest = engine.get("image_digest")

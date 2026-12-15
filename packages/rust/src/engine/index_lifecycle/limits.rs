@@ -23,8 +23,6 @@ fn exceeds(limits: &LifecycleLimits, open: &[Arc<IndexState>]) -> bool {
     bytes > maximum
 }
 
-/// Closes the least recently used open indexes, other than `protected`, until the open count and the estimated
-/// open bytes fall within the lifecycle limits, or until every remaining index is busy.
 pub(crate) fn enforce_limits(engine: &EngineInner, protected: Option<&str>) {
     let Some(limits) = engine.lifecycle.limits else {
         return;

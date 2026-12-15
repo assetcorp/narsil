@@ -18,8 +18,6 @@ use documents::BlockEntry;
 
 use crate::format::paged_segment::head::PagedSection;
 
-/// The sections of a paged keyword segment that stay in its file, with the open file that a search reads them
-/// from one page at a time.
 pub(crate) struct PagedSections {
     key: String,
     file: PagedFile,

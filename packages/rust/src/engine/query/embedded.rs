@@ -55,10 +55,6 @@ impl PreparedRead for EmbeddedQuery<'_> {
     }
 }
 
-/// Turns a vector clause's `text` into its `value` through the index's embedding adapter, and returns the query
-/// unchanged where it gives no text. Where `earlier` holds a query that the same adapter embedded and that a read
-/// never found superseded, it comes back as it stands, and where the adapter has changed before each of
-/// [`MAX_CALLS_ACROSS_INDEX_CHANGES`] embeddings, the query fails with `WORKER_BUSY`.
 pub(crate) fn resolve_vector_text<'a>(
     index: &IndexState,
     params: &'a QueryParams,

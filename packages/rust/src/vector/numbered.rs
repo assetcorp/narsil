@@ -155,8 +155,6 @@ pub(crate) fn require_whole_lists(part: &NumberedGraph) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a graph whose parts hold more upper-layer lists than `4 * n / (m - 1) + 64`, where `n` counts its nodes,
-/// before a restore commits memory to those lists.
 pub(crate) fn require_upper_lists_within_bound(parts: &[NumberedGraph]) -> Result<()> {
     let Some(first) = parts.first() else {
         return Ok(());

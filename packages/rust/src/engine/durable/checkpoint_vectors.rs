@@ -15,13 +15,11 @@ use crate::vector::checkpoint::{VectorCheckpointPlan, WrittenVectorFile};
 use crate::vector::disk::VectorFileLayout;
 use crate::vector::field::VectorField;
 
-/// Where the vectors of one written file start, and which of its entries hold no live vector.
 struct WrittenLayout {
     vectors_offset: u64,
     dead: Option<Vec<u8>>,
 }
 
-/// The vector files that a checkpoint wrote for one field, which the field records once the checkpoint commits.
 pub(crate) struct WrittenField {
     field: Arc<VectorField>,
     plan: VectorCheckpointPlan,
@@ -30,10 +28,6 @@ pub(crate) struct WrittenField {
 }
 
 impl WrittenField {
-    /// Records the files that the checkpoint wrote, then points each vector of a field that keeps its vectors on
-    /// disk at its place in those files, so that the field frees the memory that held it.
-    ///
-    /// A file that the field fails to map leaves its vectors in memory, where they answer searches as before.
     pub(crate) fn adopt(&self, backing: &Backing) {
         self.field.record_checkpoint(&self.plan, &self.files);
         for (file, layout) in self.files.iter().zip(&self.layouts) {
@@ -50,7 +44,6 @@ impl WrittenField {
     }
 }
 
-/// Returns the paths of the vector files that a field of `index` still reads its vectors from.
 pub(crate) fn vector_files_still_read(index: &IndexState) -> HashSet<PathBuf> {
     index
         .vectors
@@ -187,9 +180,6 @@ fn write_field(
     Ok((reference, Some(recorded)))
 }
 
-/// Writes the vector files and graph parts of every vector field that changed since `prior`, keeping each file
-/// that an earlier checkpoint wrote and that the field still holds unchanged. With `rewrites_graph`, as an
-/// upgrade from an earlier release's layout needs, every field writes its graph again.
 pub(crate) fn write_vector_fields(
     writer: &mut CheckpointTarget<'_>,
     index: &IndexState,

@@ -11,7 +11,6 @@ use crate::format::paged_segment::{PAGED_SEGMENT_ENVELOPE_VERSION, PAYLOAD_PREFI
 use crate::util::hash::crc32;
 use crate::value::Value;
 
-/// A paged segment file as the manifest lists it.
 pub(crate) struct PagedListing {
     pub(crate) key: String,
     pub(crate) path: PathBuf,
@@ -116,8 +115,6 @@ fn read_head(file: &PagedFile, listing: &PagedListing) -> Result<PagedHead> {
     decode_paged_head(&head, payload_length, &format!("the segment \"{key}\""))
 }
 
-/// Returns the bytes that an index holds in memory once it opens the paged segment, which are the bytes of the
-/// sections that it reads whole, reading only the segment's header and head.
 pub(crate) fn resident_section_bytes(listing: &PagedListing) -> Result<u64> {
     let file = opened_file(listing)?;
     let head = read_head(&file, listing)?;
@@ -150,9 +147,6 @@ fn read_through(head: &PagedHead, name: &str, key: &str) -> Result<PagedSection>
     section_or_refusal(head, name, key, false)
 }
 
-/// Opens a paged keyword segment: checks its header against the manifest, its head, and every page and rule of
-/// its resident sections, then returns those sections as a keyword segment that holds no postings, IDs, or
-/// documents, beside the sections that searches read from the file.
 pub(crate) fn open_paged_segment(
     listing: &PagedListing,
 ) -> Result<(KeywordSegment, PagedSections)> {

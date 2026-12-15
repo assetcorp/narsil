@@ -164,14 +164,6 @@ func shutdownSafely(ctx context.Context, closer model.AdapterShutdown) (err erro
 	return closer.Shutdown(ctx)
 }
 
-// RegisterEmbeddingAdapter binds adapter to name, so that an index whose
-// embedding configuration names that adapter embeds with it. Every index
-// that already names it binds it at once, and an index restored or
-// recovered later finds it by name, because a snapshot and a checkpoint keep
-// the name and never the adapter. The engine refuses the adapter with
-// CodeEmbeddingConfigInvalid when the name is blank or its dimensions are
-// not positive, and with the code of the mismatch when an index that names
-// it declares vector fields of another dimension.
 func (n *Narsil) RegisterEmbeddingAdapter(name string, adapter EmbeddingAdapter) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -208,9 +200,6 @@ func (n *Narsil) RegisterEmbeddingAdapter(name string, adapter EmbeddingAdapter)
 	return nil
 }
 
-// RegisterRerankAdapter binds adapter to name, so that a query whose rerank
-// configuration names it reorders its leading hits with that adapter. The
-// engine refuses a blank name or a nil adapter with CodeRerankConfigInvalid.
 func (n *Narsil) RegisterRerankAdapter(name string, adapter RerankAdapter) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -226,12 +215,6 @@ func (n *Narsil) RegisterRerankAdapter(name string, adapter RerankAdapter) error
 	return nil
 }
 
-// RegisterTokenizer binds tokenizer to name for this engine, so that an index
-// configured with NamedTokenizer(name) splits its text with it. An index
-// that keeps its data durably can only use a tokenizer this way, because a
-// checkpoint keeps the name and never the code; register the tokenizer in
-// Config.Tokenizers so that recovery finds it as New starts. The engine
-// refuses a blank name or a nil tokenizer with CodeConfigInvalid.
 func (n *Narsil) RegisterTokenizer(name string, tokenizer Tokenizer) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -241,11 +224,6 @@ func (n *Narsil) RegisterTokenizer(name string, tokenizer Tokenizer) error {
 	return n.adapters.analysis.RegisterTokenizer(name, tokenizer)
 }
 
-// RegisterStopWords binds a stop word list or function to name for this
-// engine, so that an index configured with NamedStopWords(name) drops those
-// words. Register the set in Config.StopWordSets so that recovery finds it as
-// New starts. The engine refuses a blank name or an empty setting with
-// CodeConfigInvalid.
 func (n *Narsil) RegisterStopWords(name string, stopWords StopWords) error {
 	leave, err := n.enter()
 	if err != nil {

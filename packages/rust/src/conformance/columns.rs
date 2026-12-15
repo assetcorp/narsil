@@ -54,9 +54,6 @@ fn value_columns_form(columns: &[ValueColumn]) -> Value {
     )
 }
 
-/// Puts the JSON form of every column table of `segment` into `map`, under the names that a keyword segment
-/// payload gives them: `fieldLengths`, `numeric`, `sizes`, `boolean`, `enum`, `geopoint`, `pattern`,
-/// `surfaceForms`, and `partialWords`.
 pub(super) fn insert_column_forms(map: &mut Map, segment: &KeywordSegment) -> Result<()> {
     let lengths = segment
         .field_lengths

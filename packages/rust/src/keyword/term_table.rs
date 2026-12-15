@@ -214,7 +214,6 @@ impl TermTable {
         self.header[GENERATION]
     }
 
-    /// Gives back the room past the terms that the table holds, keeping room for `minimum` terms.
     pub(crate) fn trim(&mut self, minimum: usize) {
         let count = minimum.max(self.count());
         if let Ok(capacity) = slots_holding(count)

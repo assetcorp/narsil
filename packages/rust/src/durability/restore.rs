@@ -21,8 +21,6 @@ use super::restore_swap::SwapFailure;
 use super::snapshot_only::SnapshotStore;
 use super::store::DurabilityStore;
 
-/// The files of one restore, which a store keeps under a staging prefix until the restore commits, addressed by
-/// the keys that they take once they belong to the index.
 pub(crate) struct RestoreStaging<'d> {
     storage: &'d dyn RestoreStorage,
     index_name: String,
@@ -66,8 +64,6 @@ impl<'d> RestoreStaging<'d> {
         &self.index_name
     }
 
-    /// Returns the path of the file that the restore staged for `key`, where the storage keeps a directory of
-    /// files, until the commit moves the staging directory into the index's place.
     pub(crate) fn staged_path(&self, key: &str) -> Result<Option<PathBuf>> {
         self.storage.file_path(&self.staged(key)?)
     }
@@ -90,9 +86,6 @@ impl<'d> RestoreStaging<'d> {
         Ok(())
     }
 
-    /// Moves the staged files into the index's place. Where a move fails and leaves the index's files whole in
-    /// their place, it removes the journal as well, so that the restore counts as never committed and no restart
-    /// finishes it.
     pub(crate) fn finish(&mut self) -> Result<()> {
         match finish_swap(self.storage, &self.index_name, &self.staging) {
             Ok(retired) => {
@@ -124,7 +117,6 @@ impl<'d> RestoreStaging<'d> {
         self.storage.remove_prefix(&self.staging)
     }
 
-    /// Writes the manifest and the metadata of the restored index beside the files that the restore staged.
     pub(crate) fn stage_commit(
         &self,
         manifest: &SegmentManifest,
@@ -209,10 +201,6 @@ fn restart_count(state: &IndexState) {
     }
 }
 
-/// Commits a staged restore while the index's checkpoint turn is held: writes the journal that makes the swap
-/// survive a crash, then moves the staged files into the index's place. A failure that leaves the old index's
-/// files whole in their place returns as it is; any other goes to `lost`, because only a restart can finish the
-/// swap.
 fn commit_staged(
     staging: &mut RestoreStaging<'_>,
     before_swap: impl FnOnce() -> Result<()>,
@@ -230,16 +218,12 @@ fn commit_staged(
 }
 
 impl DurabilityStore {
-    /// Starts a restore of `index_name`, whose files go to a staging directory until the restore commits.
     pub(crate) fn begin_restore(&self, index_name: &str) -> Result<RestoreStaging<'_>> {
         self.inner.verify()?;
         require_index_name(index_name)?;
         RestoreStaging::create(&self.inner.directory, index_name)
     }
 
-    /// Moves a staged restore into the index's place and starts each partition's log after the restored
-    /// checkpoint. Once the journal commits, `release_files` closes every file that the old index and the restored
-    /// one hold open, and the store closes the old index's logs, so that no open file blocks the move.
     pub(crate) fn adopt_restore(
         &self,
         staging: &mut RestoreStaging<'_>,
@@ -279,13 +263,11 @@ impl DurabilityStore {
 }
 
 impl SnapshotStore {
-    /// Starts a restore of `index_name`, whose files go under a staging prefix until the restore commits.
     pub(crate) fn begin_restore(&self, index_name: &str) -> Result<RestoreStaging<'_>> {
         require_index_name(index_name)?;
         RestoreStaging::create(self.store(), index_name)
     }
 
-    /// Moves a staged restore into the index's place.
     pub(crate) fn adopt_restore(&self, staging: &mut RestoreStaging<'_>) -> Result<()> {
         let state = self.index_state(staging.index_name())?;
         in_turn(&state, || {

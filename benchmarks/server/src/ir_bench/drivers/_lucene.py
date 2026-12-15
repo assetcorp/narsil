@@ -93,14 +93,6 @@ def read_search_response(status: int, content: bytes, url: str) -> SearchRespons
 
 
 class LuceneRestDriver:
-    """Shared driver for the Elasticsearch/OpenSearch REST surface.
-
-    Both engines are Lucene-backed with the same index, bulk, search, count, and
-    stats endpoints, BM25 similarity, and the built-in `english` analyzer. The
-    only differences are the running container and how each phrases its keyword
-    setup for the report, so the concrete drivers set just the name and label.
-    """
-
     def __init__(self, engine: EngineConfig, bm25: BM25Params) -> None:
         self.name = engine.name
         self.run_tag = engine.run_tag
@@ -277,11 +269,6 @@ class LuceneRestDriver:
         return {"index_size_bytes": size, "raw": all_block}
 
     def build_identity(self) -> dict | None:
-        """The engine's self-reported build, read from the cluster root. Both
-        Elasticsearch and OpenSearch return the git build hash and build date here,
-        so the harness records what the running binary was built from rather than a
-        hand-typed image tag. A failure degrades to None instead of aborting a run."""
-
         try:
             response = self._client.get("/")
             if not response.is_success:
@@ -300,11 +287,6 @@ class LuceneRestDriver:
         }
 
     def _jvm_heap_max_bytes(self) -> int | None:
-        """Reads the Java heap that the running node reports for itself. The operator
-        sets the heap as a slice of the container's memory cap, and the two Lucene
-        engines need different slices. The results therefore carry the heap that each
-        node ran with."""
-
         try:
             response = self._client.get("/_nodes/jvm")
             if not response.is_success:

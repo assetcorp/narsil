@@ -20,9 +20,6 @@ fn iso_text(milliseconds: i64) -> String {
     )
 }
 
-/// Returns the start time that a registration records, in the ISO 8601 form that JavaScript's `toISOString`
-/// writes, one millisecond after the last one that this process returned where the clock has not moved past it, so
-/// that a peer can tell a node that restarted from the registration that it replaced.
 pub fn next_started_at() -> String {
     let now = Timestamp::now().as_millisecond();
     let mut latest = LATEST_STARTED_AT_MS.load(Ordering::Acquire);

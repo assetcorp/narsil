@@ -12,7 +12,6 @@ pub(crate) type EmbeddingAdapters = RegisteredByName<(Arc<dyn EmbeddingAdapter>,
 
 type RerankAdapters = RegisteredByName<Arc<dyn RerankAdapter>>;
 
-/// The adapters that an engine holds by name, which every index of the engine shares.
 #[derive(Default)]
 pub(crate) struct AdapterRegistry {
     embedding: RwLock<EmbeddingAdapters>,
@@ -22,7 +21,6 @@ pub(crate) struct AdapterRegistry {
 }
 
 impl AdapterRegistry {
-    /// Returns an empty registry whose rerank calls follow `rerank_settings`.
     pub(crate) fn with_rerank(rerank_settings: RerankSettings) -> AdapterRegistry {
         AdapterRegistry {
             rerank_settings,
@@ -30,7 +28,6 @@ impl AdapterRegistry {
         }
     }
 
-    /// Returns how long a rerank call may take and the most hits that one query may rerank.
     pub(crate) fn rerank_settings(&self) -> RerankSettings {
         self.rerank_settings
     }
@@ -47,7 +44,6 @@ impl AdapterRegistry {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Returns the embedding adapter registered under `name` as it stands now.
     pub(crate) fn embedding_adapter(&self, name: &str) -> Option<Arc<dyn EmbeddingAdapter>> {
         self.embedding()
             .get(name)

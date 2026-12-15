@@ -52,9 +52,6 @@ func appendJSONDocument(destination []byte, document *Document) ([]byte, error) 
 	return append(destination, '}'), nil
 }
 
-// MarshalJSON writes d as a JSON object whose keys keep the order of d at
-// every depth. Each value is written as encoding/json writes it, so a byte
-// slice becomes base64 text and a time.Time becomes an RFC 3339 string.
 func (d Document) MarshalJSON() ([]byte, error) {
 	return appendJSONDocument(nil, &d)
 }
@@ -101,10 +98,6 @@ func readJSONObject(decoder *json.Decoder, state *documentState) error {
 	return err
 }
 
-// UnmarshalJSON replaces the contents of d with the JSON object in data and
-// keeps the keys in the order of the text at every depth, with array-index
-// keys first as Set places them. A number becomes a float64, a nested object
-// a *Document, and a list a []any. JSON null leaves d as it is.
 func (d *Document) UnmarshalJSON(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()

@@ -27,16 +27,11 @@ use crate::format::metadata_parts::config_invalid;
 
 pub(crate) const GROUP_FORMAT: &str = "1 to 32 letters, digits, \"_\", and \"-\"";
 
-/// The popular query suggestions of an engine, which [`Narsil::query_suggestions`] returns.
-///
-/// The engine counts each search that a person follows with a click, and a build publishes each phrase that
-/// enough people searched into a suggestions index per group, which a prefix search reads.
 pub struct QuerySuggestions<'a> {
     narsil: &'a Narsil,
 }
 
 impl Narsil {
-    /// Returns the popular query suggestions of the engine.
     pub fn query_suggestions(&self) -> QuerySuggestions<'_> {
         QuerySuggestions { narsil: self }
     }
@@ -83,23 +78,12 @@ fn require_acceptable(
 }
 
 impl QuerySuggestions<'_> {
-    /// Counts one search of `index` that a person followed with a click, and returns what counting it did.
-    ///
-    /// The engine stores the phrase in normal form, and stores the person only as a scrambled ID. Fails with
-    /// `INDEX_NOT_FOUND` for a missing index, with `QUERY_SUGGESTIONS_NOT_ENABLED` where the feature is off, and with
-    /// `INSTANCE_SHUT_DOWN` once the engine shuts down.
     pub fn record_query(&self, index: &str, query: &RecordedQuery) -> Result<RecordQueryResult> {
         let engine = &*self.narsil.inner;
         engine.guard_shutdown()?;
         engine.suggestions.record(engine, index, query)
     }
 
-    /// Replaces the popular query suggestions setting of `index`. Turning the feature off deletes every count and
-    /// history file of the index.
-    ///
-    /// Fails with `CONFIG_INVALID` where the setting breaks a rule, where a field is not a `string` or `string[]`
-    /// field of the schema, where the index is a suggestions index or has device sync on, and where the setting
-    /// turns the feature on while the engine has no key, and with `INDEX_NOT_FOUND` for a missing index.
     pub fn update_setting(&self, index: &str, setting: &QuerySuggestionsSetting) -> Result<()> {
         let engine = &*self.narsil.inner;
         engine.guard_shutdown()?;
@@ -121,8 +105,6 @@ impl QuerySuggestions<'_> {
         Ok(())
     }
 
-    /// Returns the setting of `index`, its build under way or its last build, when its schedule next starts a
-    /// build, and its suggestions indexes. Fails with `INDEX_NOT_FOUND` for a missing index.
     pub fn status(&self, index: &str) -> Result<QuerySuggestionsStatus> {
         let engine = &*self.narsil.inner;
         let state = engine.open_index(index)?.suggestion_state();
@@ -139,11 +121,6 @@ impl QuerySuggestions<'_> {
         })
     }
 
-    /// Runs a build of `index` on the calling thread and returns how it ended, or a skipped build at once where
-    /// another build of the index is under way.
-    ///
-    /// Fails with `INDEX_NOT_FOUND` for a missing index, with `QUERY_SUGGESTIONS_NOT_ENABLED` where the feature is
-    /// off, and with `CONFIG_INVALID` where the engine has no key. A build that fails records the error code.
     pub fn build(&self, index: &str) -> Result<QuerySuggestionsBuild> {
         let engine = &*self.narsil.inner;
         engine.guard_shutdown()?;
@@ -153,11 +130,6 @@ impl QuerySuggestions<'_> {
             .start(runtime, engine, index, QuerySuggestionsBuildTrigger::Caller)
     }
 
-    /// Returns up to `limit` phrases, 100 where `None`, that a build of `index` would publish now, most searched
-    /// first, without writing anything.
-    ///
-    /// Fails with `CONFIG_INVALID` for a limit outside 1 to 1,000 or where the engine has no key, and as
-    /// [`QuerySuggestions::build`] does otherwise.
     pub fn preview(&self, index: &str, limit: Option<u32>) -> Result<QuerySuggestionsPreview> {
         let max = limit.unwrap_or(DEFAULT_PREVIEW_LIMIT);
         if !(1..=MAX_PREVIEW_LIMIT).contains(&max) {
@@ -170,7 +142,6 @@ impl QuerySuggestions<'_> {
         preview_build(&engine.suggestions, engine, index, max as usize)
     }
 
-    /// Returns the ban list of `index`. Fails with `INDEX_NOT_FOUND` for a missing index.
     pub fn bans(&self, index: &str) -> Result<Vec<String>> {
         Ok(self
             .narsil
@@ -181,11 +152,6 @@ impl QuerySuggestions<'_> {
             .clone())
     }
 
-    /// Replaces the ban list of `index` with `phrases` in normal form, removes each newly banned phrase from every
-    /// suggestions index of `index`, and returns the stored list.
-    ///
-    /// Fails with `CONFIG_INVALID` for a list of more than 1,000 phrases, a list that encodes to more than 256 KiB,
-    /// a phrase that is not a phrase, and a suggestions index, and with `INDEX_NOT_FOUND` for a missing index.
     pub fn update_bans(&self, index: &str, phrases: &[String]) -> Result<Vec<String>> {
         let engine = &*self.narsil.inner;
         engine.guard_shutdown()?;
@@ -196,11 +162,6 @@ impl QuerySuggestions<'_> {
         Ok(stored)
     }
 
-    /// Bans `query` for `index` and removes it from every suggestions index of `index`, returning the number of
-    /// suggestions indexes that held it.
-    ///
-    /// Fails with `CONFIG_INVALID` for a query that is not a phrase, for a ban list that already holds as many
-    /// phrases as it may, and for a suggestions index, and with `INDEX_NOT_FOUND` for a missing index.
     pub fn remove_query(&self, index: &str, query: &str) -> Result<u64> {
         let engine = &*self.narsil.inner;
         engine.guard_shutdown()?;
@@ -212,12 +173,6 @@ impl QuerySuggestions<'_> {
         self.remove_from_suggestions(index, std::slice::from_ref(&phrase))
     }
 
-    /// Adds a suggestion by hand to the suggestions index of its group, creating that index where it is missing,
-    /// and returns the name of that index. A build keeps a manual suggestion whatever the searches say.
-    ///
-    /// Fails with `CONFIG_INVALID` for a group outside its format, a count above 4,294,967,295, a query that the
-    /// setting of the index refuses or that its ban list holds, a new group past `maxGroups`, and a suggestions
-    /// index, and with `INDEX_NOT_FOUND` for a missing index.
     pub fn add_suggestion(
         &self,
         index: &str,
@@ -268,8 +223,6 @@ impl QuerySuggestions<'_> {
         Ok(name)
     }
 
-    /// Returns the name of the suggestions index of `group` for `index`. Fails with `CONFIG_INVALID` for a group
-    /// outside its format.
     pub fn suggestions_index_name(&self, index: &str, group: &str) -> Result<String> {
         if !is_group(group) {
             return Err(config_invalid(format!("A group holds {GROUP_FORMAT}")));

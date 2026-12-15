@@ -6,7 +6,6 @@ use crate::format::envelope::{
 use crate::util::hash::crc32;
 use crate::value::Value;
 
-/// Opens an envelope of version 1 at most, with an optional checksum, as the reference reads metadata files.
 pub(crate) fn open_lenient_envelope(data: &[u8], max_version: u8) -> Result<(Header, Vec<u8>)> {
     let header = read_header(data)?;
     if header.envelope_format_version > max_version {

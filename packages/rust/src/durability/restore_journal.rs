@@ -83,7 +83,6 @@ pub(crate) trait RestoreStorage: Send + Sync {
     fn move_key(&self, from: &str, to: &str) -> Result<()>;
     fn remove_prefix(&self, name: &str) -> Result<()>;
     fn top_level(&self) -> Result<Vec<(String, bool)>>;
-    /// Returns the path of the file under `key`, or `None` where the storage keeps no directory of files.
     fn file_path(&self, key: &str) -> Result<Option<PathBuf>>;
 }
 
@@ -279,12 +278,6 @@ fn listed_keys(
     Ok(keys)
 }
 
-/// Moves the staged files of a committed restore into the index's place, removes every file of the index that the
-/// staged manifest does not list, and removes the journal, returning the directory that holds the index's earlier
-/// files where the storage moves whole directories.
-///
-/// A failed move of a directory moves the index's directory back where it stood, so that the index keeps its
-/// earlier files whole and the journal stays for the caller to remove.
 pub(crate) fn finish_swap(
     storage: &dyn RestoreStorage,
     index_name: &str,

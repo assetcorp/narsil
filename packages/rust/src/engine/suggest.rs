@@ -20,34 +20,22 @@ const UNSTEMMED_PREFIX: TokenOptions = TokenOptions {
     collect_surfaces: false,
 };
 
-/// Everything that [`Narsil::suggest`] accepts.
 #[derive(Debug, Clone, Default)]
 pub struct SuggestParams {
-    /// What the caller has typed so far; the engine completes its last word.
     pub prefix: String,
-    /// The number of terms to return, 10 by default; the engine raises 0 to 1 and lowers anything above 100 to 100.
     pub limit: Option<usize>,
 }
 
-/// One completion of [`Narsil::suggest`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuggestedTerm {
-    /// The completed word: the form that the documents write most often where the index keeps surface forms, and
-    /// the indexed stem otherwise.
     pub term: String,
-    /// The number of live documents that hold the word.
     pub document_frequency: u64,
 }
 
-/// The completions of [`Narsil::suggest`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct SuggestResult {
-    /// The completions, the word that the most documents hold first, then in code point order.
     pub terms: Vec<SuggestedTerm>,
-    /// The time that the engine spent finding the completions.
     pub elapsed: Duration,
-    /// Whether the index's terms came from an older analysis than its language produces now, so that the
-    /// completions can differ from what a rebuilt index would return.
     pub analysis_stale: bool,
 }
 
@@ -92,8 +80,6 @@ impl TokenGroup {
     }
 }
 
-/// Token groups in the order that each token first arrived, so that a tie in the final order keeps the order in
-/// which the reference engine meets its tokens.
 #[derive(Default)]
 struct GroupList {
     at: HashMap<String, usize>,
@@ -216,13 +202,6 @@ fn suggested_terms(
 }
 
 impl Narsil {
-    /// Returns completions of the last word of `params.prefix`, the word that the most live documents hold first,
-    /// which is what an autocomplete box shows under a search field.
-    ///
-    /// The engine reads the prefix with the language's built-in tokeniser, even where the index sets a custom one,
-    /// and matches both the word as typed and its stem. Each completion is the form that the documents write most
-    /// often where the index keeps surface forms, and the indexed stem otherwise. A prefix of white space alone
-    /// returns no completion. Fails with `INDEX_NOT_FOUND` where the engine holds no index called `index`.
     pub fn suggest(&self, index: &str, params: &SuggestParams) -> Result<SuggestResult> {
         let started = Instant::now();
         self.inner.read_index(index, |current| {
@@ -235,8 +214,6 @@ impl Narsil {
         })
     }
 
-    /// Returns the completions of [`Narsil::suggest`] from the partitions of the index that `partition_ids` lists,
-    /// the way a cluster data node answers the partitions that a coordinator routed to it.
     #[doc(hidden)]
     pub fn suggest_partitions(
         &self,

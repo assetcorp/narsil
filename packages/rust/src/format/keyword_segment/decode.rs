@@ -214,7 +214,6 @@ fn describe_version(value: Option<&Value>) -> String {
     }
 }
 
-/// Decodes and checks a keyword segment payload, raising `PERSISTENCE_LOAD_FAILED` for any damage.
 pub(crate) fn decode_keyword_segment(payload: &[u8]) -> Result<KeywordSegment> {
     let decoded = decode_value(payload).map_err(|error| {
         NarsilError::new(

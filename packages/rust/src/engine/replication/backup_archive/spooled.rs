@@ -5,7 +5,6 @@ use std::sync::Arc;
 use crate::durability::checkpoint_store::{CheckpointStore, FileLength, FileSink};
 use crate::error::{ErrorCode, NarsilError, Result};
 
-/// Reads `length` bytes from `offset` of the file at a position in [`super::BackupArchive::files`].
 pub type BackupFileReader = Arc<dyn Fn(usize, u64, u64) -> Result<Vec<u8>> + Send + Sync>;
 
 pub(super) struct SpooledFiles {

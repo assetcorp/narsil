@@ -70,11 +70,6 @@ impl<T> Embedded<T> {
     }
 }
 
-/// The document of one write as its caller gave it, beside the copy that an embedding adapter filled.
-///
-/// A write that runs again on the index that a restore put under the name keeps the filled copy where that index
-/// embeds the same fields through the same adapter, and embeds the document again from the caller's copy where it
-/// has another adapter.
 pub(crate) struct HeldWrite {
     document: Option<Map>,
     embedded: Option<Embedded<Map>>,
@@ -90,13 +85,10 @@ impl HeldWrite {
         }
     }
 
-    /// Returns the document as its caller gave it, or `None` once the write has taken it.
     pub(crate) fn document(&self) -> Option<&Map> {
         self.document.as_ref()
     }
 
-    /// Returns the document that the write stores: the embedded copy where an adapter filled one, else the
-    /// caller's document.
     pub(crate) fn prepared(&self) -> Option<&Map> {
         match &self.embedded {
             Some(embedded) => Some(&embedded.held),
@@ -104,7 +96,6 @@ impl HeldWrite {
         }
     }
 
-    /// Takes the document that [`HeldWrite::prepared`] returns, once the write holds the index's write lock.
     pub(crate) fn take(&mut self) -> Option<Map> {
         let caller = self.document.take();
         match self.embedded.take() {
@@ -114,8 +105,6 @@ impl HeldWrite {
     }
 }
 
-/// The documents of one batch chunk as their caller gave them, beside the copies that an embedding adapter filled
-/// and the documents that the embedding refused, kept as [`HeldWrite`] keeps one document.
 pub(crate) struct HeldChunk {
     documents: Vec<Map>,
     embedded: Option<Embedded<FilledChunk>>,
@@ -136,13 +125,10 @@ impl HeldChunk {
         }
     }
 
-    /// Returns the documents as their caller gave them.
     pub(crate) fn documents(&self) -> &[Map] {
         &self.documents
     }
 
-    /// Takes the documents that the chunk writes: the embedded copies where an adapter filled them, else the
-    /// caller's documents.
     pub(crate) fn take(&mut self) -> Vec<Map> {
         let caller = std::mem::take(&mut self.documents);
         match self.embedded.take() {
@@ -186,11 +172,6 @@ fn fail_each(refused: &[bool], error: &NarsilError) -> Vec<(usize, NarsilError)>
 }
 
 impl IndexVectors {
-    /// Fills the embedded vector fields that the document of `held` lacks, before the engine checks the document
-    /// or takes the index's write lock, so that a slow adapter holds up no other write.
-    ///
-    /// Fails with `WORKER_BUSY` where restores have changed the adapter after each of
-    /// [`MAX_CALLS_ACROSS_INDEX_CHANGES`] embeddings of the write.
     pub(crate) fn embed_held_write(&self, index_name: &str, held: &mut HeldWrite) -> Result<()> {
         let Some(document) = &held.document else {
             return Ok(());
@@ -229,11 +210,6 @@ impl IndexVectors {
         Ok(())
     }
 
-    /// Fills the embedded vector fields of every document of a batch chunk that `refused` leaves in, and marks
-    /// each document that it refuses, returning those refusals by position in the order that they happened.
-    ///
-    /// Refuses every document that `refused` leaves in with `WORKER_BUSY` where restores have changed the adapter
-    /// after each of [`MAX_CALLS_ACROSS_INDEX_CHANGES`] embeddings of the chunk.
     pub(crate) fn embed_held_chunk(
         &self,
         index_name: &str,

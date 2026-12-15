@@ -23,8 +23,6 @@ use crate::search::stats::{candidate_terms, partition_query_stats};
 use crate::util::text::javascript_trim;
 use crate::value::Value;
 
-/// A query's text after analysis: its terms in first-seen order and its distinct phrases, which every partition
-/// searches.
 pub(crate) struct AnalysedText {
     pub(crate) tokens: Vec<String>,
     pub(crate) phrases: Vec<AnalysedPhrase>,
@@ -141,8 +139,6 @@ fn expansion_of(
     Ok(expansion)
 }
 
-/// Analyses a query's term under the analysis and synonyms of `layout`, the partitions that the query searches, or
-/// returns `None` where the query can match nothing.
 pub(crate) fn analyse_text(
     index: &IndexState,
     layout: &TextLayout,
@@ -196,8 +192,6 @@ pub(crate) fn analyse_text(
     }))
 }
 
-/// The settings that a query's full-text search applies in every partition, with the statistics of every partition
-/// where the query scores with them.
 pub(crate) struct TextSearch<'a> {
     pub(crate) params: &'a QueryParams,
     pub(crate) text: &'a AnalysedText,
@@ -233,7 +227,6 @@ impl TextSearch<'_> {
     }
 }
 
-/// The hits of one partition's full-text search, with the number of documents that matched.
 pub(crate) struct PartitionText {
     pub(crate) hits: Vec<KeywordHit>,
     pub(crate) total_matched: u64,
@@ -261,8 +254,6 @@ fn keyword_query<'q>(search: &TextSearch<'q>, resolved: &'q PartitionGroups) -> 
     }
 }
 
-/// Returns every term that the query reaches in one partition, which the statistics of a `Dfs` query sum across
-/// the partitions.
 pub(crate) fn partition_terms(
     snapshot: &PartitionSnapshot,
     search: &TextSearch<'_>,
@@ -271,8 +262,6 @@ pub(crate) fn partition_terms(
     candidate_terms(snapshot, &keyword_query(search, &resolved))
 }
 
-/// Searches one partition's text, then applies the term match policy and the minimum score. Where `filter` holds
-/// the filter's bitset over each segment of the partition, the search scores the documents that it accepts alone.
 pub(crate) fn search_partition_text(
     snapshot: &PartitionSnapshot,
     search: &TextSearch<'_>,

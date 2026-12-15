@@ -1,8 +1,6 @@
 use crate::pattern::WorkMeter;
 use crate::search::phrase::PhraseWork;
 
-/// The phrase work of one query, which counts against the same meter as the query's pattern tests, so that the
-/// query fails with `SEARCH_WORK_CAP_EXCEEDED` once the two together pass the engine's cap.
 pub(crate) struct MeteredWork<'meter> {
     meter: &'meter WorkMeter,
 }

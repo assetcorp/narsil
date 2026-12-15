@@ -31,12 +31,8 @@ const (
 	fixextOneLengthFirstByte = 0xd4
 )
 
-// Extension holds a MessagePack extension value of a type that the subscriber does not convert, as a
-// document can hold one.
 type Extension struct {
-	// Type is the extension type, from -128 to 127.
 	Type int8
-	// Data holds the bytes of the value.
 	Data []byte
 }
 

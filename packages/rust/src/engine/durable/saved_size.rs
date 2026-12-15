@@ -1,6 +1,5 @@
 use crate::format::manifest::SegmentManifest;
 
-/// The bytes that the files of an index's current manifest hold, in total and for the segments of each partition.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SavedSize {
     pub(crate) bytes: u64,
@@ -8,7 +7,6 @@ pub(crate) struct SavedSize {
 }
 
 impl SavedSize {
-    /// Sums the bytes of every segment, vector file, and graph part that `manifest` lists.
     pub(crate) fn of(manifest: &SegmentManifest) -> SavedSize {
         let mut bytes = 0u64;
         let mut partitions = Vec::with_capacity(manifest.partitions.len());
@@ -30,7 +28,6 @@ impl SavedSize {
         SavedSize { bytes, partitions }
     }
 
-    /// Returns the bytes of the segments that the manifest lists for `partition_id`.
     pub(crate) fn partition_bytes(&self, partition_id: u32) -> u64 {
         self.partitions
             .iter()

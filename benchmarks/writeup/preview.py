@@ -1,12 +1,3 @@
-"""Render the benchmark page, with its figures, into one self-contained HTML file.
-
-The preview gives every Narsil server a row in every server table and chart, and a
-server that no recorded run has measured shows as not measured yet. It writes only
-the output file, so the committed page and the committed figures stay as they are.
-
-    python3 benchmarks/writeup/preview.py --output /path/to/benchmarks-preview.html
-"""
-
 from __future__ import annotations
 
 import argparse

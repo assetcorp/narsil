@@ -68,8 +68,6 @@ fn changed_under_rebalance(index_name: &str) -> NarsilError {
     )
 }
 
-/// Spreads the documents of `index` over `target` partitions and returns the partition count that it had, or
-/// `None` where the index already holds that many.
 fn rebalance_index(
     engine: &EngineInner,
     index: &IndexState,
@@ -117,17 +115,6 @@ fn rebalance_index(
 }
 
 impl Narsil {
-    /// Spreads the documents of an index across `target_partition_count` partitions, and returns once the new
-    /// partitions answer every search.
-    ///
-    /// The index keeps answering searches from its old partitions and keeps taking writes while the engine builds
-    /// the new ones, and the engine then applies every write that arrived meanwhile, in order, before it switches.
-    /// A durable engine writes a checkpoint of the new partitions before it switches, so that a restart finds the
-    /// old or the new partitions whole, and keeps the old partitions where that checkpoint fails.
-    ///
-    /// Fails with `PARTITION_CAPACITY_EXCEEDED` where the count is 0 or above `partitions.max_partitions`, with
-    /// `PARTITION_REBALANCING_BACKPRESSURE` while another rebalance or an analysis change of the index runs, and a
-    /// write fails with that code while a rebalance holds 10,000 writes that it has yet to apply.
     pub fn rebalance(&self, index: &str, target_partition_count: usize) -> Result<()> {
         let mut reached = None;
         let outcome = announcing_epoch(&self.inner, index, || {

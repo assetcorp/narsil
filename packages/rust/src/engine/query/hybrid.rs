@@ -23,8 +23,6 @@ fn score_floor(params: &QueryParams) -> Option<f64> {
     params.min_score.filter(|threshold| *threshold > 0.0)
 }
 
-/// Runs a hybrid query: its full-text search and its vector search, fused into one ranking, past the
-/// `cursor_depth` results that earlier pages returned.
 pub(crate) fn hybrid_hits(run: &QueryRun<'_>, cursor_depth: usize) -> Result<RankedHits> {
     require_usable_vector_options(run.params.vector.as_ref())?;
     match fixed_hybrid_depth(run.params.hybrid.as_ref())? {

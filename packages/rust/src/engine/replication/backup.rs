@@ -17,39 +17,22 @@ use crate::value::{Map, Value};
 
 const RESTORED_FIRST_SEQ_NO: u64 = 1;
 
-/// One file that a partition backup lists, under its key without the leading `<indexName>/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupListedFile {
-    /// The file's key without the leading `<indexName>/`.
     pub key: String,
-    /// The file's length in bytes.
     pub bytes: u64,
 }
 
-/// The files of one partition of a cluster copy, as a primary saves them for a backup: the index configuration,
-/// the partition's segment manifest without its term history, and every file that the manifest lists.
-///
-/// The files describe the copy at `last_seq_no`, and they stay readable until this value drops.
 pub struct PartitionBackup {
-    /// The index configuration payload.
     pub config: Vec<u8>,
-    /// The partition's segment manifest, without its term history.
     pub manifest_bytes: Vec<u8>,
-    /// Every file that the manifest lists, in its order.
     pub files: Vec<BackupListedFile>,
-    /// The sequence number of the newest write that the files hold.
     pub last_seq_no: u64,
     checkpoint: ArchiveCheckpoint,
     refs: Vec<FileRef>,
 }
 
 impl PartitionBackup {
-    /// Returns `length` bytes of the listed file at `position` in [`PartitionBackup::files`], from `offset`.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where no file holds that position, and with `PERSISTENCE_LOAD_FAILED` where
-    /// the range passes the file's end.
     pub fn read_range(&self, position: usize, offset: u64, length: u64) -> Result<Vec<u8>> {
         let Some(file) = self.refs.get(position) else {
             return Err(NarsilError::new(
@@ -64,35 +47,18 @@ impl PartitionBackup {
     }
 }
 
-/// The stored files of one partition of a backup, which a primary loads in place of its copy of that partition.
 pub struct BackupPartitionFiles<'a> {
-    /// The backup's name, which every refusal gives.
     pub backup_name: &'a str,
-    /// The backup's index configuration payload.
     pub config: &'a [u8],
-    /// The partition's segment manifest.
     pub manifest: &'a [u8],
-    /// Every file that the backup lists for the partition, in the manifest's order.
     pub files: &'a [BackupListedFile],
-    /// The sequence number that the backup lists for the partition.
     pub last_seq_no: u64,
 }
 
-/// Returns the fields of the index configuration payload that `bytes` hold, as a backup stores it.
-///
-/// # Errors
-///
-/// Fails with `PERSISTENCE_CRC_MISMATCH` or another envelope error where the payload is damaged, and with
-/// `CONFIG_INVALID` where it holds no schema or no language.
 pub fn decode_backup_index_configuration(bytes: &[u8]) -> Result<Map> {
     decode_index_configuration(bytes).map(|(_, configuration)| configuration)
 }
 
-/// Returns `configuration` as an uncompressed index configuration payload.
-///
-/// # Errors
-///
-/// Fails with the encoder's error where a value of the configuration cannot be encoded.
 pub fn encode_backup_index_configuration(configuration: &Map) -> Result<Vec<u8>> {
     encode_index_configuration(configuration, Compression::None)
 }
@@ -232,15 +198,6 @@ fn restarted_manifest(
 }
 
 impl PartitionCopies<'_> {
-    /// Returns the files of one partition of the cluster copy `index` that a backup saves, taken from a
-    /// checkpoint that the engine writes into memory as this call starts, so that the files hold every write that
-    /// the copy acknowledged before the call.
-    ///
-    /// The manifest lists that partition alone and carries no term history, because a restore starts a new one.
-    ///
-    /// Fails with `BACKUP_DURABILITY_REQUIRED` where the engine runs without write-ahead log durability, with the
-    /// partition's failure where the copy failed, and with `CONFIG_INVALID` where the index is not a cluster copy
-    /// or holds no such partition.
     pub fn backup_partition(&self, index: &str, partition: u32) -> Result<PartitionBackup> {
         let state = self.engine.open_index(index)?;
         if state.log().and_then(|log| log.log_store()).is_none() {
@@ -270,18 +227,6 @@ impl PartitionCopies<'_> {
         })
     }
 
-    /// Replaces one partition of the cluster copy `index` with the stored files of a backup's partition, and
-    /// numbers the copy's next write one above the backup's `last_seq_no` under `primary_term`.
-    ///
-    /// The engine checks the partition's manifest against the files that the backup lists and refuses a restore
-    /// that would pass the process's memory limit before it asks `copy_file` for any file. It then asks
-    /// `copy_file` to write each listed file, by its position in [`BackupPartitionFiles::files`], into a snapshot
-    /// archive whose manifest holds a term history of `primary_term` alone, and it loads that archive as
-    /// [`PartitionCopies::restore_partition`] does. A failure of `copy_file` leaves the partition as it was.
-    ///
-    /// Fails with `BACKUP_DAMAGED` where the manifest is unreadable or disagrees with the listed files or position,
-    /// with `RESTORE_MEMORY_EXCEEDED` where the files would pass the memory limit, with the error of `copy_file`
-    /// where it fails, and with the errors of [`PartitionCopies::restore_partition`].
     pub fn restore_backup_partition(
         &self,
         index: &str,

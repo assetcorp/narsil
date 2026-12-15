@@ -25,9 +25,6 @@ fn sync_changed(index_name: &str) -> NarsilError {
     )
 }
 
-/// Publishes a snapshot of a synced index from a new checkpoint, whose files stay pinned until the published
-/// snapshot lists them, while no other publication of the index runs. Where the epoch changes or sync goes off
-/// meanwhile, the engine releases what it published.
 pub(super) fn publish(index: &IndexState, store: &DurabilityStore) -> Result<PublishedSnapshot> {
     store.in_publish_turn(&index.name, || publish_in_turn(index, store))
 }
@@ -144,8 +141,6 @@ fn enforce(index: &IndexState, store: &DurabilityStore) -> Result<()> {
     Ok(())
 }
 
-/// Applies the history limits of every index whose checkpoint moved log segments into history since the last
-/// pass, or of every index where `sweep` is set, reporting a failure as a `DurabilityError` event.
 pub(crate) fn enforce_history_limits(engine: &EngineInner, sweep: bool) {
     for index in engine.index_list() {
         let Some(store) = index.log().and_then(|log| log.log_store()) else {

@@ -22,9 +22,6 @@ impl Drop for RawFoldTable {
     }
 }
 
-/// The fold table of one segment, which the native core builds from the segment's spellings and which a folded
-/// search reads. A copy of a segment starts with an empty table, because the core matches a table to the memory of
-/// the segment that built it.
 pub(crate) struct FoldTableCell {
     table: RwLock<RawFoldTable>,
 }
@@ -83,7 +80,6 @@ impl FoldTableCell {
     }
 }
 
-/// The fold tables of every segment of a partition, held for reading while a folded search calls the core.
 pub(crate) struct HeldFoldTables<'a> {
     _guards: Vec<RwLockReadGuard<'a, RawFoldTable>>,
     pointers: Vec<*const ffi::narsil_fold_table>,
@@ -95,8 +91,6 @@ impl HeldFoldTables<'_> {
     }
 }
 
-/// Brings the table of each segment up to date with the segment as `segments` presents it, then holds every table
-/// for reading. A table that another search changes between the two steps sends the whole step round again.
 pub(crate) fn hold_fold_tables<'a>(
     cells: &[&'a FoldTableCell],
     segments: &[ffi::narsil_expansion_segment],

@@ -20,12 +20,6 @@ func (n *Narsil) openArchive(ctx context.Context, entry *indexEntry) (*persist.A
 	return persist.ArchiveFromMemory(ctx, entry.handle)
 }
 
-// Snapshot writes a snapshot archive of the index called indexName to
-// destination: its settings, a checkpoint of every document and vector, and,
-// when options.QueryHistory is set, the query history that the index holds.
-// Restore reads the archive back in this engine or in the TypeScript one.
-// It returns CodeConfigInvalid for an index that uses a tokenizer instance or
-// a stop word function, because an archive keeps no code.
 func (n *Narsil) Snapshot(ctx context.Context, indexName string, options SnapshotOptions, destination io.Writer) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -52,10 +46,6 @@ func (n *Narsil) Snapshot(ctx context.Context, indexName string, options Snapsho
 	return opened.Write(ctx, destination, config, history)
 }
 
-// ExportDocuments writes every document of the index called indexName to
-// destination as a document export: one JSON line with the index settings,
-// then one JSON line per document with its vectors. ImportDocumentExport
-// reads it back into an index of this engine or of the TypeScript one.
 func (n *Narsil) ExportDocuments(ctx context.Context, indexName string, destination io.Writer) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -130,13 +120,6 @@ func unionKeys(left, right map[string]string) map[string]struct{} {
 	return union
 }
 
-// ImportDocumentExport reads a document export from source into the index
-// called indexName, creating the index from the export's settings when it
-// does not exist. A document whose ID the index already holds replaces the
-// stored one. The result counts the imported documents and lists the first
-// 1,000 refused lines by line number. It returns CodeConfigInvalid for a
-// header that is not a document export or for an index whose schema gives a
-// field another type than the export.
 func (n *Narsil) ImportDocumentExport(ctx context.Context, indexName string, source io.Reader) (DocumentImportResult, error) {
 	leave, err := n.enter()
 	if err != nil {

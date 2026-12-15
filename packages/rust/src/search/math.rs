@@ -2,7 +2,6 @@ use crate::ffi;
 
 const IDF_HALF_DOCUMENT: f64 = 0.5;
 
-/// Returns the natural logarithm from the native core's fdlibm port, which gives the same bits on every platform.
 pub(crate) fn log(value: f64) -> f64 {
     let mut result = f64::NAN;
     let batch = ffi::narsil_math_batch {
@@ -19,7 +18,6 @@ pub(crate) fn log(value: f64) -> f64 {
     }
 }
 
-/// Returns the BM25 inverse document frequency of a term that `document_frequency` of `total_documents` hold.
 pub(crate) fn idf(document_frequency: f64, total_documents: f64) -> f64 {
     if total_documents == 0.0 {
         return 0.0;
@@ -29,7 +27,6 @@ pub(crate) fn idf(document_frequency: f64, total_documents: f64) -> f64 {
         + 1.0)
 }
 
-/// Returns the BM25 score of one term in one field, before the field's boost.
 pub(crate) fn bm25(
     term_frequency: f64,
     idf: f64,

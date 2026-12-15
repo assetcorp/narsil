@@ -74,13 +74,6 @@ func (hooked hookedInserts) admitInto(entry *indexEntry) {
 	}
 }
 
-// InsertBatch adds documents to the index called indexName in chunks of
-// 1,000 and reports each one: the IDs that the engine wrote, and each
-// refused document with its error. One refused document never stops the
-// rest, and a nil entry is refused with CodeDocValidationFailed. The engine
-// reads each document once, as Insert does. The returned error is set only
-// when the whole call fails, such as for an unknown index, a cancelled
-// context, or a durable write that failed.
 func (n *Narsil) InsertBatch(ctx context.Context, indexName string, documents []*Document, options InsertOptions) (BatchResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

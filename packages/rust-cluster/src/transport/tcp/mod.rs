@@ -18,18 +18,12 @@ use crate::constants::{DEFAULT_MAX_CONNECTIONS, DEFAULT_TCP_PORT};
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::message::TransportMessage;
 
-/// How the TCP transport listens and dials.
 #[derive(Debug, Clone)]
 pub struct TcpTransportConfig {
-    /// The host that the transport listens on.
     pub host: String,
-    /// The port that the transport listens on, where 0 asks the system for a free one.
     pub port: u16,
-    /// The timeouts that the transport enforces.
     pub timeouts: TransportConfig,
-    /// The most inbound connections that the listener holds open at once.
     pub max_connections: usize,
-    /// The certificate material that makes every connection mutual TLS, where present.
     pub tls: Option<TlsConfig>,
 }
 
@@ -45,8 +39,6 @@ impl Default for TcpTransportConfig {
     }
 }
 
-/// The TCP transport that a cluster node reaches its peers through, sending length-prefixed MessagePack frames
-/// with optional mutual TLS, byte for byte as the TypeScript transport sends them.
 pub struct TcpTransport {
     node_id: String,
     timeouts: TransportConfig,
@@ -56,12 +48,6 @@ pub struct TcpTransport {
 }
 
 impl TcpTransport {
-    /// Returns a transport for the node `node_id` that listens and dials as `config` describes.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where `config.tls` holds a certificate, a key, or an authority that cannot be
-    /// parsed or used.
     pub fn new(
         node_id: impl Into<String>,
         config: TcpTransportConfig,
@@ -90,18 +76,10 @@ impl TcpTransport {
         })
     }
 
-    /// Returns the port that the listener bound, or 0 before the first call to `listen`.
     pub fn port(&self) -> u16 {
         self.listener.port()
     }
 
-    /// Replaces the certificate material for every connection that opens from now on, leaving open connections as
-    /// they are.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `TRANSPORT_CONNECT_FAILED` after shutdown, with `TRANSPORT_PEER_UNAVAILABLE` where the transport
-    /// started without TLS, and with `CONFIG_INVALID` where `tls` cannot be parsed or used.
     pub fn rotate_tls(&self, tls: &TlsConfig) -> ClusterResult<()> {
         self.ensure_open()?;
         let mut server = self

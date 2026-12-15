@@ -11,13 +11,11 @@ use crate::format::keyword_segment::{KeywordSegment, WriteRecords};
 use crate::util::bytes::{offset_entry, u32_bytes, u64_bytes};
 use crate::value::{Value, write_array_header, write_string, write_uint};
 
-/// A paged keyword segment ready to write: the head and every section in the order of the payload.
 pub(crate) struct PagedSegmentFile {
     encoded: EncodedHead,
     sections: Vec<PlannedSection>,
 }
 
-/// Returns the zero bytes that place a section at `offset` when the payload so far holds `cursor` bytes.
 pub(crate) fn padding_before(offset: u64, cursor: u64) -> Result<Vec<u8>> {
     let padding = offset.checked_sub(cursor).ok_or_else(|| {
         NarsilError::new(
@@ -37,7 +35,6 @@ impl PagedSegmentFile {
         self.encoded.payload_length
     }
 
-    /// Hands every byte of the payload to `write` in order, padding each section to its 4-byte boundary.
     pub(crate) fn write_payload(&self, write: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
         write(&self.encoded.prefix)?;
         write(&self.encoded.head)?;
@@ -51,7 +48,6 @@ impl PagedSegmentFile {
     }
 }
 
-/// Encodes the `idSample` section: every `ID_SAMPLE_INTERVAL`th ID of the ascending ID order with its position.
 pub(crate) fn encode_id_sample(sampled: &[(u64, String)]) -> Vec<u8> {
     let mut out = Vec::new();
     write_array_header(&mut out, sampled.len());
@@ -90,7 +86,6 @@ fn planned(name: &'static str, bytes: Vec<u8>) -> PlannedSection {
     PlannedSection { name, bytes }
 }
 
-/// The sections of a paged segment that its token walk builds and that a reader holds in memory.
 pub(crate) struct TokenSections {
     pub(crate) document_frequencies: Vec<u8>,
     pub(crate) posting_offsets: Vec<u8>,
@@ -99,8 +94,6 @@ pub(crate) struct TokenSections {
     pub(crate) block_summaries: Vec<u8>,
 }
 
-/// Returns the resident sections of a paged segment in the order of the reference writer, taking the token
-/// table and every column from `segment` and the token sections, document blocks, and ID sample as built.
 pub(crate) fn resident_sections(
     segment: &KeywordSegment,
     token: TokenSections,
@@ -152,7 +145,6 @@ pub(crate) fn resident_sections(
     ]
 }
 
-/// Returns the `surfaceForms` section of `segment`, which a paged segment holds only where it keeps a surface.
 pub(crate) fn surface_section(segment: &KeywordSegment) -> Option<PlannedSection> {
     let forms = segment
         .surface_forms
@@ -164,7 +156,6 @@ pub(crate) fn surface_section(segment: &KeywordSegment) -> Option<PlannedSection
     ))
 }
 
-/// Returns the two sections that hold the write record of each document, which come before `surfaceForms`.
 pub(crate) fn write_record_sections(records: &WriteRecords) -> [PlannedSection; 2] {
     [
         planned("seqNos", u64_bytes(&records.seq_nos)),
@@ -172,7 +163,6 @@ pub(crate) fn write_record_sections(records: &WriteRecords) -> [PlannedSection; 
     ]
 }
 
-/// Returns the head fields of a paged segment that holds `segment`'s documents and lists `tombstones`.
 pub(crate) fn head_of(segment: &KeywordSegment, tombstones: Vec<String>) -> PagedHead {
     PagedHead {
         schema: segment.schema.clone(),
@@ -183,8 +173,6 @@ pub(crate) fn head_of(segment: &KeywordSegment, tombstones: Vec<String>) -> Page
     }
 }
 
-/// Lays out `segment` as a paged keyword segment that lists `tombstones`, in the section order of the reference
-/// writer, so that a reader can open it without reading it whole.
 pub(crate) fn encode_paged_segment(
     segment: &KeywordSegment,
     tombstones: Vec<String>,

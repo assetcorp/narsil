@@ -17,7 +17,6 @@ const DEFAULT_LANGUAGE: &str = "english";
 const DEFAULT_ENGINE_VERSION: &str = "0.0.0";
 const SCORING_MODES: [&str; 3] = ["local", "dfs", "broadcast"];
 
-/// The settings that an index keeps in its metadata file, with the wire names of the reference writer.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct IndexMetadata {
     pub(crate) index_name: String,
@@ -59,7 +58,6 @@ pub(crate) struct IndexMetadata {
 }
 
 impl IndexMetadata {
-    /// Returns the cluster's UUID for the index, which only a cluster copy records.
     pub(crate) fn index_uuid(&self) -> Option<&str> {
         self.index_uuid.as_deref()
     }
@@ -68,8 +66,6 @@ impl IndexMetadata {
         self.index_uuid = Some(uuid.to_string());
     }
 
-    /// Returns the partitions that a cluster node recorded as held, leaving out an ID that no partition can have,
-    /// or `None` where the index records no such list.
     pub(crate) fn held_partitions(&self) -> Option<Vec<u32>> {
         let held = self.held_partitions.as_ref()?;
         Some(

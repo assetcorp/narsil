@@ -12,8 +12,6 @@ fn layout_change_runs(index: &IndexState) -> bool {
     index.changes.runs(ChangeKind::Rebalance) || index.changes.runs(ChangeKind::Analysis)
 }
 
-/// Records every live document of the index as written, so that a rebalance or an analysis change that runs now
-/// drops each one from its new partitions before they replace the cleared ones.
 fn track_every_document(
     index: &IndexState,
     partitions: &[std::sync::Arc<Partition>],
@@ -75,14 +73,6 @@ fn clear_index(index: &IndexState) -> Result<()> {
 }
 
 impl Narsil {
-    /// Removes every document of an index and keeps its schema, settings, and partitions, so that the index takes
-    /// new documents at once.
-    ///
-    /// A durable engine writes a checkpoint of the empty index before it returns, so that a restart under either
-    /// durability tier finds the index empty. Fails with `INDEX_NOT_FOUND` where the engine holds no index called
-    /// `index`, with `PARTITION_REBALANCING_BACKPRESSURE` where a running rebalance cannot queue every document
-    /// that the clear removes, and with the error of the index's log where an earlier write left that log unusable;
-    /// the index keeps its documents in each of those cases.
     pub fn clear(&self, index: &str) -> Result<()> {
         announcing_epoch(&self.inner, index, || {
             let writable = self.inner.writable_index(index)?;

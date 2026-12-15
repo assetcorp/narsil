@@ -51,12 +51,10 @@ impl DurableDirectory {
         &self.root
     }
 
-    /// Returns the ledger of the bytes that each index's log and history segments hold in the directory.
     pub(crate) fn log_bytes(&self) -> &LogBytes {
         &self.log_bytes
     }
 
-    /// Measures every log and history segment of `index_name` once, which the ledger then keeps up to date.
     pub(crate) fn measure_log_bytes(&self, index_name: &str) -> Result<()> {
         self.log_bytes.seed(index_name, || {
             let mut files = Vec::new();

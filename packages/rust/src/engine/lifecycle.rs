@@ -24,7 +24,6 @@ use crate::value::Value;
 
 pub(crate) const DEFAULT_LANGUAGE: &str = "english";
 
-/// Returns the number of partitions that a new index starts with: its `maxPartitions`, or one.
 pub(crate) fn initial_partition_count(config: &IndexConfig) -> usize {
     config
         .partitions
@@ -140,14 +139,10 @@ pub(crate) fn build_index(
     ))
 }
 
-/// Creates an index, refusing a name that the engine already holds, and then runs every plugin's
-/// `on_index_create` hook and raises a write event, once the engine holds no lock of the index.
 pub(crate) fn create_index(engine: &EngineInner, name: &str, config: IndexConfig) -> Result<()> {
     create_marked_index(engine, name, config, SuggestionState::default())
 }
 
-/// Creates an index that carries `suggestions`, such as the marker of a suggestions index, from the first file
-/// that the engine writes for it, and announces it as [`create_index`] does.
 pub(crate) fn create_marked_index(
     engine: &EngineInner,
     name: &str,
@@ -193,8 +188,6 @@ fn create_unannounced(
     Ok(state)
 }
 
-/// Drops an index and everything that it holds, keeping it where its files fail to go, and then runs every
-/// plugin's `on_index_drop` hook and raises a write event, once the engine holds no lock of the index.
 pub(crate) fn drop_index(engine: &EngineInner, name: &str) -> Result<()> {
     engine.guard_shutdown()?;
     if !engine.holds_index(name) {
@@ -233,7 +226,6 @@ fn drop_unannounced(engine: &EngineInner, name: &str) -> Result<Arc<IndexConfig>
     Ok(index.config())
 }
 
-/// Drops an index that a close left on its files, while the caller holds the name's turn.
 fn drop_closed(engine: &EngineInner, name: &str) -> Result<Arc<IndexConfig>> {
     let config = engine
         .lifecycle

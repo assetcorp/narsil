@@ -15,17 +15,6 @@ func (n *Narsil) requireChangesStorage(entry *indexEntry) error {
 		map[string]any{"indexName": entry.name})
 }
 
-// UpdateChanges replaces the change capture setting of the index called
-// indexName. Turning capture on gives the index a new epoch unless device sync
-// is on, and from then on every checkpoint keeps the log segments that it
-// covers as history. Turning capture off ends every Changes iteration of the
-// index and deletes the history unless a device has asked for the index's sync
-// snapshot. A change of PreviousDocument applies to every later write and keeps
-// the epoch. The call returns CHANGES_DURABILITY_REQUIRED when the engine has no
-// write-ahead log durability, and CONFIG_INVALID for a history limit that is
-// not a positive whole number of milliseconds or bytes. The engine writes the
-// index metadata that holds the setting before it returns, and no snapshot of
-// the index holds the setting.
 func (n *Narsil) UpdateChanges(ctx context.Context, indexName string, setting ChangesSetting) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -71,9 +60,6 @@ func turnChangesOff(ctx context.Context, entry *indexEntry, previous *feedState)
 	return entry.durable.RemoveHistory(ctx)
 }
 
-// GetChanges returns the change capture state of the index called indexName:
-// off with no epoch, or on with its setting and the current epoch, which
-// device sync shares.
 func (n *Narsil) GetChanges(ctx context.Context, indexName string) (ChangesStatus, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

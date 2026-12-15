@@ -8,8 +8,6 @@ use super::vector_parts::{EarlierVectorPart, decode_vector_parts, vector_fields_
 const INDEX_SNAPSHOT_ENVELOPE_VERSION: u8 = 3;
 const EARLIER_SNAPSHOT_VERSION: f64 = 2.0;
 
-/// Opens the envelope of an index snapshot that engine 0.3.0 returned, refusing any other envelope version as
-/// the reference reader does, and returns its payload.
 pub(crate) fn open_index_snapshot(bytes: &[u8]) -> Result<Vec<u8>> {
     let (header, payload) = open_lenient_envelope(bytes, INDEX_SNAPSHOT_ENVELOPE_VERSION)?;
     if header.envelope_format_version != INDEX_SNAPSHOT_ENVELOPE_VERSION {
@@ -25,19 +23,12 @@ pub(crate) fn open_index_snapshot(bytes: &[u8]) -> Result<Vec<u8>> {
 }
 const OLDER_SNAPSHOT_VERSION: f64 = 1.0;
 
-/// The index snapshot that the snapshot operation of engine 0.3.0 returned, which a restore inserts as new writes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EarlierIndexSnapshot {
-    /// Every configuration entry of the snapshot other than its schema, language, partitions, and vector
-    /// indexes, such as `vectorPromotion`, `bm25`, and `analysisRevision`, as the snapshot stores them.
     pub(crate) settings: Map,
-    /// The flat schema of the index.
     pub(crate) schema: Map,
-    /// The name of the index's language.
     pub(crate) language: String,
-    /// The stored documents of each partition, in partition order.
     pub(crate) partitions: Vec<V2Documents>,
-    /// Each vector field path with its parts, in the order that the reference reader walks them.
     pub(crate) vector_indexes: Vec<(String, Vec<EarlierVectorPart>)>,
 }
 
@@ -59,13 +50,6 @@ fn require_earlier_version(version: Option<&Value>) -> Result<()> {
     }
 }
 
-/// Reads the payload of an index snapshot that engine 0.3.0 returned, after the caller has opened its version 3
-/// envelope, with the checks of the reference restore in its order.
-///
-/// It raises `DOC_VALIDATION_FAILED` for a payload that is not a snapshot map or that lacks a schema, a
-/// language, or a list of partition payloads, `ENVELOPE_VERSION_MISMATCH` for the layout 1 snapshot of a release
-/// before 0.3.0, and the errors of the partition and vector readers for a malformed partition or vector field.
-/// The caller validates the schema and the settings as the configuration of the restored index.
 pub(crate) fn decode_index_snapshot(payload: &[u8]) -> Result<EarlierIndexSnapshot> {
     let decoded = decode_value(payload).map_err(|error| {
         rejected(format!(

@@ -12,21 +12,18 @@ const DOCUMENT_EXPORT_VERSION: f64 = 1.0;
 pub(crate) const MAX_EXPORT_LINE_BYTES: usize = 117_443_592;
 const NEWLINE: u8 = b'\n';
 
-/// Why a line of an export holds no text that a reader can take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineRefusal {
     TooLong,
     NotUtf8,
 }
 
-/// One line of an export, numbered from 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExportLine {
     pub(crate) line: usize,
     pub(crate) text: std::result::Result<String, LineRefusal>,
 }
 
-/// Reads an export line by line, holding at most `max_line_bytes` of any one line in memory.
 pub(crate) struct ExportLines<R: BufRead> {
     source: R,
     max_line_bytes: usize,
@@ -108,12 +105,10 @@ fn invalid_header(message: impl AsRef<str>) -> NarsilError {
     )
 }
 
-/// Returns the refusal of a bad setting in the index configuration of an export's header.
 pub(crate) fn header_rejection(message: &str) -> NarsilError {
     invalid_header(message)
 }
 
-/// Checks the header line of an export and returns the index configuration that it holds.
 pub(crate) fn header_configuration(line: Option<&ExportLine>) -> Result<Map> {
     let Some(line) = line else {
         return Err(invalid_header("is missing"));
@@ -147,7 +142,6 @@ fn refused(message: impl Into<String>) -> NarsilError {
     NarsilError::new(ErrorCode::DOC_VALIDATION_FAILED, message.into())
 }
 
-/// Reads one document line, returning `None` for an empty line and the document's ID with the document otherwise.
 pub(crate) fn document_of_line(line: &ExportLine) -> Result<Option<(String, Map)>> {
     let text = match &line.text {
         Ok(text) => text,
@@ -217,8 +211,6 @@ fn require_json_values(value: &Value, path: &str, doc_id: &str, tagged: bool) ->
     }
 }
 
-/// The change capture epoch of an index and the checkpoint's last sequence number in each partition, in partition
-/// order, which the header of an export of an index with capture on holds.
 pub(crate) struct ExportPositions {
     pub(crate) epoch: String,
     pub(crate) positions: Vec<(u32, u64)>,
@@ -238,8 +230,6 @@ fn positions_value(positions: &[(u32, u64)]) -> Value {
     )
 }
 
-/// Writes the header line of an export, ended by a line feed, with the epoch and the positions after the index
-/// configuration where the index has change capture on.
 pub(crate) fn header_line(
     configuration: &Map,
     capture: Option<&ExportPositions>,
@@ -260,7 +250,6 @@ pub(crate) fn header_line(
     Ok(line)
 }
 
-/// Writes one document line, with the document's ID first and a tag for each value that JSON has no type for.
 pub(crate) fn document_line(doc_id: &str, document: &Map) -> Result<String> {
     let mut held = Map::with_capacity(document.len() + 1);
     held.insert("id", Value::String(doc_id.to_string()));

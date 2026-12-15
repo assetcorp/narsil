@@ -25,9 +25,6 @@ impl Shortfall {
     }
 }
 
-/// Compares `needed_bytes` with the memory that the process has free, or with its whole limit where
-/// `counts_in_use` is false, and returns the shortfall where the need passes it. A system that reports no figures
-/// leaves the work unchecked.
 fn shortfall_of(needed_bytes: u64, counts_in_use: bool) -> Option<Shortfall> {
     let figures = read_process_memory()?;
     let (available_bytes, limit_less_used_bytes) = match counts_in_use {
@@ -54,9 +51,6 @@ fn shortfall_after_release(needed_bytes: u64, keeps_memory_in_use: bool) -> Opti
     shortfall_of(needed_bytes, released || keeps_memory_in_use)
 }
 
-/// Refuses a restore of `index_name` with `RESTORE_MEMORY_EXCEEDED` where loading `footprint_bytes` would pass
-/// the process's memory limit, after the allocator hands its free pages back. A restore that `replaces_index`
-/// counts the memory in use, which the old index keeps until the swap.
 pub(crate) fn require_restore_memory(
     index_name: &str,
     footprint_bytes: u64,
@@ -82,8 +76,6 @@ pub(crate) fn require_restore_memory(
     .with_details(shortfall.details(index_name)))
 }
 
-/// Refuses an analysis change of `index_name` with `ANALYSIS_REBUILD_MEMORY_EXCEEDED` where a second copy of its
-/// `term_bytes` of terms would pass the process's memory limit, after the allocator hands its free pages back.
 pub(crate) fn require_analysis_rebuild_memory(index_name: &str, term_bytes: u64) -> Result<()> {
     let Some(shortfall) = shortfall_after_release(term_bytes, false) else {
         return Ok(());

@@ -5,14 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
-import {
-  type NativeProvenance,
-  type NativeSource,
-  nativeRuntime,
-  nativeStemmer,
-  stemNatively,
-  writeNativeSources,
-} from './native'
+import { type NativeSource, nativeRuntime, nativeStemmer, stemNatively, writeNativeSources } from './native'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUTPUT_DIR = resolve(__dirname, '..', 'src', 'languages', 'snowball')
@@ -237,12 +230,12 @@ interface LanguageContext {
   compilerDirectory: string
   dataDirectory: string
   scratch: string
-  provenance: NativeProvenance
+  compilerVersion: string
   runtime: NativeSource[]
 }
 
 async function generateLanguage(language: string, context: LanguageContext): Promise<NativeSource[] | null> {
-  const { compiler, compilerDirectory, dataDirectory, scratch, provenance, runtime } = context
+  const { compiler, compilerDirectory, dataDirectory, scratch, runtime } = context
   const algorithmPath = join(compilerDirectory, 'algorithms', `${language}.sbl`)
   const algorithm = readFileSync(algorithmPath, 'utf-8')
 
@@ -250,13 +243,13 @@ async function generateLanguage(language: string, context: LanguageContext): Pro
   const generated = readFileSync(join(scratch, `${language}.js`), 'utf-8')
 
   const compilerVersion = compilerVersionOf(generated)
-  if (compilerVersion !== provenance.compilerVersion) {
-    throw new Error(`${language} came from Snowball ${compilerVersion}, not ${provenance.compilerVersion}`)
+  if (compilerVersion !== context.compilerVersion) {
+    throw new Error(`${language} came from Snowball ${compilerVersion}, not ${context.compilerVersion}`)
   }
   const revision = createHash('sha256').update(`${compilerVersion}\n${algorithm}`).digest('hex').slice(0, 16)
   const text = moduleText(language, compilerVersion, revision, convert(generated, language))
   const pairs = readPublishedPairs(dataDirectory, language)
-  const native = nativeStemmer(language, compiler, algorithmPath, scratch, provenance)
+  const native = nativeStemmer(language, compiler, algorithmPath, scratch)
   const nativeStems = stemNatively(language, [...runtime, ...native], pairs.words, scratch)
   if (
     !agrees(
@@ -302,19 +295,13 @@ async function main(): Promise<void> {
   checkout(DATA_REPOSITORY, DATA_COMMIT, dataDirectory, GENERATED_LANGUAGES)
   const compiler = buildCompiler(compilerDirectory)
 
-  const provenance: NativeProvenance = {
-    compilerVersion: compilerVersionFrom(compiler),
-    compilerRepository: COMPILER_REPOSITORY,
-    compilerCommit: COMPILER_COMMIT,
-    dataRepository: DATA_REPOSITORY,
-    dataCommit: DATA_COMMIT,
-  }
-  const runtime = nativeRuntime(compilerDirectory, provenance)
+  const compilerVersion = compilerVersionFrom(compiler)
+  const runtime = nativeRuntime(compilerDirectory)
   const nativeSources: NativeSource[] = [...runtime]
   const scratch = mkdtempSync(join(tmpdir(), 'narsil-snowball-'))
   let failed = false
   try {
-    const context: LanguageContext = { compiler, compilerDirectory, dataDirectory, scratch, provenance, runtime }
+    const context: LanguageContext = { compiler, compilerDirectory, dataDirectory, scratch, compilerVersion, runtime }
     for (const language of GENERATED_LANGUAGES) {
       const native = await generateLanguage(language, context)
       if (native === null) failed = true

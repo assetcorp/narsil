@@ -12,8 +12,6 @@ use crate::index::partition::{Partition, PartitionSnapshot};
 use crate::index::segment::SegmentEntry;
 use crate::value::Map;
 
-/// One rebuild of an index's partitions: the analysis that writes the new terms and the number of partitions
-/// that the documents spread over.
 pub(crate) struct Rebuild<'a> {
     pub(crate) engine: &'a EngineInner,
     pub(crate) index: &'a IndexState,
@@ -31,7 +29,6 @@ fn first_free_segment_id(snapshots: &[Arc<PartitionSnapshot>]) -> u64 {
 }
 
 impl Rebuild<'_> {
-    /// Fails where the engine shut down, the index left the engine, or a later change asked this one to stop.
     pub(crate) fn require_current(&self) -> Result<()> {
         self.engine.guard_shutdown()?;
         if self.index.is_retired() {
@@ -60,8 +57,6 @@ impl Rebuild<'_> {
         )
     }
 
-    /// Builds the new partitions from the documents of `source`, a view of the old partitions taken at one moment,
-    /// and reports each finished source partition to `progress`.
     pub(crate) fn build(
         &self,
         source: &[Arc<PartitionSnapshot>],
@@ -111,8 +106,6 @@ impl Rebuild<'_> {
             .collect())
     }
 
-    /// Brings each document of `ids` in `built` to the state that the old partitions `current` hold for it now,
-    /// removing the copy that `built` holds and adding the one that `current` holds, if any.
     pub(crate) fn apply_written(
         &self,
         built: &[Arc<Partition>],
@@ -148,7 +141,6 @@ impl Rebuild<'_> {
     }
 }
 
-/// Returns the number of live documents that `partitions` hold.
 pub(crate) fn document_total(partitions: &[Arc<Partition>]) -> u64 {
     partitions
         .iter()

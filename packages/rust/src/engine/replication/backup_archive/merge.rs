@@ -12,16 +12,10 @@ use crate::format::manifest::{SegmentManifest, encode_manifest};
 use crate::format::manifest_refs::{FileRef, VectorFieldRef, VectorFileRef};
 use crate::value::Value;
 
-/// One partition of a backup as [`BackupArchive::merge`] takes it: the stored segment manifest and the files that
-/// the backup lists for it.
 pub struct BackupArchivePartition<'a> {
-    /// The partition's ID.
     pub partition_id: u32,
-    /// The partition's segment manifest, as the backup stores it.
     pub manifest: &'a [u8],
-    /// Every file that the backup lists for the partition, in the manifest's order.
     pub files: &'a [BackupListedFile],
-    /// The sequence number that the backup lists for the partition.
     pub last_seq_no: u64,
 }
 
@@ -52,14 +46,6 @@ fn listed_position(
 }
 
 impl BackupArchive {
-    /// Returns the snapshot of a backup whose partitions `partitions` lists, with `config` as its index
-    /// configuration payload: one segment manifest that lists the segments of every partition under the index
-    /// name of the first partition, and each vector field's files renumbered across the partitions.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `BACKUP_DAMAGED` where a partition's manifest is unreadable or disagrees with the files and the
-    /// position that the backup lists, or where the backup holds no partition.
     pub fn merge(
         backup_name: &str,
         config: Vec<u8>,

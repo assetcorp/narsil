@@ -17,7 +17,6 @@ pub(crate) enum LevelEntry {
     },
 }
 
-/// A checked schema, held in the three shapes that the engine reads it in.
 pub(crate) struct CompiledSchema {
     pub(crate) definition: Map,
     pub(crate) fields: Vec<SchemaField>,
@@ -57,7 +56,6 @@ fn compile_level(definition: &Map, prefix: &str) -> Result<Vec<LevelEntry>> {
 }
 
 impl CompiledSchema {
-    /// Compiles a canonical nested definition that [`super::validate_schema`] has already checked.
     pub(crate) fn of(definition: Map) -> Result<CompiledSchema> {
         let fields = schema_fields(&definition)?;
         let levels = compile_level(&definition, "")?;

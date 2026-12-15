@@ -9,7 +9,6 @@ use crate::value::Value;
 const MAX_PHRASE_WORDS: u32 = 32;
 const MAX_QUERY_PHRASES: usize = 32;
 
-/// A query's text split at its quotes: the words outside the quotes and the distinct phrases inside them.
 pub(crate) struct QueryPhrases {
     pub(crate) words: String,
     pub(crate) phrases: Vec<AnalysedPhrase>,
@@ -70,7 +69,6 @@ fn written_words(
         .collect())
 }
 
-/// Splits `term` at its quotes and analyses each phrase, or returns `None` where `term` holds no quote.
 pub(crate) fn analyse_query_phrases(
     analyser: &Analyser,
     term: &str,
@@ -78,8 +76,6 @@ pub(crate) fn analyse_query_phrases(
     analyse_phrases(analyser, term, false)
 }
 
-/// Splits `term` at its quotes as [`analyse_query_phrases`] does, and keeps each phrase token's word as written
-/// where `folds` is set, which folded matching finds the token's variants from.
 pub(crate) fn analyse_phrases(
     analyser: &Analyser,
     term: &str,
@@ -150,8 +146,6 @@ pub(crate) fn analyse_phrases(
     }))
 }
 
-/// Refuses a query whose term holds a phrase that passes a limit, or a phrase that an index without word positions
-/// cannot match.
 pub(crate) fn require_usable_phrases(
     analyser: &Analyser,
     term: Option<&str>,

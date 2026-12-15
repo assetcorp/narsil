@@ -32,8 +32,6 @@ enum ArchiveFiles {
     Read(Box<dyn CheckpointStore>),
 }
 
-/// One checkpoint of an index, whose files a snapshot archive or a document export reads: the newest checkpoint
-/// of a write-ahead log, pinned until this value drops, or a checkpoint written into memory.
 pub(crate) struct ArchiveCheckpoint {
     pub(crate) manifest_bytes: Vec<u8>,
     pub(crate) manifest: SegmentManifest,
@@ -52,7 +50,6 @@ fn write_failed(error: std::io::Error) -> NarsilError {
 }
 
 impl ArchiveCheckpoint {
-    /// Returns the checkpoint that `store` holds in memory for `index_name`, once a checkpoint committed there.
     pub(super) fn in_memory(store: SnapshotStore, index_name: &str) -> Result<ArchiveCheckpoint> {
         let missing = || {
             save_failed(format!(
@@ -105,7 +102,6 @@ impl ArchiveCheckpoint {
         outcome
     }
 
-    /// Writes the bytes of the listed `file` to `out`, in pieces where the store reads ranges of a file.
     pub(crate) fn copy_file(&self, file: &FileRef, out: &mut dyn Write) -> Result<()> {
         let length = self.read_checked(|store| store.length(&file.key))?;
         if !matches!(length, FileLength::Known(_)) {
@@ -126,12 +122,10 @@ impl ArchiveCheckpoint {
         Ok(())
     }
 
-    /// Returns `length` bytes of the listed `file` from `offset`.
     pub(crate) fn read_range(&self, file: &FileRef, offset: u64, length: u64) -> Result<Vec<u8>> {
         self.read_checked(|store| store.read_range(&file.key, offset, length))
     }
 
-    /// Returns the payload of a listed file, checked against its envelope and the manifest.
     pub(crate) fn read_listed(
         &self,
         file: &FileRef,
@@ -145,8 +139,6 @@ impl ArchiveCheckpoint {
     }
 }
 
-/// Returns the metadata that `index` records now: the durable record where it has one, else the record of a new
-/// index with the same settings.
 pub(crate) fn current_metadata(index: &IndexState) -> IndexMetadata {
     match index.log() {
         Some(log) => log.metadata(index),
@@ -162,8 +154,6 @@ pub(crate) fn current_metadata(index: &IndexState) -> IndexMetadata {
     }
 }
 
-/// Returns the index configuration that a snapshot archive and a document export carry, refusing an index whose
-/// tokenizer or stop words are code, which no file can hold.
 pub(crate) fn index_configuration(index: &IndexState, metadata: &IndexMetadata) -> Result<Map> {
     let config = index.config();
     if matches!(config.tokenizer, Some(TokenizerSetting::Instance(_))) {
@@ -204,7 +194,6 @@ pub(crate) fn index_configuration(index: &IndexState, metadata: &IndexMetadata) 
     Ok(payload)
 }
 
-/// Returns the bytes of the index configuration file of a snapshot archive.
 pub(crate) fn encoded_configuration(
     index: &IndexState,
     metadata: &IndexMetadata,
@@ -232,11 +221,6 @@ fn memory_checkpoint(index: &IndexState) -> Result<ArchiveCheckpoint> {
     ArchiveCheckpoint::in_memory(store, &index.name)
 }
 
-/// Returns a checkpoint of `index` for an archive: under the write-ahead log, a new checkpoint whose files stay
-/// pinned, so that the archive holds every write acknowledged before the call; otherwise a checkpoint that the
-/// engine writes into memory from the index as it stands. Each holds the index's write lock until its files are
-/// pinned or copied, so that a restore cannot replace the files under the index's name in between, and so that the
-/// change capture epoch that it reads belongs to the same moment as the checkpoint's positions.
 pub(crate) fn archive_checkpoint(index: &IndexState) -> Result<ArchiveCheckpoint> {
     if let Some(log) = index.log()
         && let Backing::Log(_) = log.backing()

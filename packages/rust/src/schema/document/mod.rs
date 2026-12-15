@@ -27,7 +27,6 @@ pub(super) fn kind_of(value: &Value) -> &'static str {
     }
 }
 
-/// Checks a document against the schema, as every insert and update must before it changes the index.
 pub(crate) fn validate_document(
     document: &Map,
     schema: &CompiledSchema,
@@ -60,7 +59,6 @@ fn collect_extra_fields(document: &Map, definition: &Map, prefix: &str, extras: 
     }
 }
 
-/// Raises `DOC_VALIDATION_FAILED` for a document that holds a field the schema lacks, as a strict index requires.
 pub(crate) fn validate_document_strict(document: &Map, schema: &CompiledSchema) -> Result<()> {
     let mut extras = Vec::new();
     collect_extra_fields(document, &schema.definition, "", &mut extras);
@@ -84,7 +82,6 @@ fn nested_value<'a>(document: &'a Map, path: &str) -> Option<&'a Value> {
     Some(current)
 }
 
-/// Raises `DOC_MISSING_REQUIRED_FIELD` for the first required field that a document leaves out or sets to null.
 pub(crate) fn validate_required_fields(document: &Map, required: &[String]) -> Result<()> {
     for field in required {
         if matches!(nested_value(document, field), None | Some(Value::Null)) {

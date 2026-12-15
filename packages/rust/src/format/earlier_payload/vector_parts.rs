@@ -16,8 +16,6 @@ pub(super) const PREFIX: &str = "Invalid vector index payload: ";
 const FLOAT32_BYTES: u128 = 4;
 static UNVERSIONED_LAYOUT: Value = Value::Number(1.0);
 
-/// One part of a vector field that engine 0.3.0 wrote into a snapshot: the IDs of its documents, one float32
-/// vector for each, and the quantised codes when the field kept them.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EarlierVectorPart {
     pub(crate) field_name: String,
@@ -29,13 +27,6 @@ pub(crate) struct EarlierVectorPart {
     pub(crate) codes: Option<VectorCodes>,
 }
 
-/// Every part of one vector field of an earlier snapshot, with its HNSW graphs numbered by the position of each
-/// vector across the parts in order.
-///
-/// `graph` holds the first graph that has a node, then one graph that holds a node of top layer 0 for every
-/// vector that a later graph holds, because a restore keeps the first graph whole and places the nodes of the
-/// later graphs again. It is `None` when no graph has a node, or when the first such graph names no supported
-/// metric, so that a restore builds the graph from the vectors.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EarlierVectorField {
     pub(crate) parts: Vec<EarlierVectorPart>,
@@ -193,8 +184,6 @@ fn decoded_parts(raw: &Value) -> Result<Vec<(EarlierVectorPart, &[Value])>> {
     parts.iter().map(decode_part).collect()
 }
 
-/// Reads the list of vector index parts that engine 0.3.0 wrote for one field of a snapshot, with the checks
-/// of the reference reader in its order, and leaves their graphs out.
 pub(crate) fn vector_fields_of<T>(
     raw: Option<&Value>,
     decode: impl Fn(&Value) -> Result<T>,
@@ -217,12 +206,6 @@ pub(crate) fn decode_vector_parts(raw: &Value) -> Result<Vec<EarlierVectorPart>>
         .collect())
 }
 
-/// Reads the list of vector index parts that engine 0.3.0 wrote for one field of a snapshot bundle, and numbers
-/// its HNSW graphs for a restore.
-///
-/// It raises `PERSISTENCE_LOAD_FAILED` for a malformed part, for a graph with a node whose `m` is not a whole
-/// number from 2 to 512, and for a graph with more upper-layer lists than the specification allows, and
-/// `ENVELOPE_VERSION_MISMATCH` for a part of a layout other than 3.
 pub(crate) fn decode_vector_field(raw: &Value) -> Result<EarlierVectorField> {
     let decoded = decoded_parts(raw)?;
     let graph = earlier_graph_parts(&decoded)?;

@@ -96,11 +96,6 @@ struct Running {
     accepting: JoinHandle<()>,
 }
 
-/// An HTTP server for one Narsil engine, which serves the routes, limits, and error codes of the TypeScript
-/// server's `createServer`.
-///
-/// The caller builds and owns the engine and hands it in. The server shares it across requests, and
-/// [`NarsilServer::close`] leaves it open, while [`NarsilServer::shutdown`] also shuts it down.
 pub struct NarsilServer {
     state: Arc<ServerState>,
     host: String,
@@ -111,34 +106,11 @@ pub struct NarsilServer {
 }
 
 impl NarsilServer {
-    /// Returns a server for `engine` with `options`, after registering the options' embedding and rerank adapters
-    /// on the engine.
-    ///
-    /// # Errors
-    ///
-    /// Returns `CONFIG_INVALID` where a limit, a feed setting, or the accept queue length holds a value outside its
-    /// range, the engine's error
-    /// where it refuses an adapter, and `INTERNAL_ERROR` where the system refuses the threads that answer searches.
     pub fn new(engine: Arc<Narsil>, options: ServerOptions) -> Result<NarsilServer, NarsilError> {
         let rerank_window = engine.max_rerank_window();
         NarsilServer::fronting(engine, options, rerank_window, None)
     }
 
-    /// Returns a server that answers for the cluster that `node` belongs to, so each write that it takes goes to the
-    /// primary of the document's partition and `/readyz` reports the node's readiness.
-    ///
-    /// Start the node before the server listens. The server answers every route that the cluster does not serve
-    /// with `CLUSTER_OPERATION_UNSUPPORTED` and status 501, the way a TypeScript server that fronts a cluster node
-    /// does, and [`NarsilServer::shutdown`] also shuts the node down, while the coordinator and the transport stay
-    /// open for the caller to close. The server registers the options' rerank adapters on the node and caps every
-    /// rerank window at the node's, and `cluster_options` sets the partition count, the replication factor, and the
-    /// serving wait of every index that the server creates.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`NarsilServer::new`] does, with `CLUSTER_OPERATION_UNSUPPORTED` where the options hold an embedding
-    /// adapter, because a cluster node does not serve `registerEmbeddingAdapter` yet, and with
-    /// `RERANK_CONFIG_INVALID` where the node refuses a rerank adapter.
     #[cfg(feature = "cluster")]
     pub fn cluster(
         node: Arc<narsil_cluster::node::ClusterNode>,
@@ -230,13 +202,6 @@ impl NarsilServer {
         })
     }
 
-    /// Binds to the configured address and starts answering requests, after reconciling the task store.
-    ///
-    /// # Errors
-    ///
-    /// Returns `CONFIG_INVALID` where the server binds to an address other than loopback with no request check
-    /// and without `allow_insecure`, or where a feed is on with no request check, and `INTERNAL_ERROR`-free
-    /// `CONFIG_INVALID` where the address cannot be bound.
     pub async fn listen(&self) -> Result<(), NarsilError> {
         let mut running = self.running.lock().await;
         if running.is_some() {
@@ -272,8 +237,6 @@ impl NarsilServer {
         Ok(())
     }
 
-    /// Stops accepting connections, closes every feed, and waits up to 30 seconds for the requests in progress,
-    /// leaving the running tasks and the engine open.
     pub async fn close(&self) {
         let _closing = self.closing.lock().await;
         self.state.ready.store(false, Ordering::Release);
@@ -285,17 +248,6 @@ impl NarsilServer {
         let _ = running.accepting.await;
     }
 
-    /// Closes the server as [`NarsilServer::close`] does, stops every running task and waits for it, then shuts the
-    /// engine down.
-    ///
-    /// A server that fronts a cluster node shuts the node down while it closes, because a node that has started to shut
-    /// down stops waiting for the primary of each write that it forwarded. Such a write answers with its last refusal,
-    /// or with `REPLICATION_OUTCOME_UNKNOWN` where the primary may have applied it, so that every running request can
-    /// finish before the node leaves the cluster.
-    ///
-    /// # Errors
-    ///
-    /// Returns the engine's error where its shutdown fails.
     pub async fn shutdown(&self) -> Result<(), NarsilError> {
         let draining = async {
             self.close().await;
@@ -320,8 +272,6 @@ impl NarsilServer {
             })?
     }
 
-    /// Returns the port that the server listens on, or `None` before [`NarsilServer::listen`] and after
-    /// [`NarsilServer::close`].
     pub async fn listening_port(&self) -> Option<u16> {
         self.running
             .lock()

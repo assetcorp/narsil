@@ -14,8 +14,6 @@ use super::index_state::{FilePins, IndexState};
 use super::snapshot_only::SnapshotStore;
 use super::store::DurabilityStore;
 
-/// The newest checkpoint of an index, whose files stay on the store until the pins drop, so that a snapshot
-/// archive can copy them while later checkpoints commit.
 pub(crate) struct PinnedCheckpoint {
     pub(crate) manifest_bytes: Vec<u8>,
     pub(crate) manifest: SegmentManifest,
@@ -25,9 +23,6 @@ pub(crate) struct PinnedCheckpoint {
 }
 
 impl PinnedCheckpoint {
-    /// Refuses a read of the pinned files once a restore or a drop has replaced or removed them, because the keys
-    /// that the manifest lists can then name other files. A reader calls it after each read, so that every byte
-    /// it kept came from the pinned files.
     pub(crate) fn require_unreplaced(&self) -> Result<()> {
         if self.pins.replacements() == self.replacements_at_pin {
             return Ok(());
@@ -51,8 +46,6 @@ fn save_failed(message: String) -> NarsilError {
     NarsilError::new(ErrorCode::PERSISTENCE_SAVE_FAILED, message)
 }
 
-/// Reads the committed manifest of `index_name` and pins every file it lists, while it holds the index's
-/// checkpoint turn, so that no checkpoint removes a listed file between the read and the pin.
 fn pin_checkpoint(
     store: &dyn CheckpointStore,
     state: &Arc<IndexState>,
@@ -86,7 +79,6 @@ fn pin_checkpoint(
 }
 
 impl DurabilityStore {
-    /// Pins the files of the newest checkpoint of `index_name`.
     pub(crate) fn pin_checkpoint(&self, index_name: &str) -> Result<PinnedCheckpoint> {
         self.inner.verify()?;
         let state = self.inner.index_state(index_name)?;
@@ -95,7 +87,6 @@ impl DurabilityStore {
 }
 
 impl SnapshotStore {
-    /// Pins the files of the newest checkpoint of `index_name`.
     pub(crate) fn pin_checkpoint(&self, index_name: &str) -> Result<PinnedCheckpoint> {
         let state = self.index_state(index_name)?;
         pin_checkpoint(self.store(), &state, index_name)

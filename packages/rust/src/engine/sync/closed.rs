@@ -21,7 +21,6 @@ const SYNC_SETTINGS_KEYS: [&str; 8] = [
 
 const STORED_SYNONYMS_SOURCE: &str = "The synonym set in the index metadata is invalid: ";
 
-/// What the engine knows of the device sync state of a closed index without opening it.
 #[derive(Clone)]
 pub(crate) enum ClosedSyncState {
     Off,
@@ -29,8 +28,6 @@ pub(crate) enum ClosedSyncState {
     Unread,
 }
 
-/// The device sync facts of a closed index: its feed state, and the head of each partition's log once the engine
-/// has read it, which stays fixed until a call opens the index again.
 #[derive(Clone)]
 pub(crate) struct ClosedSync {
     pub(crate) state: ClosedSyncState,
@@ -46,7 +43,6 @@ impl ClosedSync {
     }
 }
 
-/// Keeps the device settings of an index configuration payload, under the keys that a device applies to its copy.
 pub(crate) fn sync_settings_of(configuration: &Map) -> Map {
     let mut settings = Map::new();
     for key in SYNC_SETTINGS_KEYS {
@@ -57,7 +53,6 @@ pub(crate) fn sync_settings_of(configuration: &Map) -> Map {
     settings
 }
 
-/// Reads the device sync state of a closed index from its stored metadata, as a reopen of the index would report it.
 pub(crate) fn stored_sync_state(metadata: &IndexMetadata) -> ClosedSyncState {
     let Some(epoch) = sync_epoch_of(metadata).filter(|_| sync_is_on(metadata)) else {
         return ClosedSyncState::Off;

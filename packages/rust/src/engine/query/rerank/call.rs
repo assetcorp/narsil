@@ -69,12 +69,6 @@ fn checked_scores(scores: Vec<f64>, expected: usize, name: &str) -> Result<Vec<f
     Ok(scores)
 }
 
-/// Scores `documents` against `query` through the rerank adapter registered under `name`, raising
-/// `RERANK_CONFIG_INVALID` where none is registered and `RERANK_FAILED` where the adapter fails, panics, returns
-/// unusable scores, or takes longer than the rerank timeout.
-///
-/// The adapter works on a separate thread with copies of the query and the texts, so that an adapter that blocks
-/// holds up only the query that called it and can reach no index state.
 pub(crate) fn score_documents(
     registry: &AdapterRegistry,
     name: &str,

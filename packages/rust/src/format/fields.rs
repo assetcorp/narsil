@@ -1,7 +1,6 @@
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::{MAX_SAFE_INTEGER, Map, Value};
 
-/// Reads the fields of one decoded payload map, raising one error code for every malformed field.
 pub(crate) struct Fields<'a> {
     map: &'a Map,
     code: ErrorCode,

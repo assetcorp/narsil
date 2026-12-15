@@ -54,9 +54,6 @@ impl DurabilityStore {
         })
     }
 
-    /// Records whether the index writes a previous document into each log entry, so that each partition log opens
-    /// every new segment with the framing version that such entries need, and whether the index is a cluster copy,
-    /// whose partition logs fail one at a time.
     pub(crate) fn note_metadata(&self, index_name: &str, metadata: &IndexMetadata) {
         if let Ok(state) = self.inner.index_state(index_name) {
             state

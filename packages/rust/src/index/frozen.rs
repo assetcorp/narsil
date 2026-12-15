@@ -15,10 +15,6 @@ use crate::keyword::frozen::FrozenView;
 use crate::util::bytes::{offset_entry, offset_range};
 use crate::value::{Map, decode_document};
 
-/// An immutable segment: a decoded keyword segment payload with the lookups that a search needs.
-///
-/// A paged segment holds only its resident sections in `payload`, and `paged` reads its postings, IDs, and
-/// documents from its file one page at a time.
 pub(crate) struct FrozenSegment {
     pub(crate) payload: KeywordSegment,
     pub(crate) paged: Option<PagedSections>,
@@ -112,7 +108,6 @@ impl FrozenSegment {
         }
     }
 
-    /// Reports whether the postings of the token at `token` never go back to a lower document ordinal.
     pub(crate) fn postings_ordered(&self, token: usize) -> bool {
         self.paged.is_some() || self.ordered_postings.get(token).copied().unwrap_or(false)
     }
@@ -157,8 +152,6 @@ impl FrozenSegment {
         Ok(found.ok().map(|at| order[at]))
     }
 
-    /// Returns each document's ordinal and ID in ascending ID order; a paged segment, which keeps its IDs in its
-    /// file, returns none.
     pub(crate) fn ids_in_order(&self) -> impl Iterator<Item = (u32, &str)> + '_ {
         self.payload.id_order.iter().map(|&ordinal| {
             let id = offset_entry(
@@ -202,8 +195,6 @@ impl FrozenSegment {
         range.start..range.end.max(range.start)
     }
 
-    /// Returns the postings of the token at `token` of a paged segment, read from its file, or `None` for a
-    /// segment that holds its postings in memory.
     pub(crate) fn paged_list(&self, token: usize) -> Result<Option<Arc<PostingList>>> {
         let Some(paged) = &self.paged else {
             return Ok(None);
@@ -224,7 +215,6 @@ impl FrozenSegment {
         }
     }
 
-    /// Returns the positions of every posting of the token at `token` of a paged segment.
     pub(crate) fn paged_positions(&self, token: usize) -> Result<Option<Arc<PostingPositions>>> {
         let Some(paged) = &self.paged else {
             return Ok(None);
@@ -247,8 +237,6 @@ impl FrozenSegment {
         }
     }
 
-    /// Returns a keyword segment that holds every section of this one, reading every page of a paged segment and
-    /// checking it against every rule of the payload, as a merge needs.
     pub(crate) fn materialised(&self) -> Result<Option<FrozenSegment>> {
         let Some(paged) = &self.paged else {
             return Ok(None);

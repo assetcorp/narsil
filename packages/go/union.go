@@ -107,10 +107,6 @@ func unionMismatch(name string, data []byte) error {
 	return fmt.Errorf("narsil: the JSON %s fits none of the forms of %s", preview, name)
 }
 
-// Nullable holds an optional value that can also be null, for the few settings where null carries a
-// separate meaning, such as resetting a setting to its default.
-//
-// The zero Nullable leaves the setting out of the request. Null sends null, and Value sends the value.
 type Nullable[T any] struct {
 	value T
 	state nullableState
@@ -124,32 +120,26 @@ const (
 	nullablePresent
 )
 
-// Null returns a Nullable that sends null.
 func Null[T any]() Nullable[T] {
 	return Nullable[T]{state: nullableNull}
 }
 
-// Value returns a Nullable that sends value.
 func Value[T any](value T) Nullable[T] {
 	return Nullable[T]{value: value, state: nullablePresent}
 }
 
-// Get returns the value and true when the Nullable holds one.
 func (n Nullable[T]) Get() (T, bool) {
 	return n.value, n.state == nullablePresent
 }
 
-// IsNull reports whether the Nullable sends null.
 func (n Nullable[T]) IsNull() bool {
 	return n.state == nullableNull
 }
 
-// IsZero reports whether the Nullable leaves the setting out of the request.
 func (n Nullable[T]) IsZero() bool {
 	return n.state == nullableAbsent
 }
 
-// MarshalJSON writes null or the value.
 func (n Nullable[T]) MarshalJSON() ([]byte, error) {
 	if n.state != nullablePresent {
 		return []byte("null"), nil
@@ -157,7 +147,6 @@ func (n Nullable[T]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(n.value)
 }
 
-// UnmarshalJSON reads null or a value.
 func (n *Nullable[T]) UnmarshalJSON(data []byte) error {
 	if jsonKindOf(data) == "null" {
 		*n = Null[T]()
@@ -171,7 +160,6 @@ func (n *Nullable[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Ptr returns a pointer to value, which fills an optional field in one expression.
 func Ptr[T any](value T) *T {
 	return &value
 }

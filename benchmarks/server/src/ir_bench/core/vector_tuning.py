@@ -60,11 +60,6 @@ def _next_notch(grid: tuple[int, ...], current: int) -> int | None:
 
 
 def _merged_sweep(sample_sweep: tuple[TuningPoint, ...], confirmed: dict[int, TuningPoint]) -> tuple[TuningPoint, ...]:
-    """Every search-effort level the tuning measured, with the recall over every
-    query replacing the sample recall wherever a confirmation trip ran, so the
-    throughput sweep and the recall chart cover each level the harness stepped
-    through."""
-
     by_param = {point.param: point for point in sample_sweep}
     by_param.update(confirmed)
     return tuple(by_param[param] for param in sorted(by_param))

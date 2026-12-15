@@ -2,8 +2,6 @@ use crate::engine::GroupReducer;
 use crate::engine::query::grouping::{fold_documents, group_values};
 use crate::value::Map;
 
-/// Folds the documents of one group through `reduce`, as one engine folds a group, and returns the folded value or
-/// the text of the error or panic that stopped the fold. A row without a document adds nothing.
 pub fn fold_group_reducer<'d>(
     reduce: &GroupReducer,
     rows: impl Iterator<Item = (Option<&'d Map>, f64)>,
@@ -16,21 +14,12 @@ use crate::native::status::core_refused;
 use crate::native::workspace::with_workspace;
 use crate::value::Value;
 
-/// The groups that equal value tuples form, as one engine's grouping forms them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValueGroups {
-    /// For each tuple, the group that holds it.
     pub keys: Vec<u32>,
-    /// For each group, the first tuple that it holds.
     pub heads: Vec<usize>,
 }
 
-/// Groups `count` value tuples, where `columns[field][tuple]` holds one value of a tuple and a missing value counts
-/// as `Value::Null`, and returns the group of each tuple, the groups numbered in the order of their first tuple.
-///
-/// # Errors
-///
-/// Fails with `CONFIG_INVALID` where the values exceed the native group layout.
 pub fn group_identities(columns: &[Vec<Value>], count: usize) -> Result<ValueGroups> {
     let groups = group_values(columns, count)?;
     Ok(ValueGroups {
@@ -39,36 +28,22 @@ pub fn group_identities(columns: &[Vec<Value>], count: usize) -> Result<ValueGro
     })
 }
 
-/// The groups of many nodes to merge into one list of groups.
 pub struct GroupMergeRequest<'a> {
-    /// For each source group, the key of its value tuple.
     pub keys: &'a [u32],
-    /// The first entry of each source group, followed by the entry count.
     pub offsets: &'a [u32],
-    /// The score of each entry, or `None` where no entry carries one.
     pub scores: Option<&'a [f64]>,
-    /// A bit per entry, set where the entry carries a score, or `None` where every entry carries one.
     pub score_present: Option<&'a [u32]>,
-    /// The place of each entry in the merge order.
     pub ranks: &'a [u32],
-    /// The place of each entry's document id in code-point order.
     pub id_ranks: &'a [u32],
-    /// Whether `ranks` follows a sort, where entries otherwise merge by score.
     pub sorted: bool,
-    /// The entries that each merged group keeps.
     pub max_per_group: u32,
-    /// The merged groups to keep, or `None` for every group.
     pub limit: Option<u32>,
-    /// The number of distinct keys.
     pub key_count: usize,
 }
 
-/// One merged group: its key, and each entry that it keeps as the source group and the place within it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergedGroup {
-    /// The key of the group's value tuple.
     pub key: u32,
-    /// The entries that the group keeps, in merge order.
     pub members: Vec<(usize, usize)>,
 }
 
@@ -79,12 +54,6 @@ fn exceeds_layout() -> NarsilError {
     )
 }
 
-/// Merges groups that several nodes formed, so that the groups with equal keys become one group that keeps its best
-/// entries, the groups ordered by their first entry.
-///
-/// # Errors
-///
-/// Fails with `CONFIG_INVALID` where the groups exceed the native merge layout or the request is malformed.
 pub fn merge_groups(request: &GroupMergeRequest<'_>) -> Result<Vec<MergedGroup>> {
     let entries = request.ranks.len();
     if u32::try_from(entries).is_err() || u32::try_from(request.key_count).is_err() {

@@ -18,18 +18,12 @@ use crate::constants::{DEFAULT_GRPC_PORT, DEFAULT_MAX_CONNECTIONS};
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::message::TransportMessage;
 
-/// How the gRPC transport listens and dials.
 #[derive(Debug, Clone)]
 pub struct GrpcTransportConfig {
-    /// The host that the transport listens on.
     pub host: String,
-    /// The port that the transport listens on, where 0 asks the system for a free one.
     pub port: u16,
-    /// The timeouts that the transport enforces.
     pub timeouts: TransportConfig,
-    /// The most inbound connections that the listener holds open at once.
     pub max_connections: usize,
-    /// The certificate material that makes every connection mutual TLS, where present.
     pub tls: Option<TlsConfig>,
 }
 
@@ -45,11 +39,6 @@ impl Default for GrpcTransportConfig {
     }
 }
 
-/// The gRPC transport that a cluster node reaches its peers through, serving the
-/// `narsil.transport.v1.NodeTransport` service of the specification over HTTP/2 with optional mutual TLS.
-///
-/// Each call carries one MessagePack message inside a protobuf envelope, byte for byte as the TypeScript transport
-/// sends it.
 pub struct GrpcTransport {
     node_id: String,
     timeouts: TransportConfig,
@@ -59,12 +48,6 @@ pub struct GrpcTransport {
 }
 
 impl GrpcTransport {
-    /// Returns a transport for the node `node_id` that listens and dials as `config` describes.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where `config.tls` holds a certificate, a key, or an authority that cannot be
-    /// parsed or used.
     pub fn new(
         node_id: impl Into<String>,
         config: GrpcTransportConfig,
@@ -93,7 +76,6 @@ impl GrpcTransport {
         })
     }
 
-    /// Returns the port that the listener bound, or 0 before the first call to `listen`.
     pub fn port(&self) -> u16 {
         self.listener.port()
     }

@@ -37,8 +37,6 @@ fn source_key(reducer: &GroupReducer) -> usize {
     Arc::as_ptr(&reducer.reducer).cast::<()>().addr()
 }
 
-/// This handle holds the reducer of a grouped query, so that a `before_search` hook that receives the query as a
-/// dict can return the same reducer.
 #[pyclass(frozen, module = "narsil._native", name = "GroupReducerHandle")]
 pub(crate) struct GroupReducerHandle {
     functions: Mutex<Option<FunctionPair>>,

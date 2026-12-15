@@ -24,12 +24,6 @@ struct ArchivePart {
     source: PartSource,
 }
 
-/// The published snapshot of a synced index as one snapshot archive, which [`Narsil::sync_snapshot`] returns for a
-/// device to download.
-///
-/// Every file that the archive lists stays on disk while this value lives, even after later checkpoints and
-/// publications stop listing it, so that a download that reads the archive in pieces reads the same bytes
-/// throughout.
 pub struct SyncSnapshot {
     store: Arc<DurabilityStore>,
     pinned: PinnedPublished,
@@ -154,27 +148,18 @@ impl SyncSnapshot {
         })
     }
 
-    /// Returns the entity tag of the archive: the SHA-256 of the published snapshot's payload, as 64 lowercase
-    /// hexadecimal digits, which stays the same while the engine serves the same snapshot.
     pub fn entity_tag(&self) -> &str {
         &self.pinned.published.entity_tag
     }
 
-    /// Returns the epoch that the archive belongs to, as 32 lowercase hexadecimal digits.
     pub fn epoch(&self) -> &str {
         &self.epoch
     }
 
-    /// Returns the length of the archive in bytes.
     pub fn byte_length(&self) -> u64 {
         self.length
     }
 
-    /// Copies the bytes of the archive from `offset` into `buffer` and returns how many it copied, which is fewer
-    /// than the buffer holds only at the end of the archive, and 0 at or past the end.
-    ///
-    /// Fails with `PERSISTENCE_LOAD_FAILED` once a restore or a drop has replaced the index's files, and with the
-    /// error of the file read where a read fails.
     pub fn read_at(&self, offset: u64, buffer: &mut [u8]) -> Result<usize> {
         let mut copied = 0usize;
         let mut at = offset;
@@ -235,17 +220,6 @@ fn activate(index: &IndexState) -> Result<String> {
 }
 
 impl Narsil {
-    /// Returns the published snapshot of a synced index for a device to download, publishing one first where the
-    /// index has none for its epoch.
-    ///
-    /// The first call records in the index's metadata that a device has asked for the snapshot, so that every later
-    /// checkpoint keeps the log segments that it covers as history. To publish, the engine takes a checkpoint that
-    /// holds every write acknowledged before the call and writes the snapshot's configuration and manifest in one
-    /// file. Later calls return the same snapshot until the history limits make the engine publish the next one.
-    ///
-    /// Fails with `INDEX_NOT_FOUND` where the engine holds no index called `index`, with `SYNC_NOT_ENABLED` where
-    /// device sync is off for it, with `SYNC_DURABILITY_REQUIRED` where the engine has no write-ahead log
-    /// durability, and with the error of the checkpoint where it fails.
     pub fn sync_snapshot(&self, index: &str) -> Result<SyncSnapshot> {
         let (_name, state) = self.inner.open_index_in_turn(index)?;
         if state.log().is_none() {

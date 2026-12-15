@@ -99,7 +99,6 @@ fn head_form(head: &PagedHead) -> Value {
     Value::Object(form)
 }
 
-/// Reads a paged keyword segment file and returns its JSON form: the header, the head, and every section.
 pub(crate) fn read_paged_segment(bytes: &[u8]) -> Result<Value> {
     let expected = Expectation {
         version: PAGED_SEGMENT_ENVELOPE_VERSION,

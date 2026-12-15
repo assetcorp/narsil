@@ -29,11 +29,6 @@ struct Reading {
     releases: u64,
 }
 
-/// The memory levels at which an engine stops and resumes accepting inserts and updates, with its latest
-/// reading of the process's memory.
-///
-/// A write reads two atomics while the last reading is fresh and the engine is not full, and takes the lock of
-/// the reading only to measure again.
 pub(crate) struct MemoryGuard {
     pub(crate) fractions: MemoryFractions,
     epoch: Instant,
@@ -173,8 +168,6 @@ impl MemoryGuard {
         ]))
     }
 
-    /// Makes the next write read the memory again, once a remove or a drop has freed some while the engine is
-    /// full.
     pub(crate) fn memory_released(&self) {
         let mut reading = self.reading();
         if reading.full {

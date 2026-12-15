@@ -93,9 +93,6 @@ func plainValue(value any) any {
 	return releasedValue(value)
 }
 
-// Map returns d as a map[string]any with every nested document as a map
-// too. The map and each list in it are copies that hold no key order, and a
-// nil document gives a nil map.
 func (d *Document) Map() map[string]any {
 	if d == nil {
 		return nil

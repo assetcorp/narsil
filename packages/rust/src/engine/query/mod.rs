@@ -193,9 +193,6 @@ fn shaped_query(
     ))
 }
 
-/// Returns the result of `params` on the partitions of the index called `name` that `confinement` lists, scored
-/// against the statistics and the BM25 setting that it supplies, with every pinned document left unplaced, so that
-/// a cluster coordinator can place the pins after it merges the answers of every node.
 pub(crate) fn answer_partition_query(
     engine: &EngineInner,
     name: &str,
@@ -286,13 +283,6 @@ fn index_replaced_during_reranks(name: &str, reranks: u32) -> NarsilError {
     ])
 }
 
-/// Returns the result of `params` on the index called `name`, reporting the time since `started`. Each search of
-/// the query may spend the work cap of `limits` on its pattern tests and phrases, and stops once the engine shuts
-/// down. A reranked query asks its rerank adapter for scores while the engine holds no index, then builds its page
-/// under a new read. Where a restore or a reopen has put another index under the name by then, the query runs
-/// again from its first stage on that index, and it fails with `WORKER_BUSY` once that has happened during each of
-/// [`MAX_CALLS_ACROSS_INDEX_CHANGES`] calls to the adapter. A rebalance or an analysis change keeps the index under
-/// the name, so the query builds its page on that index and counts no such call.
 pub(crate) fn answer_query(
     engine: &EngineInner,
     name: &str,

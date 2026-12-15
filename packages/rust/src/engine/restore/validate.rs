@@ -178,10 +178,6 @@ fn check_vectors(store: &dyn CheckpointStore, manifest: &SegmentManifest) -> Res
     Ok(())
 }
 
-/// Reads every file that a staged checkpoint lists before the restore loads any of it: each segment with every
-/// document that it stores, checking a paged segment's whole payload against its checksum, and each vector
-/// field's files and graph parts, refusing a vector file whose vectors hold another dimension than the schema
-/// gives the field.
 pub(crate) fn validate_staged_checkpoint(
     source: &StagedSource<'_>,
     manifest: &SegmentManifest,

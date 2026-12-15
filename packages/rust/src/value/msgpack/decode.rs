@@ -4,7 +4,6 @@ use crate::value::{Map, Timestamp, Value, number_to_text};
 
 const NANOSECONDS_PER_SECOND: u32 = 1_000_000_000;
 
-/// Reads MessagePack values from a byte slice, borrowing strings and binary values where it can.
 pub(crate) struct Decoder<'a> {
     bytes: &'a [u8],
     at: usize,

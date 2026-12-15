@@ -24,8 +24,6 @@ use crate::vector::field::VectorField;
 const FLOAT32_BYTES: u64 = 4;
 const VECTOR_FILE_ROOM_PER_VECTOR_BYTES: u64 = 1_024;
 
-/// The archive of one partition of a cluster copy: the index configuration, a checkpoint that lists that
-/// partition alone, and the position of the copy that the checkpoint holds.
 pub(crate) struct PartitionArchive {
     pub(crate) config: Vec<u8>,
     pub(crate) checkpoint: ArchiveCheckpoint,
@@ -131,10 +129,6 @@ fn write_field_vectors(
     })
 }
 
-/// Writes the archive files of `partition` of the cluster copy `index` into memory while it holds the index's
-/// write lock, so that the segments, the write records, the term history, and the vectors all describe the copy at
-/// the position that it returns. The manifest lists that partition alone and no graph part, and each vector file
-/// holds the vectors of that partition's documents alone.
 pub(crate) fn partition_archive(
     index: &IndexState,
     copy: &ReplicatedCopy,

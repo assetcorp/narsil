@@ -43,7 +43,6 @@ impl HandlerSlot {
     }
 }
 
-/// The registration of one listen handler, which [`Listening::stop`] removes.
 pub struct Listening {
     slot: Weak<HandlerSlot>,
     id: u64,
@@ -51,8 +50,6 @@ pub struct Listening {
 }
 
 impl Listening {
-    /// Removes the handler where it is still the one that the transport calls, which restores the handler that it
-    /// replaced, and does nothing where a later call to `listen` replaced it.
     pub fn stop(self) {
         let Some(slot) = self.slot.upgrade() else {
             return;

@@ -14,8 +14,6 @@ use crate::format::manifest::SegmentManifest;
 use crate::format::manifest_refs::FileRef;
 use crate::schema::flatten_schema;
 
-/// Receives a snapshot archive's parts for one restore: builds the index that its configuration describes,
-/// checks its manifest against that configuration, and writes each listed file into the restore's staging store.
 pub(super) struct StagingSink<'a> {
     engine: &'a EngineInner,
     index_name: &'a str,
@@ -114,8 +112,6 @@ impl<'a> StagingSink<'a> {
         }
     }
 
-    /// Returns the index and the manifest that the archive described, with the query history that it carried,
-    /// once every file is in the staging store and every directory that holds one is synced.
     pub(super) fn finish(
         self,
     ) -> Result<(PreparedIndex, SegmentManifest, Option<RestoredHistory>)> {

@@ -7,38 +7,25 @@ use crate::format::metadata_parts::{
 };
 use crate::value::Value;
 
-/// The device sync state that a cluster gives one copy, with the epoch that every copy of the index shares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopySyncState {
-    /// The history age limit in milliseconds, if the cluster's setting gives one.
     pub history_max_age_ms: Option<u64>,
-    /// The history byte limit, if the cluster's setting gives one.
     pub history_max_bytes: Option<u64>,
-    /// Whether a device has asked the cluster for the published snapshot.
     pub active: bool,
-    /// The index epoch as 32 lowercase hexadecimal digits.
     pub epoch: String,
 }
 
-/// The change capture state that a cluster gives one copy, with the epoch that every copy of the index shares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyChangesState {
-    /// Whether each log entry holds the document that it replaces or removes.
     pub previous_document: bool,
-    /// The history age limit in milliseconds, if the cluster's setting gives one.
     pub history_max_age_ms: Option<u64>,
-    /// The history byte limit, if the cluster's setting gives one.
     pub history_max_bytes: Option<u64>,
-    /// The index epoch as 32 lowercase hexadecimal digits.
     pub epoch: String,
 }
 
-/// The device sync and change capture states that a copy keeps, where `None` turns that feature off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CopyEpochStates {
-    /// The device sync state, or `None` while device sync is off.
     pub sync: Option<CopySyncState>,
-    /// The change capture state, or `None` while change capture is off.
     pub changes: Option<CopyChangesState>,
 }
 
@@ -115,15 +102,6 @@ fn release(index: &IndexState, with_history: bool) -> Result<()> {
 }
 
 impl PartitionCopies<'_> {
-    /// Gives a copy the device sync and change capture states that the cluster's settings hold, and reports
-    /// whether the copy's states changed.
-    ///
-    /// The copy keeps the epoch that the cluster gives it, so its history and published snapshot match every other
-    /// copy's. Where the epoch changes, the engine deletes the copy's published snapshot and history first, and where
-    /// device sync goes off, it deletes the published snapshot, and the history too unless change capture keeps it.
-    /// A copy without write-ahead log durability records nothing and reports no change.
-    ///
-    /// Fails with `CONFIG_INVALID` where an epoch is not 32 lowercase hexadecimal digits.
     pub fn adopt_epoch_states(&self, index: &str, next: &CopyEpochStates) -> Result<bool> {
         require_epoch(next.sync.as_ref().map(|sync| sync.epoch.as_str()))?;
         require_epoch(next.changes.as_ref().map(|changes| changes.epoch.as_str()))?;

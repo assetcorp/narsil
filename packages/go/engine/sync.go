@@ -28,14 +28,6 @@ func (n *Narsil) requireSyncStorage(entry *indexEntry) error {
 		map[string]any{"indexName": entry.name})
 }
 
-// UpdateSync turns device sync on or off for the index called indexName, or
-// changes its history limits. Turning sync on gives the index a new epoch
-// unless change capture is on, and turning it off deletes the published
-// snapshot and, unless change capture is on, the kept history. The call
-// returns CONFIG_INVALID for a limit below 1 or for an index with popular
-// query suggestions on, and SYNC_DURABILITY_REQUIRED when the engine has no
-// write-ahead log durability. The engine writes the index metadata that holds
-// the setting before it returns.
 func (n *Narsil) UpdateSync(ctx context.Context, indexName string, setting SyncSetting) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -84,9 +76,6 @@ func (n *Narsil) UpdateSync(ctx context.Context, indexName string, setting SyncS
 	return persistFeedState(ctx, entry, feedStateOf(enabled, nil, newSyncEpoch()))
 }
 
-// GetSync returns the device sync state of the index called indexName: off
-// with no epoch, or on with its limits, whether a device has asked for the
-// published snapshot, and the current epoch, which change capture shares.
 func (n *Narsil) GetSync(ctx context.Context, indexName string) (SyncStatus, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

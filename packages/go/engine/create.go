@@ -172,13 +172,6 @@ func partitionCountOf(config model.IndexConfig) int {
 	return config.Partitions.MaxPartitions.Or(schema.DefaultMaxPartitions)
 }
 
-// CreateIndex adds an empty index called name, built from config, and
-// returns once the index takes writes and, with durability configured, once
-// its settings are saved. It returns CodeIndexAlreadyExists for a name in
-// use, CodeConfigInvalid for an invalid name or setting, a schema code for
-// an invalid schema, CodeLanguageNotSupported for an unknown language, and
-// CodeEmbeddingConfigInvalid when the embedding configuration names an
-// adapter that the engine has not registered.
 func (n *Narsil) CreateIndex(ctx context.Context, name string, config IndexConfig) error {
 	return n.createIndex(ctx, name, config, nil)
 }

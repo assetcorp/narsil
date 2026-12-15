@@ -16,11 +16,6 @@ enum Claim {
     Loaded(Arc<IndexState>),
 }
 
-/// Waits behind a reopen of `name` that another call runs, or claims the reopen for this call.
-///
-/// A call that finds the most waiters that the lifecycle settings allow fails with
-/// `INDEX_REOPEN_CAPACITY_EXHAUSTED`. An implicit call fails with the last reopen error while the backoff after a
-/// failed reopen runs and after five failures in a row, which an explicit open clears.
 fn claim(engine: &EngineInner, name: &str, explicit: bool) -> Result<Claim> {
     let lifecycle = &engine.lifecycle;
     let limit = lifecycle.waiter_limit();
@@ -75,8 +70,6 @@ fn needs_durability() -> NarsilError {
     )
 }
 
-/// Loads the closed index `name` from its files and puts it in the engine's map of indexes, under the name's
-/// turn, so that no create, drop, restore, or close of the name runs meanwhile.
 fn load_closed(engine: &EngineInner, name: &str) -> Result<Claim> {
     engine.guard_shutdown()?;
     let _turn = engine.names.take(name)?;
@@ -137,8 +130,6 @@ fn backoff(failures: u32) -> Duration {
     Duration::from_millis(REOPEN_BACKOFF_BASE_MS << exponent)
 }
 
-/// Records a failed reopen of `name`: the error that each call meets during the backoff, and a parked failure
-/// after five in a row.
 fn record_failure(engine: &EngineInner, name: &str, error: &NarsilError) {
     let lifecycle = &engine.lifecycle;
     {
@@ -154,8 +145,6 @@ fn record_failure(engine: &EngineInner, name: &str, error: &NarsilError) {
     lifecycle.changed.notify_all();
 }
 
-/// Goes on with the work that a close interrupted: an analysis change that the metadata file records, and the
-/// rebuild of stale terms.
 fn resume_work(engine: &EngineInner, index: &Arc<IndexState>) {
     let Some(engine) = engine.self_ref.upgrade() else {
         return;
@@ -164,8 +153,6 @@ fn resume_work(engine: &EngineInner, index: &Arc<IndexState>) {
     review_stale(&engine, vec![Arc::clone(index)]);
 }
 
-/// Returns the index called `name`, opening it again from its files where a close left it there. An `explicit`
-/// call first clears a parked reopen failure.
 pub(crate) fn reopen_index(
     engine: &EngineInner,
     name: &str,

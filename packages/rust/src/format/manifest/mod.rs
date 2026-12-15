@@ -44,7 +44,6 @@ pub(crate) struct PartitionEntry {
     pub(crate) segments: Vec<SegmentRef>,
 }
 
-/// The segmented checkpoint manifest of one index.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SegmentManifest {
     pub(crate) schema: Map,
@@ -131,7 +130,6 @@ pub(crate) fn listed_keys(raw: &Map) -> Vec<String> {
     }
     keys
 }
-/// Returns the index name that the first listed key starts with, as a reader of an archive or a manifest file does.
 pub(crate) fn source_index_name(keys: &[String]) -> Result<String> {
     let Some(first) = keys.first() else {
         return Ok("archive".to_string());

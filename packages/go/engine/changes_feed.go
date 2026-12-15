@@ -9,28 +9,6 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/persist"
 )
 
-// Changes returns the changes of the index called indexName above the
-// positions in request, and then each later change once the log holds it
-// durably, until ctx ends or the caller stops the iteration.
-//
-// The first event holds a ChangesSubscribed with the epoch, the positions
-// that the changes start above, and the heads of the partitions. A request
-// without an epoch and positions starts at the heads. Each later event holds
-// a ChangeGroup with the changes of one partition in sequence order. Apply its
-// changes, then save its ScannedSeqNo as the partition's position. Under a
-// filter, a group can hold no changes, and its ScannedSeqNo still rises. Where
-// the positions no longer lead to the index's changes, the last event holds a
-// ChangesResync: take a document export, replace your copy with its
-// documents, and request the changes again from the export's epoch and
-// positions.
-//
-// The iteration yields an error and ends with CHANGES_NOT_ENABLED when change
-// capture is off or turns off, with CHANGES_INVALID_POSITIONS for a malformed
-// epoch or list of positions, with SEARCH_INVALID_FILTER for a filter outside
-// the shape and the limits of a query's filters, with SEARCH_INVALID_FIELD
-// for a filter that tests a field which the schema leaves out, with
-// CHANGES_PREVIOUS_DOCUMENT_REQUIRED for a filter while PreviousDocument is
-// off or turns off, and with the error of ctx when ctx ends.
 func (n *Narsil) Changes(ctx context.Context, indexName string, request ChangesRequest) iter.Seq2[ChangesEvent, error] {
 	return func(yield func(ChangesEvent, error) bool) {
 		follower, first, err := n.openChanges(ctx, indexName, request)

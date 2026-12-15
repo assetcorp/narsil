@@ -27,7 +27,6 @@ use crate::schema::CompiledSchema;
 
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A segment that a checkpoint wrote from memory, which replaces its in-memory form once the checkpoint commits.
 pub(super) struct SavedSegment {
     pub(super) id: u64,
     pub(super) frozen: Arc<FrozenSegment>,
@@ -35,9 +34,6 @@ pub(super) struct SavedSegment {
 }
 
 impl SavedSegment {
-    /// Replaces the in-memory form of a paged segment with one that reads its paged sections from the committed
-    /// file, so that the index keeps only the resident sections in memory. The in-memory form stays where the
-    /// file does not open.
     pub(super) fn read_from_file(&mut self, backing: &Backing) {
         let Some(file) = &self.paged_file else {
             return;
@@ -48,7 +44,6 @@ impl SavedSegment {
     }
 }
 
-/// The target that receives the segment files of one partition, and whether it writes them as paged segments.
 pub(super) struct SegmentWriter<'w, 'a> {
     pub(super) writer: &'w mut CheckpointTarget<'a>,
     pub(super) index_name: &'w str,
@@ -59,8 +54,6 @@ pub(super) struct SegmentWriter<'w, 'a> {
 }
 
 impl SegmentWriter<'_, '_> {
-    /// Writes `payload` as segment `id` with `tombstones`, and returns the manifest entry that lists the file with
-    /// the frozen form that replaces the segment's in-memory form once the checkpoint commits.
     pub(super) fn write(
         &mut self,
         id: u64,
@@ -108,12 +101,6 @@ impl SegmentWriter<'_, '_> {
         Ok((reference, saved))
     }
 
-    /// Merges the live documents of `entries` into segment `id` with `tombstones`, and returns the manifest entry
-    /// that lists the file with the frozen form that replaces the merged segments once the checkpoint commits.
-    ///
-    /// A paged merge writes every section that grows with the text into scratch files beside the segment and
-    /// assembles the file from them, so that it holds in memory only the per-document and per-token tables, and
-    /// the frozen form reads its paged sections from the written file.
     pub(super) fn write_merge(
         &mut self,
         id: u64,
@@ -164,9 +151,6 @@ impl SegmentWriter<'_, '_> {
         Ok((reference, saved))
     }
 
-    /// Writes every live document of `snapshot` into one new segment numbered `next_id`, as a checkpoint that
-    /// replaces an earlier release's layout does, and returns the partition's manifest entry with the written
-    /// segment.
     pub(super) fn rewrite_partition(
         &mut self,
         snapshot: &PartitionSnapshot,
@@ -223,9 +207,6 @@ fn held_earlier<'i>(
     Ok(held)
 }
 
-/// Returns the IDs of `payload` that a segment in `earlier` holds a copy of, removed or not. A paged segment lists
-/// them as tombstones, because a reader applies a paged segment's tombstones to the segments before it and leaves
-/// the IDs that the paged segment holds unread.
 pub(super) fn ids_held_earlier(
     earlier: &[&SegmentEntry],
     payload: &KeywordSegment,
@@ -233,8 +214,6 @@ pub(super) fn ids_held_earlier(
     held_earlier(earlier, ids_of(payload).map(|id| Ok(Cow::Borrowed(id))))
 }
 
-/// Returns the IDs of the live documents of `entries`, in the order that a merge of them numbers them, that a
-/// segment in `earlier` holds a copy of, as `ids_held_earlier` returns them for the merged payload.
 pub(super) fn live_ids_held_earlier(
     earlier: &[&SegmentEntry],
     entries: &[SegmentEntry],
@@ -247,7 +226,6 @@ pub(super) fn live_ids_held_earlier(
     held_earlier(earlier, ids)
 }
 
-/// Joins two tombstone lists, keeping the first copy of each ID in the order that the lists give them.
 pub(super) fn joined_tombstones(first: Vec<String>, second: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::with_capacity(first.len() + second.len());
     first

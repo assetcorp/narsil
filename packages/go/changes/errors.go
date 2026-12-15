@@ -11,8 +11,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// The close codes of the change feed, which an *narsil.Error from a closed feed holds under the
-// "closeCode" key of Details.
 const (
 	CloseGoingAway         = 1001
 	ClosePolicy            = 1008
@@ -32,7 +30,6 @@ const (
 
 var errorCodePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
 
-// CloseCode returns the close code of the feed connection behind err, and 0 when err holds none.
 func CloseCode(err error) int {
 	var failure *narsil.Error
 	if !errors.As(err, &failure) {

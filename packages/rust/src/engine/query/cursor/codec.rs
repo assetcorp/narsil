@@ -14,9 +14,6 @@ const CURSOR_VERSION: f64 = 4.0;
 const NON_FINITE_CURSOR_VERSION: f64 = 5.0;
 const BINDING_HEX_DIGITS: usize = 8;
 
-/// The decoded paging cursor that a search and a listing share: the last document returned, the score or the sort
-/// key that the next page seeks past, the number of results before the next page, and the binding of the request
-/// that produced it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PageCursor {
     pub(crate) anchor: String,
@@ -62,8 +59,6 @@ fn write_sort_value(out: &mut String, value: &Value) {
     }
 }
 
-/// Encodes a cursor as the base64 JSON text that the reference engine writes, with its members in the same order,
-/// so that both engines hand out the same cursor for the same page.
 pub(crate) fn encode_page_cursor(cursor: &PageCursor) -> String {
     let non_finite = cursor.sort_key.is_none() || cursor.sort_signature.is_none();
     let non_finite = non_finite && cursor.score.is_some_and(|score| !score.is_finite());
@@ -193,14 +188,10 @@ fn versioned_score(object: &Map) -> Option<Option<f64>> {
     }
 }
 
-/// Decodes a cursor and checks it against every rule of the cursor format, in the order that the reference engine
-/// checks them, raising `SEARCH_INVALID_CURSOR` with the same reason where one fails.
 fn decode_page_cursor(cursor: &str) -> Result<PageCursor> {
     decode_cursor_fields(cursor).map_err(|error| showing_cursor(error, cursor))
 }
 
-/// Decodes `cursor` and checks that the request with `signature`, `score_anchored`, and `binding` produced it,
-/// raising `SEARCH_INVALID_CURSOR` with the cursor text in its details where either step fails.
 pub(crate) fn decode_matching_cursor(
     cursor: &str,
     signature: Option<&str>,

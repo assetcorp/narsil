@@ -24,8 +24,6 @@ fn deflated(raw: &[u8]) -> Result<Vec<u8>> {
         })
 }
 
-/// Gathers stored documents in ordinal order into compressed blocks of at least `DOCUMENT_BLOCK_MIN_RAW_BYTES`,
-/// and lists where each block starts in the `documents` section.
 #[derive(Default)]
 pub(crate) struct DocumentBlocks {
     pending: Vec<u8>,
@@ -35,8 +33,6 @@ pub(crate) struct DocumentBlocks {
 }
 
 impl DocumentBlocks {
-    /// Adds the stored bytes of the document at `ordinal`, handing the compressed bytes of each block that it
-    /// closes to `write`.
     pub(crate) fn add(
         &mut self,
         ordinal: u32,
@@ -73,7 +69,6 @@ impl DocumentBlocks {
         Ok(())
     }
 
-    /// Closes the last block and returns the `documentBlocks` section that lists every block.
     pub(crate) fn finish(mut self, write: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<Vec<u8>> {
         self.close(write)?;
         Ok(self.entries)

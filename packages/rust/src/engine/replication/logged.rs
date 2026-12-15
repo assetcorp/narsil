@@ -9,10 +9,8 @@ use crate::engine::durable::log::IndexLog;
 use crate::engine::index::IndexState;
 use crate::error::{NarsilError, Result};
 
-/// The log that received a call's entries, or nothing where the copy keeps no log.
 pub(super) type Received = Option<Arc<PartitionLog>>;
 
-/// The durable side of one partition of a cluster copy, which holds nothing for an engine that keeps no files.
 pub(super) struct CopyLog<'a> {
     index: &'a IndexState,
     partition: u32,
@@ -67,7 +65,6 @@ impl<'a> CopyLog<'a> {
         })
     }
 
-    /// Appends `entries` while the caller holds the write lock.
     pub(super) fn append<'e>(
         &self,
         entries: impl IntoIterator<Item = &'e ReplicatedEntry>,
@@ -85,8 +82,6 @@ impl<'a> CopyLog<'a> {
         Ok(None)
     }
 
-    /// Waits until the log that received the entries holds every record up to `seq_no` on disk, once the caller
-    /// releases the write lock. A failure stops this partition alone, unless another call replaced the log first.
     pub(super) fn wait_durable(&self, received: &Received, seq_no: u64) -> Result<()> {
         let (Some(stored), Some(log)) = (self.stored(), received) else {
             return Ok(());
@@ -101,8 +96,6 @@ impl<'a> CopyLog<'a> {
         waited
     }
 
-    /// Records the failure that stops the partition and moves the log past it, while the caller holds the write
-    /// lock, so that a checkpoint of the other partitions goes on.
     pub(super) fn fail(&self, failure: &NarsilError) {
         let Some(copy) = self.index.replicated_copy() else {
             return;

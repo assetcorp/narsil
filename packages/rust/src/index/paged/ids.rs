@@ -76,9 +76,6 @@ impl PagedSections {
         Ok(ordinal)
     }
 
-    /// Reads every ID in the segment's ID order and fails with `PERSISTENCE_LOAD_FAILED` unless each one sorts after
-    /// the one before it and the ID sample holds every `ID_SAMPLE_INTERVAL`th of them at its position, which refuses
-    /// an ID order that names a document twice.
     pub(crate) fn require_ids_ascend(&self) -> Result<()> {
         let mut previous: Option<String> = None;
         for position in 0..self.document_count {

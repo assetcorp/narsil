@@ -11,7 +11,6 @@ type Freeze<'a> = dyn Fn(&SegmentEntry) -> Result<FrozenSegment> + 'a;
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Map;
 
-/// The document count and the summed field lengths of a partition's live documents.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct PartitionStats {
     pub(crate) documents: u64,
@@ -42,7 +41,6 @@ impl PartitionStats {
     }
 }
 
-/// Everything a search reads from one partition at one moment.
 #[derive(Clone)]
 pub(crate) struct PartitionSnapshot {
     pub(crate) segments: Vec<SegmentEntry>,
@@ -67,7 +65,6 @@ impl PartitionSnapshot {
         self.stats.documents
     }
 
-    /// Finds the live copy of a document, newest segment first.
     pub(crate) fn locate(&self, id: &str) -> Result<Option<(usize, u32)>> {
         for (at, entry) in self.segments.iter().enumerate().rev() {
             if let Some(ordinal) = entry.ordinal_of(id)? {
@@ -81,7 +78,6 @@ impl PartitionSnapshot {
         Ok(self.locate(id)?.is_some())
     }
 
-    /// Returns the stored form of the live copy of a document, raising the error of a segment that cannot read it.
     pub(crate) fn document(&self, id: &str) -> Result<Option<Arc<Map>>> {
         let Some((at, ordinal)) = self.locate(id)? else {
             return Ok(None);
@@ -197,8 +193,6 @@ impl PartitionSnapshot {
         }
     }
 
-    /// Closes a batch of writes on the tail segment, where the native core compacts the keyword tables of a tail
-    /// that no search reads.
     pub(crate) fn end_batch(&mut self) -> Result<()> {
         self.keyword_batch(true)
     }
@@ -209,9 +203,6 @@ impl PartitionSnapshot {
     }
 }
 
-/// One partition, shared by every thread: searches clone the published snapshot under a read lock, so that no
-/// search waits for another, and the one writer of the index applies each change in place under the write lock
-/// while no search holds the snapshot, or to a copy that it then publishes.
 pub(crate) struct Partition {
     published: RwLock<Arc<PartitionSnapshot>>,
 }
@@ -235,7 +226,6 @@ impl Partition {
             .clone()
     }
 
-    /// Applies a change; the writer of the index must hold its write lock, so that changes never interleave.
     pub(crate) fn write<R>(&self, apply: impl FnOnce(&mut PartitionSnapshot) -> R) -> R {
         let mut guard = published(&self.published);
         if let Some(snapshot) = Arc::get_mut(&mut guard) {
@@ -257,9 +247,6 @@ impl Partition {
     }
 }
 
-/// Runs `writes` between an opened and a closed batch on every partition of `partitions`, closing the batch
-/// where the writes fail too. The writer of the index must hold its write lock throughout, and a partition
-/// whose snapshot a search still holds keeps its keyword tables as they are.
 pub(crate) fn in_keyword_batch<R>(
     partitions: &[Arc<Partition>],
     writes: impl FnOnce() -> Result<R>,

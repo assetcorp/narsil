@@ -6,11 +6,8 @@ use crate::index::tail::TailSegment;
 
 const BITS_PER_WORD: u32 = 32;
 
-/// Returns the bitset of the live ordinals of one segment that a listing's filter accepts.
 pub(crate) type SegmentMatcher<'a> = dyn Fn(&SegmentEntry) -> Result<Vec<u32>> + 'a;
 
-/// The IDs that one partition offers a listing page, in ascending code point order, and the number of documents of
-/// the partition that the listing covers.
 pub(crate) struct PartitionPage {
     pub(crate) ids: Vec<String>,
     pub(crate) total: u64,
@@ -124,8 +121,6 @@ pub(super) fn matched_live_count(entry: &SegmentEntry, bits: &[u32]) -> u64 {
     count
 }
 
-/// Returns up to `wanted` IDs of the partition's live documents that sort after `anchor` and that `matcher`
-/// accepts, seeking each frozen segment through its ID order, with the number of documents that the listing covers.
 pub(crate) fn partition_candidates(
     snapshot: &PartitionSnapshot,
     anchor: Option<&str>,

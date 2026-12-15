@@ -13,9 +13,6 @@ _RESOLUTION_NOTES = {
 
 
 def client_summary(latency: dict[str, Any]) -> dict[str, Any]:
-    """The client round-trip percentile set. Falls back to the top-level keys, which
-    carry the client set for backward compatibility with earlier result files."""
-
     nested = latency.get("client")
     if isinstance(nested, dict):
         return nested
@@ -23,9 +20,6 @@ def client_summary(latency: dict[str, Any]) -> dict[str, Any]:
 
 
 def server_summary(latency: dict[str, Any]) -> dict[str, Any] | None:
-    """The engine-reported (headline) percentile set, or None when the engine
-    exposes no server-side query time. None is distinct from a real 0 ms set."""
-
     nested = latency.get("server")
     return nested if isinstance(nested, dict) else None
 
@@ -35,10 +29,6 @@ def has_server_time(latency: dict[str, Any]) -> bool:
 
 
 def disclosure(latency: dict[str, Any]) -> str:
-    """A one-line, per-engine statement of where the headline server time comes from
-    and at what resolution, so an integer-ms-floored number cannot be mistaken for a
-    precise one."""
-
     source = latency.get("server_time_source") or "client round-trip only"
     resolution = latency.get("server_time_resolution") or NOT_AVAILABLE
     note = _RESOLUTION_NOTES.get(resolution)

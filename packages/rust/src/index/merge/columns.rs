@@ -14,7 +14,6 @@ use crate::format::keyword_columns::{
 use crate::geo::location_code;
 use crate::index::segment::bit_is_set;
 
-/// The merged field columns of a segment, each kind in the order that the inputs first hold each field.
 pub(crate) struct MergedColumns {
     pub(crate) numeric: Vec<ValueColumn>,
     pub(crate) sizes: Vec<ValueColumn>,

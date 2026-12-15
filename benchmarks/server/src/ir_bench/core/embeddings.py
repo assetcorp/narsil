@@ -38,18 +38,6 @@ class EmbeddedSet:
 
 
 class EmbeddingStore:
-    """Computes dense vectors once per dataset with the fixed model and caches them
-    to disk. The same vectors are read back for every engine, so the comparison
-    measures the index alone. Vectors are L2-normalized, which
-    makes cosine and inner product equivalent and lets every engine use the cosine
-    metric uniformly.
-
-    The corpus is streamed and embedded in batches written as durable, append-only
-    shards with a manifest, so a multi-hour embed of a million-passage corpus stays
-    memory-bounded and resumes from the last completed shard after a restart rather
-    than recomputing from scratch. The fastembed model is imported lazily so a
-    harness process that only reads the cache never loads it."""
-
     def __init__(self, spec: VectorConfig, cache_dir: Path, datasets: Iterable[DatasetSpec] = ()) -> None:
         self._spec = spec
         self._cache_dir = Path(cache_dir)
@@ -193,10 +181,6 @@ class EmbeddingStore:
         return EmbeddedSet(ids=ids, vectors=vectors)
 
     def prepare(self, dataset_id: str) -> tuple[int, int]:
-        """Build the corpus and query caches without loading the full matrices into
-        memory. Used by the embed step so precomputing a large corpus never holds
-        more than one shard at a time."""
-
         corpus = self._build(dataset_id, DOCS_KIND)
         queries = self._build(dataset_id, QUERIES_KIND)
         return int(corpus["rows"]), int(queries["rows"])
@@ -222,10 +206,6 @@ class EmbeddingStore:
         return self._root / f"{dataset_slug(dataset_id)}.{truth_filename(k)}"
 
     def truth(self, dataset_id: str, k: int) -> dict[str, list[str]]:
-        """Exact top-k by cosine over the shared vectors, computed once per dataset
-        and cached so every engine's recall is measured against the identical
-        ground truth without paying the brute-force cost again."""
-
         query_set = self.queries(dataset_id)
         path = self.truth_path(dataset_id, k)
         cached = read_truth(path, query_set.ids)

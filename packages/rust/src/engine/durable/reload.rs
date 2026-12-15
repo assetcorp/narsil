@@ -24,7 +24,6 @@ use crate::format::wal::LogEntry;
 use crate::index::paged::{PagedListing, resident_section_bytes};
 use crate::value::{Map, Value};
 
-/// One partition as its checkpoint and its write-ahead log hold it.
 pub(crate) struct StoredPartition {
     pub(crate) documents: Vec<(String, Map)>,
     pub(crate) copy: PartitionCopy,
@@ -293,9 +292,6 @@ pub(crate) fn checkpoint_moved(
     Ok(current != read.covered)
 }
 
-/// Replays the partition's write-ahead log onto `read` while the caller holds the write lock, leaving the index as
-/// it stands. The partition's log closes, and the replay cuts a torn record off the end of its active segment as
-/// recovery does, so that the caller resumes the log from what the replay read.
 pub(crate) fn stored_partition(
     read: CheckpointedPartition,
     index: &IndexState,

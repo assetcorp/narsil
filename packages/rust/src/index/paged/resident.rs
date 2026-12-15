@@ -41,7 +41,6 @@ const RESIDENT_TABLES: [&str; 9] = [
 ];
 const SURFACE_FORMS_SECTION: &str = "surfaceForms";
 
-/// Returns the bytes of every section that [`read_resident`] reads whole into memory.
 pub(super) fn resident_bytes(head: &PagedHead) -> u64 {
     head.sections
         .iter()
@@ -54,7 +53,6 @@ pub(super) fn resident_bytes(head: &PagedHead) -> u64 {
         .fold(0u64, |total, section| total.saturating_add(section.length))
 }
 
-/// The resident sections of a paged segment once read and checked.
 pub(super) struct Resident {
     pub(super) segment: KeywordSegment,
     pub(super) document_blocks: Vec<BlockEntry>,
@@ -240,8 +238,6 @@ fn id_sample(value: &Value, path: &str) -> Result<Vec<(String, u32)>> {
     Ok(sample)
 }
 
-/// Reads every resident section of a paged segment whole, checks each of its pages, and applies to each one the
-/// rules of the keyword segment payload.
 pub(super) fn read_resident(file: &PagedFile, head: &PagedHead, key: &str) -> Result<Resident> {
     let empty = Map::new();
     let fields =

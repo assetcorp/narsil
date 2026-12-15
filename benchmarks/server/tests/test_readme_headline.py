@@ -3,11 +3,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_WRITEUP_DIR = Path(__file__).resolve().parents[2] / "writeup"
-sys.path.insert(0, str(_WRITEUP_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "writeup"))
 
-from headline_section import headline_block  # noqa: E402
-from sources import Source  # noqa: E402
+from headline_section import headline_block
+from sources import Source
 
 
 def _row(engine: str, qps: float, met_target: bool) -> dict:

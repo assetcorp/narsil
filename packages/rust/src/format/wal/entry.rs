@@ -20,7 +20,6 @@ impl Operation {
     }
 }
 
-/// One record of the write-ahead log, which is also one entry of the replication log.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LogEntry {
     pub(crate) seq_no: f64,
@@ -67,7 +66,6 @@ pub(crate) fn entry_checksum(entry: &LogEntry) -> u32 {
     crc32(&out)
 }
 
-/// Where one entry stands in its log: its sequence number, the primary term that wrote it, and its partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct EntryPlace<'a> {
     pub(crate) seq_no: u64,

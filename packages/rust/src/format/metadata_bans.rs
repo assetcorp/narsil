@@ -1,8 +1,6 @@
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 
-/// Reads the `banned_queries` field of the index metadata, refusing with `CONFIG_INVALID` a field that is not a
-/// list of strings, and returning `None` for an absent or empty list.
 pub(crate) fn ban_list_of(value: Option<&Value>) -> Result<Option<Vec<String>>> {
     let items = match value {
         None | Some(Value::Null) => return Ok(None),

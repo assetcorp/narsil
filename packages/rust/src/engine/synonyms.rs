@@ -7,15 +7,12 @@ use crate::error::Result;
 use crate::synonyms::lookup::SynonymLookup;
 use crate::synonyms::rules::validate_synonym_rules;
 
-/// The synonym set of an index as its caller gave it, with the lookup that its searches read.
 #[derive(Default)]
 pub(crate) struct SynonymSet {
     pub(crate) rules: Vec<SynonymRule>,
     pub(crate) lookup: Option<Arc<SynonymLookup>>,
 }
 
-/// Checks a synonym set and builds its lookup under `analyser`. With `strict_words`, a word that analyses to no
-/// token or to several fails the set, as a set that a caller gives does; a stored set skips that word instead.
 pub(crate) fn prepare_synonyms(
     rules: Option<&[SynonymRule]>,
     analyser: &Analyser,
@@ -34,8 +31,6 @@ pub(crate) fn prepare_synonyms(
     })
 }
 
-/// Replaces the synonym set of an index, so that every later search expands its terms through the new set. A
-/// durable index records the new set in its metadata file first, and keeps its old set where that write fails.
 pub(crate) fn update_synonyms(index: &IndexState, rules: &[SynonymRule]) -> Result<()> {
     let _writer = index.lock_writes()?;
     let prepared = prepare_synonyms(Some(rules), &index.analyser(), true, "")?;
@@ -49,7 +44,6 @@ pub(crate) fn update_synonyms(index: &IndexState, rules: &[SynonymRule]) -> Resu
     Ok(())
 }
 
-/// Returns the synonym set of an index, or an empty list where it holds none.
 pub(crate) fn synonym_rules(index: &IndexState) -> Vec<SynonymRule> {
     index.synonym_set().rules.clone()
 }

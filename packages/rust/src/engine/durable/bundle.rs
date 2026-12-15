@@ -10,8 +10,6 @@ use crate::format::manifest::{PartitionCheckpoint, SegmentManifest};
 use crate::format::vector_file::VectorFile;
 use crate::vector::restore::{CheckpointRestoreShape, LoadedVectorFile};
 
-/// What a snapshot bundle held: the log position that it covers, and the empty manifest that the upgrade
-/// checkpoint starts from.
 pub(crate) struct BundleLoaded {
     pub(crate) checkpoint: Vec<PartitionCheckpoint>,
     pub(crate) prior: SegmentManifest,
@@ -72,9 +70,6 @@ fn fit_partitions(index: &IndexState, count: usize) -> Result<()> {
     Ok(())
 }
 
-/// Loads the snapshot bundle that the snapshot tier of engine 0.3.0 saved: each partition's stored documents,
-/// indexed again under the index's analysis into the partition that the bundle gives them, then each vector
-/// field's parts and graph.
 pub(crate) fn load_bundle(index: &IndexState, payload: &[u8]) -> Result<BundleLoaded> {
     let bundle = decode_snapshot_bundle(payload)?;
     fit_partitions(index, bundle.partitions.len())?;

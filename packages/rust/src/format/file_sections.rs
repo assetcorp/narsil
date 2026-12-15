@@ -8,7 +8,6 @@ pub(crate) const RECORD_PAGE_BYTES: usize = 16_384;
 const STABLE_HEAD_ATTEMPTS: usize = 8;
 const SECTION_KEYS: usize = 5;
 
-/// One run of bytes in a payload that a reader can page in, with a CRC-32 for every page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileSection {
     pub(crate) name: &'static str,
@@ -80,7 +79,6 @@ pub(crate) fn string_entry_bytes(text: &str) -> usize {
     out.len()
 }
 
-/// Builds a MessagePack payload in one buffer and reports where each binary value starts.
 pub(crate) struct PayloadBuilder {
     pub(crate) bytes: Vec<u8>,
 }
@@ -116,7 +114,6 @@ impl PayloadBuilder {
     }
 }
 
-/// Encodes a head that lists the section of bytes written after it, repeating until the head's length settles.
 pub(crate) fn settled_head(
     before_head: usize,
     trailing_entry_bytes: usize,

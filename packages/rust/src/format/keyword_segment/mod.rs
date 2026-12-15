@@ -26,7 +26,6 @@ pub(crate) struct WriteRecords {
     pub(crate) primary_terms: Vec<u64>,
 }
 
-/// The decoded payload of a keyword segment, with every posting list in token order.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct KeywordSegment {
     pub(crate) schema: Map,

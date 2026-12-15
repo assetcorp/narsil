@@ -6,10 +6,6 @@ use crate::engine::replication::copy_state::ReplicatedCopy;
 use crate::error::Result;
 use crate::format::manifest::PartitionCheckpoint;
 
-/// Returns the log position that a checkpoint covers in each of `partition_count` partitions: the highest record
-/// that the log holds, or that the index applied where no log keeps records, and never less than the previous
-/// checkpoint covered. A cluster copy gives the position of each of its partitions itself, which falls where the
-/// copy empties a partition.
 pub(super) fn partition_checkpoints(
     writer: &CheckpointTarget<'_>,
     applied: &BTreeMap<u32, u64>,

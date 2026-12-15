@@ -1,12 +1,3 @@
-"""Build the search-server section of the writeup from the server suite's comparison.
-
-The blocks carry every number, ranking, and figure, so the surrounding prose in
-BENCHMARKS.md can stay qualitative and stays in step with the run. Quality metrics
-come from `metrics`, throughput from the peak concurrency level the suite records,
-the matched-recall operating point from `operating_point`, and every figure from
-the charts drawn into the directory of the run.
-"""
-
 from __future__ import annotations
 
 from best_marks import best_text, marked

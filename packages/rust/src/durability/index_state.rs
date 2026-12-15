@@ -67,23 +67,18 @@ impl IndexState {
         }
     }
 
-    /// Records that a checkpoint moved log segments into the index's sync history, whose limits then need applying.
     pub(crate) fn note_history_moved(&self) {
         self.history_moved.store(true, Ordering::Release);
     }
 
-    /// Reports whether a checkpoint moved log segments into history since the last call, and clears the record.
     pub(crate) fn take_history_moved(&self) -> bool {
         self.history_moved.swap(false, Ordering::AcqRel)
     }
 
-    /// Records that a restore or a drop is about to replace or remove the index's files, before it touches any,
-    /// so that a reader of pinned files learns that the files under their keys may no longer be the pinned ones.
     pub(crate) fn mark_replaced(&self) {
         self.replacements.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Returns the number of times that a restore or a drop has replaced or removed the index's files.
     pub(crate) fn replacements(&self) -> u64 {
         self.replacements.load(Ordering::SeqCst)
     }
@@ -110,7 +105,6 @@ pub(crate) struct FilePins {
 }
 
 impl FilePins {
-    /// Returns the number of times that a restore or a drop has replaced or removed the pinned index's files.
     pub(crate) fn replacements(&self) -> u64 {
         self.state.replacements()
     }

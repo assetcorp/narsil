@@ -108,18 +108,6 @@ func requireRebuildMemory(indexName string, termBytes int64) error {
 		map[string]any{"indexName": indexName, "budget": "heap", "neededBytes": termBytes, "availableBytes": available})
 }
 
-// ChangeAnalysis changes the language, the tokeniser, or the stop words of
-// the index called indexName and returns once queries answer under the new
-// settings. The engine builds the new terms beside the old ones, so queries
-// and writes keep working under the old settings until one switch replaces
-// them. A change to the settings that the index already holds returns at
-// once. The call returns CodeLanguageNotSupported for an unknown language,
-// CodeConfigInvalid for an unregistered name or for a synonym that the new
-// settings break, CodeAnalysisRebuildMemoryExceeded when a second copy of the
-// terms does not fit the memory limit, CodePartitionRebalancingBackpressure
-// while the index rebalances, and CodeAnalysisChangeReplaced when a later
-// change or a restore replaces this one. When ctx ends first, the call
-// returns the context error and the change continues.
 func (n *Narsil) ChangeAnalysis(ctx context.Context, indexName string, change AnalysisChange) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

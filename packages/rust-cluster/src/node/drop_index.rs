@@ -287,20 +287,6 @@ impl ClusterNode {
         }
     }
 
-    /// Removes an index from the whole cluster: its metadata, its schema, its synonym set, and every node's copy,
-    /// and returns once no data node holds a copy and the controller has torn down its allocation. The documents
-    /// do not come back.
-    ///
-    /// The node first drops every index that builds its query suggestions from this one. Where the index is
-    /// changing its partition count, the node aborts the change and drops the hidden layout as well.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a name that starts with `narsil-generation-` and where the index changed while
-    /// it was dropped, with `CONTROLLER_METADATA_INVALID` for a name that the cluster cannot store, with
-    /// `INDEX_NOT_FOUND` where neither the cluster nor this node holds the index, with `QUERY_NODE_TIMEOUT` where a
-    /// node still holds a copy, or the allocation table remains, 30,000 ms later, and with `NODE_NOT_JOINED` after
-    /// shutdown.
     pub async fn drop_index(&self, index_name: &str) -> ClusterResult<()> {
         refuse_hidden_generation(index_name)?;
         self.guard_shutdown()?;

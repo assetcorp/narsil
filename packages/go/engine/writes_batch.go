@@ -47,10 +47,6 @@ func eachBatchChunk[T any](ctx context.Context, entries []T, apply func(chunk []
 	return nil
 }
 
-// UpdateBatch replaces the stored document of each entry of updates in the
-// index called indexName, in chunks of 1,000, and reports each one the same
-// way as InsertBatch. An entry whose ID holds no document fails with
-// CodeDocNotFound.
 func (n *Narsil) UpdateBatch(ctx context.Context, indexName string, updates []DocumentUpdate, options WriteOptions) (BatchResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -110,9 +106,6 @@ func (n *Narsil) updateOne(ctx context.Context, holder indexHolder, entry *index
 	return nil, releasedNothing, nil
 }
 
-// RemoveBatch deletes the documents under docIDs from the index called
-// indexName and reports each one the same way as InsertBatch. An ID that
-// holds no document fails with CodeDocNotFound.
 func (n *Narsil) RemoveBatch(ctx context.Context, indexName string, docIDs []string, options WriteOptions) (BatchResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

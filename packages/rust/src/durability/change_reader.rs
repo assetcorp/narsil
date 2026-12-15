@@ -18,7 +18,6 @@ use super::sync_files::list_history;
 
 const READ_BUFFER_BYTES: usize = 65_536;
 
-/// The positions of one partition's log that a reader of changes compares a subscriber's position with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LogPositions {
     pub(crate) head: u64,
@@ -34,8 +33,6 @@ struct OpenSegment {
     length: u64,
 }
 
-/// Where a reader of changes stands in one partition's history and log: the highest sequence number that it has
-/// read, and the segment that holds the next one, kept open between reads.
 pub(crate) struct LogCursor {
     after: u64,
     segment: Option<OpenSegment>,
@@ -54,15 +51,11 @@ impl LogCursor {
     }
 }
 
-/// What one bounded read of a partition returned: the entries above the cursor in sequence order, or the news that
-/// history no longer holds the next entry.
 pub(crate) enum LogRead<T> {
     Entries(Vec<T>),
     HistoryGone,
 }
 
-/// One record of a log segment: the decoded entry with the payload of its frame, which a device feed sends as it
-/// stands.
 pub(crate) struct LogRecord {
     pub(crate) entry: LogEntry,
     pub(crate) payload: Vec<u8>,
@@ -202,14 +195,10 @@ impl DurabilityStore {
         }
     }
 
-    /// Returns the highest durable sequence number of one partition's log, which a reader of changes reads up to.
     pub(crate) fn log_head(&self, index_name: &str, partition_id: u32) -> Result<u64> {
         Ok(self.partition_log_bounds(index_name, partition_id)?.0)
     }
 
-    /// Returns the head, the highest sequence number, and the oldest sequence number of one partition's log: the
-    /// head is the highest durable sequence number, and the oldest is the lowest start of a history or log segment,
-    /// or the head plus one where the partition holds no segment.
     pub(crate) fn log_positions(
         &self,
         index_name: &str,
@@ -222,8 +211,6 @@ impl DurabilityStore {
         })
     }
 
-    /// Returns the head of each partition's log of a closed index from its files: the higher of the sequence
-    /// number that the partition's commit marker records as durable and the one that the newest checkpoint covers.
     pub(crate) fn stored_log_heads(&self, index_name: &str, partitions: usize) -> Result<Vec<u64>> {
         let directory = &self.inner.directory;
         let manifest = read_current_manifest(directory, index_name)?;
@@ -245,8 +232,6 @@ impl DurabilityStore {
             .collect()
     }
 
-    /// Returns the positions of one partition of a closed index whose log stands at `head`, which is also its
-    /// highest sequence number, because a closed index holds no write beyond its durable log.
     pub(crate) fn stored_log_positions(
         &self,
         index_name: &str,
@@ -263,8 +248,6 @@ impl DurabilityStore {
         })
     }
 
-    /// Returns the length in bytes of the history and log of one partition above `after`, counted from the frame of
-    /// the first record above it to the end of the newest segment.
     pub(crate) fn log_bytes_after(
         &self,
         index_name: &str,
@@ -295,11 +278,6 @@ impl DurabilityStore {
         Ok(bytes)
     }
 
-    /// Reads the records of one partition above `cursor` and at or below `up_to`, in sequence order, while the
-    /// values that `keep` makes of them stay within `budget_bytes` by the count that `keep` returns beside each
-    /// value. The first due record is always taken, so a read of one record can pass the budget. The reader holds
-    /// one record in memory beyond the values that it returns, and it looks for a segment in history where a
-    /// checkpoint moved it during the read.
     pub(crate) fn read_log_entries<T>(
         &self,
         index_name: &str,

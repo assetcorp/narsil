@@ -26,7 +26,6 @@ const ANALYSIS_KEYS: [&str; 3] = ["language", "tokenizer", "stopWords"];
 const STOP_WORD_LIST_KEY: &str = "stopWordList";
 const ANALYSIS_REVISION_KEY: &str = "analysisRevision";
 
-/// One partition as the archive that a primary sent holds it, ready to replace the copy's partition.
 pub(crate) struct ReceivedPartition {
     pub(crate) documents: Vec<(String, Map)>,
     pub(crate) copy: PartitionCopy,
@@ -203,12 +202,6 @@ impl ArchiveSink for ReceiveSink<'_> {
     }
 }
 
-/// Reads the archive of `partition` that a primary sent for the cluster copy `index`, checks every file of it,
-/// and decodes the partition's documents, vectors, write records, and term history, leaving the copy as it stands.
-///
-/// Fails with `PERSISTENCE_LOAD_FAILED` where the archive is malformed, lists another partition or a graph, holds
-/// another schema or other analysis settings than the copy, and with `RESTORE_MEMORY_EXCEEDED` where its files
-/// would pass the process's memory limit.
 pub(crate) fn received_partition(
     engine: &EngineInner,
     index: &IndexState,

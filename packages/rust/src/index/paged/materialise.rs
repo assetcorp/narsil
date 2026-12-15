@@ -68,8 +68,6 @@ impl PagedSections {
         Ok(())
     }
 
-    /// Reads every page of the segment into one keyword segment and applies every rule of the keyword segment
-    /// payload to it, as a merge must before it reads a paged segment.
     pub(crate) fn materialise(&self, resident: &KeywordSegment) -> Result<KeywordSegment> {
         let mut out = KeywordSegment {
             schema: resident.schema.clone(),

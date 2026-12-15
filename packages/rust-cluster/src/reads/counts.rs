@@ -13,49 +13,27 @@ use crate::query::failover::Failure;
 use crate::query::results::{PartitionCountEntry, validate_count_result_payload};
 use crate::query::selection::partition_id_of;
 
-/// The figures that [`ClusterNode::get_stats`](crate::node::ClusterNode::get_stats) reports for one index, summed
-/// over one copy of each partition, with the saved and log sizes of every copy where every copy answered.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClusterIndexStats {
-    /// The number of live documents that the index holds.
     pub document_count: u64,
-    /// The number of partitions that the index spreads its documents across.
     pub partition_count: usize,
-    /// The heap bytes that the copies the node read hold, by their nodes' estimates.
     pub estimated_memory_bytes: u64,
-    /// The saved bytes of the copies that the node read, vector files included, or `None` where a copy reports none.
     pub saved_bytes: Option<u64>,
-    /// The log bytes of the copies that the node read, or `None` where a copy reports none.
     pub log_bytes: Option<u64>,
-    /// The saved bytes of every copy that the allocation table lists, or `None` where a copy failed to answer or
-    /// reports none.
     pub saved_bytes_of_every_copy: Option<u64>,
-    /// The log bytes of every copy that the allocation table lists, or `None` where a copy failed to answer or
-    /// reports none.
     pub log_bytes_of_every_copy: Option<u64>,
-    /// The language that analyses the index's text.
     pub language: String,
-    /// The index's schema, as the cluster stores it.
     pub schema: Value,
 }
 
-/// The figures that [`ClusterNode::get_partition_stats`](crate::node::ClusterNode::get_partition_stats) reports for
-/// one partition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClusterPartitionStats {
-    /// The partition's id.
     pub partition_id: u32,
-    /// The number of live documents that the copy the node read holds.
     pub document_count: u64,
-    /// The heap bytes that the copy the node read holds, by its node's estimate.
     pub estimated_memory_bytes: u64,
-    /// The saved bytes of the copy that the node read, or `None` where it reports none.
     pub saved_bytes: Option<u64>,
-    /// The log bytes of the copy that the node read, or `None` where it reports none.
     pub log_bytes: Option<u64>,
-    /// The saved bytes of every copy of the partition, or `None` where a copy failed to answer or reports none.
     pub saved_bytes_of_every_copy: Option<u64>,
-    /// The log bytes of every copy of the partition, or `None` where a copy failed to answer or reports none.
     pub log_bytes_of_every_copy: Option<u64>,
 }
 

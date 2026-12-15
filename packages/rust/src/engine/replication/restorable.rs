@@ -8,17 +8,6 @@ use crate::synonyms::rules::validate_synonym_rules;
 
 const SYNONYMS_SOURCE: &str = "synonyms";
 
-/// Checks that a cluster can create an index from `config`, as a controller does before it restores a backup:
-/// the schema compiles and holds a field that an index can create, partial-word fields keep surface forms, and the
-/// BM25 parameters, the partition limits, the vector promotion, the pattern value limit, and the synonym rules keep
-/// within the engine's limits.
-///
-/// The check needs no engine, so it leaves out the registered names of tokenizers, stop word sets, embedding
-/// adapters, and languages, which each data node checks as it creates its copy.
-///
-/// # Errors
-///
-/// Fails with the schema's or the configuration's error code where `config` breaks a rule.
 pub fn require_restorable_config(config: &IndexConfig) -> Result<()> {
     let definition = validate_schema(&config.schema)?;
     require_creatable_schema(&schema_fields(&definition)?)?;

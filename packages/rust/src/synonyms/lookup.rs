@@ -13,7 +13,6 @@ enum AnalysedWord {
     Count(usize),
 }
 
-/// A synonym set analysed the way the index analyses its text, held as the table that the native core expands.
 pub(crate) struct SynonymLookup {
     selection: SynonymSelection,
 }
@@ -153,8 +152,6 @@ fn table_of(analysed: &[AnalysedRule]) -> Result<SynonymTable> {
 }
 
 impl SynonymLookup {
-    /// Builds the lookup of a checked synonym set, or returns `None` where no rule holds a word that analyses to
-    /// one token. With `strict`, a word that analyses to no token or to several fails the set, with that prefix.
     pub(crate) fn build(
         rules: &[SynonymRule],
         analyser: &Analyser,
@@ -174,8 +171,6 @@ impl SynonymLookup {
         }))
     }
 
-    /// Returns the synonyms that a query adds to each of its tokens, in query order: at most 50 in all, shared
-    /// evenly between the tokens that hold synonyms, with the earlier tokens taking the remainder.
     pub(crate) fn expand(&self, query_tokens: &[String]) -> Result<Vec<(String, Vec<String>)>> {
         self.selection.select(query_tokens)
     }

@@ -102,11 +102,6 @@ impl PagedSections {
         Ok((rows, counts))
     }
 
-    /// Reads every token's postings, positions, and total from the file, and fails with
-    /// `PERSISTENCE_LOAD_FAILED` unless each list names documents and fields that the segment holds in ascending
-    /// order, its distinct documents and occurrences match the token's document frequency and total, and the
-    /// stored block summaries of a list longer than `SMALLEST_BLOCK_POSTINGS` match the blocks that its postings
-    /// make. `resident` is the keyword segment that [`super::open_paged_segment`] returned beside these sections.
     pub(crate) fn require_postings_match(&self, resident: &KeywordSegment) -> Result<()> {
         let stored = self.stored_blocks()?;
         let columns = resident.length_columns();

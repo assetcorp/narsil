@@ -46,7 +46,6 @@ fn require_one_graph_per_vector(part: &GraphPart, p: usize) -> Result<()> {
     Ok(())
 }
 
-/// Joins the parts of one field's graphs, checking that every part repeats the headers of part 0.
 pub(crate) fn assemble_graph_parts(parts: Vec<GraphPart>) -> Result<GraphParts> {
     let Some(first) = parts.first().cloned() else {
         return Err(part_error(

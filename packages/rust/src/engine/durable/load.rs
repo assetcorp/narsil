@@ -27,9 +27,6 @@ pub(super) fn load_failed(message: String) -> NarsilError {
     NarsilError::new(ErrorCode::PERSISTENCE_LOAD_FAILED, message)
 }
 
-/// Adds partitions until the index holds every partition that the manifest lists, after refusing a partition
-/// numbered 65,536 or higher. An index that an earlier release rebalanced past its `maxPartitions` keeps every
-/// partition that it saved.
 pub(crate) fn grow_partitions(
     index: &IndexState,
     listed: usize,
@@ -78,7 +75,6 @@ fn require_agreed_schema(agreed: &Map, schema: &Map, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// Removes every copy that an earlier segment holds of a document that `ids` lists.
 pub(super) fn remove_replaced<'a>(
     index: &IndexState,
     ids: impl Iterator<Item = &'a str>,
@@ -129,8 +125,6 @@ fn require_listed_counts(
     ]))
 }
 
-/// Reports whether a listed segment is a paged segment that the index reads from its file, which an index whose
-/// text stays on disk does for every segment whose header gives the paged envelope format.
 pub(crate) fn holds_paged_text(
     store: &dyn CheckpointSource,
     index: &IndexState,
@@ -142,8 +136,6 @@ pub(crate) fn holds_paged_text(
     Ok(store.envelope_version(key)? == Some(PAGED_SEGMENT_ENVELOPE_VERSION))
 }
 
-/// Opens a paged segment on its file, removes from the earlier segments the documents that its head lists as
-/// tombstones, and attaches it where it holds documents, leaving its IDs in its file unread.
 fn load_paged_segment(
     store: &dyn CheckpointSource,
     index: &IndexState,
@@ -336,9 +328,6 @@ fn load_vector_field(
     restore.finish()
 }
 
-/// Loads a checkpoint of the current layout into an empty index: each partition's segments in manifest order, so
-/// that a later segment's copy of a document and its tombstones replace what an earlier segment holds, then each
-/// vector field's files and graph.
 pub(crate) fn load_current_checkpoint(
     store: &dyn CheckpointSource,
     index: &IndexState,
@@ -351,8 +340,6 @@ pub(crate) fn load_current_checkpoint(
     Ok(())
 }
 
-/// Loads each partition's segments that `manifest` lists into an index whose partitions hold none, in manifest
-/// order, so that a later segment's copy of a document and its tombstones replace what an earlier segment holds.
 pub(crate) fn load_partitions(
     store: &dyn CheckpointSource,
     index: &IndexState,
@@ -366,8 +353,6 @@ pub(crate) fn load_partitions(
     Ok(())
 }
 
-/// Turns each vector field that a replayed document holds as raw little-endian float32 bytes back into a list of
-/// numbers, refusing a field whose byte length is not a multiple of 4.
 pub(crate) fn restore_vector_bytes(index: &IndexState, document: &mut Map) -> Result<()> {
     for entry in index.vectors.fields() {
         let Some(Value::Bytes(bytes)) = value_at(document, &entry.path) else {

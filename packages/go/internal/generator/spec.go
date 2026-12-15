@@ -48,26 +48,23 @@ type typeRef struct {
 }
 
 type fieldDef struct {
-	jsonName    string
-	typ         *typeRef
-	required    bool
-	description string
+	jsonName string
+	typ      *typeRef
+	required bool
 }
 
 type definition struct {
-	name        string
-	description string
-	isModel     bool
-	fields      []fieldDef
-	alias       *typeRef
+	name    string
+	isModel bool
+	fields  []fieldDef
+	alias   *typeRef
 }
 
 type param struct {
-	jsonName    string
-	location    string
-	required    bool
-	typ         *typeRef
-	description string
+	jsonName string
+	location string
+	required bool
+	typ      *typeRef
 }
 
 type body struct {
@@ -75,7 +72,6 @@ type body struct {
 	contentType string
 	typ         *typeRef
 	required    bool
-	description string
 }
 
 type answer struct {
@@ -83,7 +79,6 @@ type answer struct {
 	kind        string
 	contentType string
 	typ         *typeRef
-	description string
 }
 
 type operation struct {
@@ -91,7 +86,6 @@ type operation struct {
 	method      string
 	path        string
 	tag         string
-	summary     string
 	params      []param
 	body        *body
 	answers     []answer
@@ -132,10 +126,6 @@ func (e specError) Error() string { return e.message }
 
 func failf(format string, values ...any) {
 	panic(specError{fmt.Sprintf(format, values...)})
-}
-
-func describe(schema *jsonObject) string {
-	return strings.Join(strings.Fields(schema.text("description")), " ")
 }
 
 type builder struct {
@@ -187,20 +177,13 @@ func (b *builder) topLevel(name string, schema *jsonObject) {
 		name = "Hit"
 	}
 	if isModel(schema) {
-		b.model(name, schema, "")
+		b.model(name, schema)
 		return
 	}
-	b.define(&definition{name: name, description: describe(schema), alias: b.convert(schema, name, "")})
+	b.define(&definition{name: name, alias: b.convert(schema, name)})
 }
 
-func locationOf(where, hint string) string {
-	if where != "" {
-		return where
-	}
-	return "`" + hint + "`"
-}
-
-func (b *builder) model(name string, schema *jsonObject, where string) *typeRef {
+func (b *builder) model(name string, schema *jsonObject) *typeRef {
 	required := map[string]bool{}
 	for _, entry := range schema.list("required") {
 		if key, isString := entry.(string); isString {
@@ -208,30 +191,24 @@ func (b *builder) model(name string, schema *jsonObject, where string) *typeRef 
 		}
 	}
 	properties := schema.object("properties")
-	description := describe(schema)
-	if description == "" && where != "" {
-		description = "The shape of " + where + "."
-	}
-	def := &definition{name: name, description: description, isModel: true}
+	def := &definition{name: name, isModel: true}
 	b.define(def)
 	for _, key := range properties.orderedKeys() {
 		value := properties.get(key)
-		valueSchema, _ := value.(*jsonObject)
-		fieldType := b.convert(value, name+pascalWords(key), "the `"+key+"` field of `"+name+"`")
+		fieldType := b.convert(value, name+pascalWords(key))
 		if name == "Hit" && key == "score" {
 			fieldType = &typeRef{kind: kindNumber}
 		}
 		def.fields = append(def.fields, fieldDef{
-			jsonName:    key,
-			typ:         fieldType,
-			required:    required[key],
-			description: describe(valueSchema),
+			jsonName: key,
+			typ:      fieldType,
+			required: required[key],
 		})
 	}
 	return &typeRef{kind: kindRef, name: name}
 }
 
-func (b *builder) union(options []any, hint, where string) *typeRef {
+func (b *builder) union(options []any, hint string) *typeRef {
 	nullable := false
 	var rest []*jsonObject
 	for _, raw := range options {
@@ -258,10 +235,10 @@ func (b *builder) union(options []any, hint, where string) *typeRef {
 			if models > 1 {
 				suffix = fmt.Sprintf("Variant%d", position+1)
 			}
-			converted = append(converted, b.convert(option, hint+suffix, "one form of "+locationOf(where, hint)))
+			converted = append(converted, b.convert(option, hint+suffix))
 			continue
 		}
-		converted = append(converted, b.convert(option, hint, where))
+		converted = append(converted, b.convert(option, hint))
 	}
 	var merged *typeRef
 	switch len(converted) {
@@ -294,7 +271,7 @@ func literalOf(value any, hint string) any {
 	return nil
 }
 
-func (b *builder) convert(raw any, hint, where string) *typeRef {
+func (b *builder) convert(raw any, hint string) *typeRef {
 	if flag, isBool := raw.(bool); isBool && flag {
 		return &typeRef{kind: kindAny}
 	}
@@ -310,7 +287,7 @@ func (b *builder) convert(raw any, hint, where string) *typeRef {
 	}
 	for _, keyword := range unionKeywords {
 		if schema.has(keyword) {
-			return b.union(schema.list(keyword), hint, where)
+			return b.union(schema.list(keyword), hint)
 		}
 	}
 	if schema.has("allOf") {
@@ -341,7 +318,7 @@ func (b *builder) convert(raw any, hint, where string) *typeRef {
 		if schema.has("items") {
 			items = schema.get("items")
 		}
-		item := b.convert(items, hint+"Item", "one item of "+locationOf(where, hint))
+		item := b.convert(items, hint+"Item")
 		low, lowOK := schema.get("minItems").(json.Number)
 		high, highOK := schema.get("maxItems").(json.Number)
 		if lowOK && highOK && low == high {
@@ -356,10 +333,10 @@ func (b *builder) convert(raw any, hint, where string) *typeRef {
 			return &typeRef{kind: kindAny}
 		}
 		if isModel(schema) {
-			return b.model(hint, schema, where)
+			return b.model(hint, schema)
 		}
 		if extra, isObject := schema.get("additionalProperties").(*jsonObject); isObject && extra.size() > 0 {
-			return &typeRef{kind: kindMap, item: b.convert(extra, hint+"Value", "each value of "+locationOf(where, hint))}
+			return &typeRef{kind: kindMap, item: b.convert(extra, hint+"Value")}
 		}
 		return &typeRef{kind: kindOpenObject}
 	}

@@ -16,8 +16,6 @@ use crate::value::{
 const BUILD_RECORD_FORMAT_VERSION: u8 = 1;
 const WHAT: &str = "query suggestions build record";
 
-/// The record of the last build of an index's popular query suggestions: the build, and the digest of the history
-/// files that it merged, which lets the next build skip where nothing changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildRecord {
     pub(crate) build: QuerySuggestionsBuild,
@@ -25,17 +23,14 @@ pub struct BuildRecord {
 }
 
 impl BuildRecord {
-    /// Returns the build.
     pub fn build(&self) -> &QuerySuggestionsBuild {
         &self.build
     }
 
-    /// Returns the record as the MessagePack map that a cluster keeps in its coordinator.
     pub fn to_wire(&self) -> Vec<u8> {
         build_record_payload(self)
     }
 
-    /// Returns the record that `bytes` hold as a MessagePack map, or `None` where they hold none.
     pub fn from_wire(bytes: &[u8]) -> Option<BuildRecord> {
         build_record_from_payload(bytes)
     }

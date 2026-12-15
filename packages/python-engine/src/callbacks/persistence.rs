@@ -15,8 +15,6 @@ use crate::errors::{config_invalid, to_py_err};
 
 const METHODS: [&str; 4] = ["save", "load", "delete", "list"];
 
-/// This store keeps snapshot checkpoints in memory, so that a test or a short-lived process can pass it as the
-/// `persistence` setting.
 #[pyclass(frozen, module = "narsil._native", name = "MemoryPersistence")]
 pub(crate) struct PyMemoryPersistence {
     pub(crate) adapter: Arc<dyn PersistenceAdapter>,
@@ -32,7 +30,6 @@ impl PyMemoryPersistence {
     }
 }
 
-/// This store keeps an engine's files under one directory, and the `persistence` setting accepts it.
 #[pyclass(frozen, module = "narsil._native", name = "FilesystemPersistence")]
 pub(crate) struct PyFilesystemPersistence {
     pub(crate) adapter: Arc<dyn PersistenceAdapter>,

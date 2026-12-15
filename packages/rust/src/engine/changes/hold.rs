@@ -18,8 +18,6 @@ struct HoldState {
     finished: Option<Result<()>>,
 }
 
-/// An analysis change whose new terms wait beside the old ones until the cluster's controller publishes their
-/// generation, which releases the change to switch, or until a drop, a later change, or a restore stops it.
 pub(crate) struct HeldRun {
     pub(crate) pending: PendingAnalysis,
     state: Mutex<HoldState>,
@@ -41,29 +39,24 @@ impl HeldRun {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Reports whether the new terms of the change are built and wait for the release.
     pub(crate) fn is_built(&self) -> bool {
         self.state().built
     }
 
-    /// Lets the change switch to its new terms.
     pub(crate) fn release(&self) {
         self.state().released = true;
         self.changed.notify_all();
     }
 
-    /// Asks the change to end without a switch.
     pub(crate) fn stop(&self) {
         self.state().stopped = true;
         self.changed.notify_all();
     }
 
-    /// Reports whether a drop, a later change, or a close asked the change to stop.
     pub(crate) fn is_stopped(&self) -> bool {
         self.state().stopped
     }
 
-    /// Records how the change ended, which also refuses the wait for its new terms where they were never built.
     pub(crate) fn finish(&self, outcome: Result<()>) {
         let mut state = self.state();
         state.built = false;
@@ -74,7 +67,6 @@ impl HeldRun {
         self.changed.notify_all();
     }
 
-    /// Waits until the new terms of the change are built, and fails with the error that ended the change before.
     pub(crate) fn wait_ready(&self) -> Result<()> {
         let mut state = self.state();
         loop {
@@ -88,7 +80,6 @@ impl HeldRun {
         }
     }
 
-    /// Waits until the change ends, and returns how it ended.
     pub(crate) fn wait_finished(&self) -> Result<()> {
         let mut state = self.state();
         loop {
@@ -102,8 +93,6 @@ impl HeldRun {
         }
     }
 
-    /// Marks the new terms built, then keeps them current with every write until the release arrives, and fails
-    /// with `ANALYSIS_CHANGE_REPLACED` where a drop, a later change, a close, or a restore stops the change first.
     pub(crate) fn wait_for_release(
         &self,
         ticket: &ChangeTicket<'_>,

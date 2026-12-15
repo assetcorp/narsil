@@ -72,8 +72,6 @@ fn logged_file(key: &str) -> Option<(&str, u32)> {
     Some((index_name, partition_id))
 }
 
-/// The bytes that each index's write-ahead log segments and history segments hold, which the directory updates as
-/// it creates, extends, moves, and removes them, so that a stats call reads no file.
 #[derive(Default)]
 pub(crate) struct LogBytes {
     indexes: Mutex<HashMap<String, IndexLogFiles>>,
@@ -86,7 +84,6 @@ impl LogBytes {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Records that the log or history segment under `key` holds `bytes`, and ignores every other key.
     pub(crate) fn set(&self, key: &str, bytes: u64) {
         if let Some((index_name, partition_id)) = logged_file(key) {
             self.held()
@@ -96,13 +93,11 @@ impl LogBytes {
         }
     }
 
-    /// Forgets the segment under `key`, returning the bytes that it held.
     pub(crate) fn remove(&self, key: &str) -> Option<u64> {
         let (index_name, _) = logged_file(key)?;
         self.held().get_mut(index_name)?.remove(key)
     }
 
-    /// Moves the bytes of the segment under `from` onto `to`, or records `measured` for `to` where `from` held none.
     pub(crate) fn moved(&self, from: &str, to: &str, measured: impl FnOnce() -> Option<u64>) {
         let carried = self.remove(from);
         if logged_file(to).is_none() {
@@ -113,7 +108,6 @@ impl LogBytes {
         }
     }
 
-    /// Forgets every segment under the directory `prefix`, which a removal of that whole directory deleted.
     pub(crate) fn remove_tree(&self, prefix: &str) {
         let prefix = prefix.trim_end_matches('/');
         let index_name = prefix.split('/').next().unwrap_or(prefix);
@@ -137,9 +131,6 @@ impl LogBytes {
         }
     }
 
-    /// Replaces what the ledger holds for `index_name` with the files that `measure` lists, each a key and the
-    /// bytes that it holds. The ledger stays locked while `measure` reads the directory, so that an append, a move,
-    /// or a removal that runs meanwhile updates the ledger after the measured figures replace it.
     pub(crate) fn seed(
         &self,
         index_name: &str,
@@ -158,12 +149,10 @@ impl LogBytes {
         Ok(())
     }
 
-    /// Returns the bytes that every log and history segment of `index_name` holds.
     pub(crate) fn index_bytes(&self, index_name: &str) -> u64 {
         self.held().get(index_name).map_or(0, |log| log.bytes)
     }
 
-    /// Returns the bytes that the log and history segments of one partition of `index_name` hold.
     pub(crate) fn partition_bytes(&self, index_name: &str, partition_id: u32) -> u64 {
         self.held()
             .get(index_name)

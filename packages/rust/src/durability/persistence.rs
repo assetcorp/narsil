@@ -8,34 +8,15 @@ use crate::format::envelope::MAX_FILE_BYTES;
 
 use super::files::DurableDirectory;
 
-/// Stores the files of an index as byte payloads under string keys, which is how an engine without a write-ahead
-/// log directory persists its checkpoints.
-///
-/// Such a store promises nothing beyond the last checkpoint, because a call that replaces one key at a time can
-/// express neither an append nor an fsync, so a crash loses every write made since that checkpoint. The engine
-/// can hold a lock of the index while it calls a method of the store, so a call from the store back into the same
-/// engine on that thread can wait forever. A call to `shutdown` from a method of the store fails with
-/// `CONFIG_INVALID` and changes nothing that a shutdown changes.
 pub trait PersistenceAdapter: Send + Sync {
-    /// Stores `data` under `key`, replacing whatever the key held.
     fn save(&self, key: &str, data: &[u8]) -> std::result::Result<(), AdapterError>;
 
-    /// Returns the bytes stored under `key`, or `None` when the key holds nothing.
     fn load(&self, key: &str) -> std::result::Result<Option<Vec<u8>>, AdapterError>;
 
-    /// Removes `key`. A key that holds nothing is not an error.
     fn delete(&self, key: &str) -> std::result::Result<(), AdapterError>;
 
-    /// Returns every key that starts with `prefix`, in any order.
     fn list(&self, prefix: &str) -> std::result::Result<Vec<String>, AdapterError>;
 
-    /// Stores `data` under `key` only where the key holds nothing, and returns `Some(Ok(true))` where it stored the
-    /// data and `Some(Ok(false))` where the key already held a value. The check and the store are one atomic step
-    /// against every other save of the key, and a reader sees no value or all of `data`.
-    ///
-    /// Returns `None` where the store offers no such step, which is the default. A cluster refuses a backup store
-    /// that returns `None`, because a save followed by a load can't stop two clusters from both claiming a prefix.
-    /// A store that overrides this method also overrides [`PersistenceAdapter::offers_save_if_absent`].
     fn save_if_absent(
         &self,
         _key: &str,
@@ -44,27 +25,21 @@ pub trait PersistenceAdapter: Send + Sync {
         None
     }
 
-    /// Reports whether [`PersistenceAdapter::save_if_absent`] stores data, so that a cluster node can refuse a backup
-    /// store without it as the node starts. The default is false.
     fn offers_save_if_absent(&self) -> bool {
         false
     }
 
-    /// Returns the directory that holds the keys when the store is a local directory, which lets an engine run the
-    /// write-ahead log there.
     fn directory(&self) -> Option<&Path> {
         None
     }
 }
 
-/// Keeps every key in memory, which suits tests and short-lived processes, since nothing outlives the process.
 #[derive(Debug, Default)]
 pub struct MemoryPersistence {
     entries: RwLock<BTreeMap<String, Vec<u8>>>,
 }
 
 impl MemoryPersistence {
-    /// Returns an empty store.
     pub fn new() -> MemoryPersistence {
         MemoryPersistence::default()
     }
@@ -132,20 +107,11 @@ impl PersistenceAdapter for MemoryPersistence {
     }
 }
 
-/// Writes each key to a file under one directory, flushing it to the disk and renaming it into place, so that a
-/// crash during a save leaves the previous content of the key whole.
-///
-/// The store refuses a key that would escape its directory.
 pub struct FilesystemPersistence {
     directory: DurableDirectory,
 }
 
 impl FilesystemPersistence {
-    /// Returns a store that keeps its files under `directory`, which it creates on the first save.
-    ///
-    /// # Errors
-    ///
-    /// Returns `PERSISTENCE_SAVE_FAILED` when `directory` is empty or blank.
     pub fn new(directory: impl AsRef<Path>) -> Result<FilesystemPersistence> {
         let directory = directory.as_ref();
         if directory.to_string_lossy().trim().is_empty() {

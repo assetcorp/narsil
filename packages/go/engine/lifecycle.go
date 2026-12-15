@@ -8,11 +8,6 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
 )
 
-// DropIndex deletes the index called name with every document that it holds
-// and, with durability configured, its saved files. The call waits for the
-// reads and writes already running on the index, and every later call on the
-// name returns CodeIndexNotFound until an index of that name is created
-// again.
 func (n *Narsil) DropIndex(ctx context.Context, name string) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -95,10 +90,6 @@ func (n *Narsil) infoOf(slot *indexSlot) model.IndexInfo {
 	return info
 }
 
-// ListIndexes returns one summary per index, ordered by name, closed indexes
-// included. For a closed index the counts are the ones that it held when it
-// closed, and State reports whether it is open, closed, or failed to reopen.
-// It returns an empty list after Shutdown.
 func (n *Narsil) ListIndexes() []IndexInfo {
 	leave, err := n.enter()
 	if err != nil {
@@ -150,14 +141,6 @@ func (entry *indexEntry) estimatedBytes() (int64, error) {
 	return total, nil
 }
 
-// GetStats returns the document count, partition count, memory estimate,
-// language, and schema of the index called indexName, or CodeIndexNotFound.
-// With durability configured it also reports SavedBytes, the bytes of every
-// segment, vector file, and graph part that the current checkpoint lists, and,
-// with a write-ahead log, LogBytes, the bytes of every log and history segment
-// file of the index. It leaves a closed index closed and reports the counts
-// that the index held when it closed, with a memory estimate of 0, the saved
-// size that its metadata records, and no log size.
 func (n *Narsil) GetStats(indexName string) (IndexStats, error) {
 	entry, slot, release, err := n.acquireWithoutReopen(indexName)
 	if err != nil {
@@ -187,11 +170,6 @@ func (n *Narsil) GetStats(indexName string) (IndexStats, error) {
 	return stats, nil
 }
 
-// GetPartitionStats returns the document count and memory estimate of each
-// partition of the index called indexName, in partition order, and with
-// durability configured the saved size and log size of each partition, as
-// GetStats defines them. It returns an empty list for a closed index and
-// leaves the index closed.
 func (n *Narsil) GetPartitionStats(indexName string) ([]PartitionStatsResult, error) {
 	entry, _, release, err := n.acquireWithoutReopen(indexName)
 	if err != nil {
@@ -227,10 +205,6 @@ func processMemory() *model.ProcessMemoryReport {
 	return report
 }
 
-// GetMemoryStats returns what the engine and the Go process use: the heap
-// figures of the process, the summed memory estimate of every index, which
-// indexes serve their queries from the worker pool, and which checkpoints
-// the engine is holding back.
 func (n *Narsil) GetMemoryStats(ctx context.Context) (MemoryStats, error) {
 	leave, err := n.enter()
 	if err != nil {

@@ -9,16 +9,6 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/persist"
 )
 
-// Restore replaces the index called indexName with the one that the snapshot
-// archive in source holds, or creates it when no index has that name. The
-// engine stages the archive first, so a damaged archive leaves the current
-// index as it was and returns CodePersistenceLoadFailed or the code of the
-// damage. Reads and writes keep reaching the current index while the engine
-// stages the archive, and they wait only while it commits the staged files
-// and swaps the restored index in, so a write made during the staging is
-// replaced with the rest of the index. A closed index opens with the
-// restored contents. An embedding adapter that the archive names binds when
-// it is registered.
 func (n *Narsil) Restore(ctx context.Context, indexName string, source io.Reader) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -114,9 +104,6 @@ func (n *Narsil) Restore(ctx context.Context, indexName string, source io.Reader
 	return n.releaseInheritedSync(ctx, created)
 }
 
-// Checkpoint saves the current state of the index called indexName to
-// durable storage at once, so that recovery replays no log for the writes
-// before it. Without durability configured, the call returns at once.
 func (n *Narsil) Checkpoint(ctx context.Context, indexName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -129,9 +116,6 @@ func (n *Narsil) Checkpoint(ctx context.Context, indexName string) error {
 	return entry.durable.Checkpoint(ctx)
 }
 
-// Clear removes every document from the index called indexName and keeps its
-// settings. With durability configured, the engine saves a checkpoint of the
-// empty index before it returns.
 func (n *Narsil) Clear(ctx context.Context, indexName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
