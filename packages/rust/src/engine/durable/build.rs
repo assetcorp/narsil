@@ -43,7 +43,7 @@ fn set_or_remove(details: &mut Map, key: &str, value: Option<&str>) {
     }
 }
 
-fn embedding_failure(metadata: &IndexMetadata, error: NarsilError) -> NarsilError {
+pub(super) fn embedding_failure(metadata: &IndexMetadata, error: NarsilError) -> NarsilError {
     let adapter = metadata
         .embedding
         .as_ref()

@@ -6,8 +6,8 @@ use std::sync::{Arc, Weak, mpsc};
 use std::time::Duration;
 
 use narsil::{
-    AdapterSetting, BatchResult, EmbeddingConfig, ErrorCode, IndexConfig, Map, Narsil, Value,
-    parse_json,
+    AdapterError, AdapterSetting, BatchResult, EmbeddingAdapter, EmbeddingConfig, EmbeddingPurpose,
+    ErrorCode, IndexConfig, Map, Narsil, Value, parse_json,
 };
 use support::adapters::EmbedWith;
 use support::portable::snapshot_of;
@@ -152,20 +152,31 @@ fn restoring_on_first_embedding(
     })
 }
 
-fn restoring_then_failing(
+struct RestoringBatch {
     engine: Weak<Narsil>,
     archive: Vec<u8>,
-) -> Arc<dyn narsil::EmbeddingAdapter> {
-    Arc::new(EmbedWith {
-        dimensions: 2,
-        embed: move |_: &str| {
-            engine
-                .upgrade()
-                .unwrap()
-                .restore(INDEX, &mut archive.as_slice())?;
-            Err(WRITER_FAILURE.into())
-        },
-    })
+}
+
+impl EmbeddingAdapter for RestoringBatch {
+    fn dimensions(&self) -> usize {
+        2
+    }
+
+    fn embed(&self, input: &str, _: EmbeddingPurpose) -> Result<Vec<f32>, AdapterError> {
+        Ok(vector_for(input))
+    }
+
+    fn embed_batch(
+        &self,
+        _: &[String],
+        _: EmbeddingPurpose,
+    ) -> Result<Vec<Vec<f32>>, AdapterError> {
+        self.engine
+            .upgrade()
+            .unwrap()
+            .restore(INDEX, &mut self.archive.as_slice())?;
+        Err(WRITER_FAILURE.into())
+    }
 }
 
 fn field_of(submitted: &Submitted, field: &str) -> Option<&'static str> {
@@ -277,10 +288,10 @@ fn a_batch_insert_keeps_refusing_its_documents_when_the_adapter_fails_after_rest
         source: "title",
     };
     let target = Arc::new(Narsil::new());
-    let failing = restoring_then_failing(
-        Arc::downgrade(&target),
-        archive_with(&unconstrained, RESTORED_WRITER),
-    );
+    let failing = Arc::new(RestoringBatch {
+        engine: Arc::downgrade(&target),
+        archive: archive_with(&unconstrained, RESTORED_WRITER),
+    });
     target.register_embedding_adapter(WRITER, failing).unwrap();
     target
         .register_embedding_adapter(RESTORED_WRITER, length_adapter())

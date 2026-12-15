@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::Durable;
 use super::backing::Backing;
-use super::build::recovery_failure;
+use super::build::{embedding_failure, recovery_failure};
 use super::checkpoint::write_checkpoint_locked;
 use super::metadata::config_of;
 use super::recover::recover_index;
@@ -11,6 +11,7 @@ use crate::engine::EngineInner;
 use crate::engine::index::IndexState;
 use crate::engine::index_lifecycle::{ClosedEntry, ClosedIndex};
 use crate::engine::query_suggestions::stored_state::SuggestionState;
+use crate::engine::registration::recover_requirement;
 use crate::engine::sync::closed::{ClosedSync, stored_sync_state};
 use crate::engine::sync::sync_is_on;
 use crate::error::Result;
@@ -54,6 +55,8 @@ impl Durable {
                 continue;
             };
             let config = config_of(&metadata)?;
+            let registration = recover_requirement(engine, &name, &config)
+                .map_err(|error| embedding_failure(&metadata, error))?;
             let closed = ClosedIndex {
                 config: Arc::new(config),
                 document_count: metadata.document_count.unwrap_or(0),
@@ -69,7 +72,7 @@ impl Durable {
             };
             engine
                 .lifecycle
-                .record_closed(&name, ClosedEntry::new(closed, 0));
+                .record_closed(&name, ClosedEntry::new(closed, 0, registration));
         }
         self.schedule.start(engine);
         Ok(())

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use narsil::{
     AdapterError, EmbeddingAdapter, EmbeddingPurpose, ErrorCode, NarsilError, RerankAdapter,
+    collect_embeddings,
 };
 use pyo3::prelude::*;
 
@@ -121,10 +122,7 @@ impl EmbeddingAdapter for PythonEmbeddingAdapter {
         purpose: EmbeddingPurpose,
     ) -> Result<Vec<Vec<f32>>, AdapterError> {
         if !self.batches {
-            return inputs
-                .iter()
-                .map(|input| self.embed(input, purpose))
-                .collect();
+            return collect_embeddings(inputs.iter().map(|input| self.embed(input, purpose)));
         }
         let reentry = self.object.awaited_by_engine();
         call_python(ErrorCode::EMBEDDING_FAILED, &self.subject, reentry, |py| {
@@ -134,13 +132,18 @@ impl EmbeddingAdapter for PythonEmbeddingAdapter {
                 .call_method1("embed_batch", (inputs.to_vec(), purpose_name(purpose)))?;
             let label = "the list that embed_batch returned";
             let vectors = items_of(&vectors, label)?;
-            let mut embedded = Vec::with_capacity(vectors.len());
-            for (at, vector) in vectors.iter().enumerate() {
-                embedded.push(floats_of(vector, &format!("{label}[{at}]"))?);
-            }
-            Ok(embedded)
+            Ok(collect_embeddings(vectors.iter().enumerate().map(
+                |(at, vector)| {
+                    floats_of(vector, &format!("{label}[{at}]")).map_err(|error| {
+                        boxed(NarsilError::new(
+                            ErrorCode::EMBEDDING_FAILED,
+                            error.message(),
+                        ))
+                    })
+                },
+            )))
         })
-        .map_err(boxed)
+        .map_err(boxed)?
     }
 }
 

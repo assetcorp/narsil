@@ -13,6 +13,49 @@ class Catalogue:
         return [3.0, 4.0, float("inf") if text == "broken" else 12.0]
 
 
+class Coordinates:
+    dimensions = 3
+    min_dimensions = 2
+
+    def embed(self, text: str, purpose: str) -> list[float]:
+        return [float(value) for value in text.split(",")]
+
+    def embed_batch(self, texts: list[str], purpose: str) -> list[list[float] | None]:
+        return [None if text == "unknown" else self.embed(text, purpose) for text in texts]
+
+
+def test_batch_keeps_valid_and_supplied_vectors_when_other_rows_fail(engine: Narsil, index_name: str) -> None:
+    engine.create_index(
+        index_name,
+        {
+            "schema": {"title": "string", "v": "vector[2]"},
+            "embedding": {"adapter": Coordinates(), "fields": {"v": "title"}, "dimensions": 2},
+            "returnVectors": True,
+        },
+    )
+    batch = engine.insert_batch(
+        index_name,
+        [
+            {"id": "zero", "title": "0,0,9"},
+            {"id": "supplied", "v": [3.0, 4.0]},
+            {"title": "unknown"},
+            {"id": "short", "title": "3,4"},
+            {"id": "broken", "title": "3,4,inf"},
+            {"id": "valid", "title": "3,4,12"},
+        ],
+    )
+    assert batch["succeeded"] == ["supplied", "valid"]
+    assert [(entry["docId"], entry["error"].code) for entry in batch["failed"]] == [
+        ("zero", "EMBEDDING_FAILED"),
+        ("", "EMBEDDING_FAILED"),
+        ("short", "EMBEDDING_DIMENSION_MISMATCH"),
+        ("broken", "EMBEDDING_FAILED"),
+    ]
+    assert engine.count_documents(index_name) == 2
+    assert engine.get(index_name, "supplied") == {"id": "supplied", "v": [3.0, 4.0]}
+    assert engine.get(index_name, "valid") == {"id": "valid", "title": "3,4,12", "v": pytest.approx([0.6, 0.8])}
+
+
 def test_short_embeddings_preserve_supplied_values_and_check_the_full_response(index_name: str) -> None:
     config: dict[str, Any] = {
         "schema": {"title": "string", "v": "vector[2]"},

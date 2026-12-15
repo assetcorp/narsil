@@ -11,9 +11,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use super::engine_config::LifecycleLimits;
-use super::index::IndexState;
+use super::index::{IndexState, guarded};
 use super::name_turns::NameTurn;
 use super::query_suggestions::stored_state::SuggestionState;
+use super::registration::Registration;
 use super::sync::closed::ClosedSync;
 use super::{EngineInner, Narsil};
 use crate::config::IndexConfig;
@@ -65,6 +66,7 @@ pub(crate) struct ClosedRegistry {
 
 pub(crate) struct ClosedEntry {
     pub(crate) closed: ClosedIndex,
+    _registration: Option<Registration>,
     pub(crate) reopening: bool,
     pub(crate) failures: u32,
     pub(crate) retry_at: Option<Instant>,
@@ -74,9 +76,22 @@ pub(crate) struct ClosedEntry {
 }
 
 impl ClosedEntry {
-    pub(crate) fn new(closed: ClosedIndex, reopen_count: u64) -> ClosedEntry {
+    pub(super) fn from_open(closed: ClosedIndex, index: &IndexState) -> ClosedEntry {
+        Self::new(
+            closed,
+            index.residency.reopen_count(),
+            guarded(&index.registration).take(),
+        )
+    }
+
+    pub(super) fn new(
+        closed: ClosedIndex,
+        reopen_count: u64,
+        registration: Option<Registration>,
+    ) -> ClosedEntry {
         ClosedEntry {
             closed,
+            _registration: registration,
             reopening: false,
             failures: 0,
             retry_at: None,

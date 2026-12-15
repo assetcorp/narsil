@@ -153,15 +153,13 @@ pub(crate) fn insert_chunk(
             continue;
         };
         *slot = true;
-        let id = chunk.ids.get(at).and_then(Option::as_deref);
-        let refusal = refused_without_id(document, id, error);
+        let refusal = refused_without_id(document, None, error);
         chunk.refusals.push(refusal.clone());
         failed.push(refusal);
     }
     for (at, error) in refusals.embedded {
         if let Some(document) = documents.get(at) {
-            let id = chunk.ids.get(at).and_then(Option::as_deref);
-            failed.push(refused_without_id(document, id, error));
+            failed.push(refused_without_id(document, None, error));
         }
     }
     let appended = {

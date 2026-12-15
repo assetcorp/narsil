@@ -65,12 +65,12 @@ def test_an_exception_inside_an_embedding_adapter_reaches_the_caller_and_the_ind
         assert chosen.message == "the adapter has no model for this text"
 
         batch = engine.insert_batch(index_name, [{"id": "second", "body": "fine"}, {"id": "bad", "body": "explode"}])
-        assert batch["succeeded"] == []
-        assert sorted(entry["docId"] for entry in batch["failed"]) == ["bad", "second"]
+        assert batch["succeeded"] == ["second"]
+        assert [entry["docId"] for entry in batch["failed"]] == ["bad"]
         assert all(isinstance(entry["error"], NarsilError) for entry in batch["failed"])
         assert {entry["error"].code for entry in batch["failed"]} == {"EMBEDDING_FAILED"}
 
-        engine.insert(index_name, {"body": "fine"}, "second")
+        assert not engine.has(index_name, "bad")
         assert engine.count_documents(index_name) == 2
         assert not engine.has(index_name, "lost")
         whole = engine.get(index_name, "kept", {"vectors": True})

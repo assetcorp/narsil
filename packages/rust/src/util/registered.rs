@@ -16,13 +16,13 @@ impl<T> Default for RegisteredByName<T> {
 }
 
 impl<T> RegisteredByName<T> {
-    pub(crate) fn insert(&mut self, name: &str, value: T) {
+    pub(crate) fn insert(&mut self, name: &str, value: T) -> Option<T> {
         if let Some(entry) = self.entries.get_mut(name) {
-            *entry = value;
+            Some(std::mem::replace(entry, value))
         } else {
             let key = Arc::<str>::from(name);
             self.order.push(key.clone());
-            self.entries.insert(key, value);
+            self.entries.insert(key, value)
         }
     }
 

@@ -6,7 +6,9 @@ use super::adapter_registry::AdapterRegistry;
 use super::index::{IndexState, guarded};
 use super::vectors::embedding::{CheckedAdapter, EmbeddingRange, validate_embedding_fields};
 use crate::adapters::{EmbeddingAdapter, RerankAdapter};
+use crate::config::{AdapterSetting, IndexConfig, compiled_config_schema};
 use crate::error::{ErrorCode, NarsilError, Result};
+use crate::schema::CompiledSchema;
 use crate::util::text::javascript_trim;
 use crate::value::Value;
 
@@ -100,22 +102,68 @@ pub(super) fn check_publication(engine: &EngineInner, index: &IndexState) -> Res
     let Some(name) = binding.adapter_name() else {
         return Ok(());
     };
-    let registry = &engine.adapters;
+    let registration = hold_requirement(
+        &engine.adapters,
+        &index.name,
+        name,
+        &index.schema,
+        &binding.fields,
+        binding.dimensions,
+    )?;
+    *guarded(&index.registration) = Some(registration);
+    Ok(())
+}
+
+pub(super) fn recover_requirement(
+    engine: &EngineInner,
+    index: &str,
+    config: &IndexConfig,
+) -> Result<Option<Registration>> {
+    let Some(binding) = &config.embedding else {
+        return Ok(None);
+    };
+    let Some(AdapterSetting::Named(name)) = &binding.adapter else {
+        return Ok(None);
+    };
+    let schema = compiled_config_schema(config)?;
+    hold_requirement(
+        &engine.adapters,
+        index,
+        name,
+        &schema,
+        &binding.fields,
+        binding.dimensions,
+    )
+    .map(Some)
+}
+
+fn hold_requirement(
+    registry: &Arc<AdapterRegistry>,
+    index: &str,
+    name: &str,
+    schema: &CompiledSchema,
+    fields: &[(String, Vec<String>)],
+    requested: Option<u32>,
+) -> Result<Registration> {
+    let dimensions = requested.map_or_else(
+        || {
+            fields
+                .first()
+                .and_then(|(path, _)| schema.field_type(path))
+                .map_or(0, |field| field.dimension as usize)
+        },
+        |length| length as usize,
+    );
+    validate_embedding_fields(fields, schema, dimensions)?;
     let registered = registry.embedding();
-    let dimensions = binding
-        .fields
-        .first()
-        .and_then(|(path, _)| index.schema.field_type(path))
-        .map_or(0, |field| field.dimension as usize);
-    validate_embedding_fields(&binding.fields, &index.schema, dimensions)?;
     if let Some(adapter) = registered.get(name) {
-        let length = adapter.range.resolve(binding.dimensions)?;
+        let length = adapter.range.resolve(requested)?;
         if length != dimensions {
-            validate_embedding_fields(&binding.fields, &index.schema, length)?;
+            validate_embedding_fields(fields, schema, length)?;
         }
     }
-    let field = (dimensions, Arc::<str>::from(index.name.as_str()));
-    let implicit = binding.dimensions.is_none();
+    let field = (dimensions, Arc::<str>::from(index));
+    let implicit = requested.is_none();
     let mut requirements = guarded(&registry.requirements);
     let limits = requirements
         .entry(name.to_string())
@@ -124,13 +172,12 @@ pub(super) fn check_publication(engine: &EngineInner, index: &IndexState) -> Res
     *limits.entries.entry(field.clone()).or_default() += 1;
     limits.refresh();
     drop(requirements);
-    *guarded(&index.registration) = Some(Registration {
+    Ok(Registration {
         registry: registry.clone(),
         adapter: name.to_string(),
         implicit,
         field,
-    });
-    Ok(())
+    })
 }
 
 pub(crate) fn register_embedding_adapter(
@@ -152,13 +199,15 @@ pub(crate) fn register_embedding_adapter(
         requirements.explicit.validate(name, range, false)?;
         requirements.implicit.validate(name, range, true)?;
     }
-    registered.insert(
+    let previous = registered.insert(
         name,
         CheckedAdapter {
             model: adapter,
             range,
         },
     );
+    drop(registered);
+    drop(previous);
     Ok(())
 }
 

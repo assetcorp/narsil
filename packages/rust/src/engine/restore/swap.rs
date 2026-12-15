@@ -36,14 +36,11 @@ impl FileSwap<'_> {
         }
     }
 
-    fn set_aside(&self, closed: ClosedIndex) {
+    fn set_aside(&self, closed: ClosedIndex, index: &IndexState) {
         let name = &self.restored.name;
         let _ = self.durable.release_logs(name);
         let lifecycle = &self.engine.lifecycle;
-        let reopens = self
-            .previous
-            .map_or(0, |previous| previous.residency.reopen_count());
-        lifecycle.record_closed(name, ClosedEntry::new(closed, reopens));
+        lifecycle.record_closed(name, ClosedEntry::from_open(closed, index));
         self.engine.indexes_mut().remove(name);
         if let Some(previous) = self.previous {
             previous.retire();
@@ -77,8 +74,8 @@ impl FileSwap<'_> {
         let log = match adopted {
             Ok(log) => log,
             Err(error) => {
-                if released && let Some(facts) = previous_facts {
-                    self.set_aside(facts);
+                if released && let (Some(facts), Some(previous)) = (previous_facts, self.previous) {
+                    self.set_aside(facts, previous);
                 }
                 return Err(error);
             }
@@ -88,7 +85,7 @@ impl FileSwap<'_> {
                 .durable
                 .load_restored_segments(self.restored, self.manifest)
         {
-            self.set_aside(previous_facts.unwrap_or(restored_facts));
+            self.set_aside(restored_facts, self.restored);
             return Err(error);
         }
         Ok(log)

@@ -382,17 +382,14 @@ fn a_broken_embedding_adapter_refuses_the_write_and_keeps_the_index_whole() {
         .iter()
         .map(|failure| (failure.doc_id.as_str(), failure.error.code()))
         .collect();
-    assert_eq!(
-        refused,
-        vec![
-            ("first", ErrorCode::EMBEDDING_FAILED),
-            ("second", ErrorCode::EMBEDDING_FAILED),
-            ("third", ErrorCode::EMBEDDING_FAILED),
-        ],
-        "an unusable vector fails the adapter call for the whole chunk, as every Narsil engine does"
-    );
-    for id in ["first", "second", "third"] {
-        assert!(engine.get(INDEX, id).expect("the read succeeds").is_none());
+    assert_eq!(refused, [("second", ErrorCode::EMBEDDING_FAILED)]);
+    assert_eq!(batch.succeeded, ["first", "third"]);
+    assert!(engine.get(INDEX, "second").unwrap().is_none());
+    for id in ["first", "third"] {
+        assert_eq!(
+            stored_vector(&engine, id),
+            Some(vector_of(format!("{id} title").len() as u64))
+        );
     }
 
     let crashed = engine
@@ -401,15 +398,30 @@ fn a_broken_embedding_adapter_refuses_the_write_and_keeps_the_index_whole() {
             vec![
                 document("fourth", "fourth title", None),
                 document("fifth", "panicking", None),
+                document("sixth", "failing", None),
+                document("seventh", "last title", None),
             ],
         )
         .expect("the batch completes");
-    assert_eq!(crashed.failed.len(), 2, "a crash fails the whole chunk");
-    assert!(
-        engine
-            .get(INDEX, "fourth")
-            .expect("the read succeeds")
-            .is_none()
+    assert_eq!(crashed.succeeded, ["fourth", "seventh"]);
+    assert_eq!(
+        crashed
+            .failed
+            .iter()
+            .map(|failure| (failure.doc_id.as_str(), failure.error.code()))
+            .collect::<Vec<_>>(),
+        [
+            ("fifth", ErrorCode::EMBEDDING_FAILED),
+            ("sixth", ErrorCode::EMBEDDING_FAILED)
+        ]
+    );
+    assert_eq!(
+        stored_vector(&engine, "fourth"),
+        Some(vector_of("fourth title".len() as u64))
+    );
+    assert_eq!(
+        stored_vector(&engine, "seventh"),
+        Some(vector_of("last title".len() as u64))
     );
     engine
         .insert(INDEX, document("after", "after the crash", None), None)

@@ -286,7 +286,7 @@ pub(crate) enum AdapterFailure {
 }
 
 impl AdapterFailure {
-    fn of(error: AdapterError) -> AdapterFailure {
+    pub(super) fn of(error: AdapterError) -> AdapterFailure {
         match error.downcast::<NarsilError>() {
             Ok(raised) => AdapterFailure::Raised(*raised),
             Err(other) => AdapterFailure::Failed(other.to_string()),

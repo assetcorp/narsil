@@ -76,10 +76,9 @@ fn close_held(
     closed.saved_bytes = index.log().map(|log| log.saved_size().bytes);
     record_log_heads(index, &closed);
     let released = durable.release_logs(&index.name);
-    engine.lifecycle.record_closed(
-        &index.name,
-        ClosedEntry::new(closed, residency.reopen_count()),
-    );
+    engine
+        .lifecycle
+        .record_closed(&index.name, ClosedEntry::from_open(closed, index));
     engine.indexes_mut().remove(&index.name);
     index.retire();
     engine.lifecycle.changed.notify_all();

@@ -1,4 +1,4 @@
-use crate::adapters::EmbeddingPurpose;
+use crate::adapters::{EmbeddingPurpose, PartialBatch};
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::{Map, Value};
 
@@ -132,10 +132,16 @@ pub(crate) fn embed_documents(
         if texts.is_empty() {
             continue;
         }
-        let mut vectors = call_adapter(|| {
+        let mut errors = Vec::new();
+        let vectors = call_adapter(|| {
             adapter
                 .model
                 .embed_batch(&texts, EmbeddingPurpose::Document)
+                .or_else(|error| {
+                    let batch = error.downcast::<PartialBatch>()?;
+                    errors = batch.failures;
+                    Ok(batch.vectors)
+                })
         })
         .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
         if vectors.len() != texts.len() {
@@ -153,13 +159,20 @@ pub(crate) fn embed_documents(
                 ("actual", Value::from(vectors.len())),
             ]));
         }
-        for vector in &mut vectors {
-            require_usable_embedding(vector, adapter.range.full, Some(target))?;
-            shorten(vector, binding.dimensions)?;
-        }
-        for (at, vector) in positions.into_iter().zip(&vectors) {
-            if let Some(document) = documents.get_mut(at) {
-                set_value_at(document, target, as_value(vector));
+        let mut errors = errors.into_iter().peekable();
+        for (row, (at, mut vector)) in positions.into_iter().zip(vectors).enumerate() {
+            let checked = match errors.next_if(|(position, _)| *position == row) {
+                Some((_, error)) => Err(super::embedding::AdapterFailure::of(error)
+                    .into_error(embedding_failed(target), Some(target))),
+                None => require_usable_embedding(&vector, adapter.range.full, Some(target))
+                    .and_then(|()| shorten(&mut vector, binding.dimensions)),
+            };
+            match checked {
+                Ok(()) => set_value_at(&mut documents[at], target, as_value(&vector)),
+                Err(error) => {
+                    refused[at] = true;
+                    failed.push((at, error));
+                }
             }
         }
     }

@@ -70,6 +70,8 @@ mod util;
 mod value;
 mod vector;
 
+#[doc(hidden)]
+pub use adapters::collect_embeddings;
 pub use adapters::{AdapterError, EmbeddingAdapter, EmbeddingPurpose, RerankAdapter};
 pub use analysis::{Language, StopWordFunction, StopWords, Token, TokenSource, Tokenizer};
 pub use config::{
