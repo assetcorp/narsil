@@ -73,7 +73,6 @@ impl Inner {
     }
 
     pub(super) async fn stand_for_election(self: &Arc<Self>) -> ClusterResult<()> {
-        let _activation = self.activation.lock().await;
         if self.stopped.load(Ordering::Acquire) {
             return Ok(());
         }

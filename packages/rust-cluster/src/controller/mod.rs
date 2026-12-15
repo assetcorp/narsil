@@ -104,7 +104,6 @@ pub(crate) struct Inner {
     config: ControllerConfig,
     active: AtomicBool,
     stopped: AtomicBool,
-    activation: tokio::sync::Mutex<()>,
     timers: Mutex<ElectionTimers>,
     state: Mutex<LoopState>,
     schema_queues: Arc<TaskQueues>,
@@ -160,7 +159,6 @@ impl Controller {
                 config,
                 active: AtomicBool::new(false),
                 stopped: AtomicBool::new(false),
-                activation: tokio::sync::Mutex::new(()),
                 timers: Mutex::new(ElectionTimers::default()),
                 state: Mutex::new(LoopState::default()),
                 schema_queues: Arc::new(TaskQueues::default()),
@@ -170,23 +168,12 @@ impl Controller {
         }
     }
 
-    pub(crate) fn is_active(&self) -> bool {
-        self.inner.is_active()
-    }
-
     pub(crate) fn activity(&self) -> Arc<dyn Fn() -> bool + Send + Sync> {
         let inner = Arc::downgrade(&self.inner);
         Arc::new(move || inner.upgrade().is_some_and(|inner| inner.is_active()))
     }
 
-    pub(crate) async fn wait_for_listener(&self) -> bool {
-        if !self.is_active() {
-            return false;
-        }
-        if self.inner.is_listening() {
-            return true;
-        }
-        let _activation = self.inner.activation.lock().await;
+    pub(crate) fn is_listening(&self) -> bool {
         self.inner.is_listening()
     }
 
