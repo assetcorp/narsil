@@ -150,8 +150,9 @@ type CreateBackupBody struct {
 }
 
 type CreateIndexEmbedding struct {
-	Adapter *string                                    `json:"adapter,omitempty"`
-	Fields  map[string]CreateIndexEmbeddingFieldsValue `json:"fields"`
+	Adapter    *string                                    `json:"adapter,omitempty"`
+	Dimensions *float64                                   `json:"dimensions,omitempty"`
+	Fields     map[string]CreateIndexEmbeddingFieldsValue `json:"fields"`
 }
 
 type DamagedBackup struct {

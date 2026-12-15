@@ -211,6 +211,7 @@ class CreateBackupBody(ApiModel):
 
 class CreateIndexEmbedding(ApiModel):
     adapter: str | None = None
+    dimensions: int | float | None = None
     fields: dict[str, str | list[str]]
 
 
