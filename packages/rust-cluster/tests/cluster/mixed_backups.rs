@@ -509,6 +509,35 @@ impl MixedBackupCluster {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_new_controller_answers_a_restore_as_soon_as_it_reports_control() {
+    let Some(mut cluster) = MixedBackupCluster::start().await else {
+        return;
+    };
+    cluster.rust_controller = Some(
+        cluster
+            .start_rust_node(RUST_CONTROLLER, &["controller"])
+            .await,
+    );
+    let previous = cluster
+        .controller
+        .take()
+        .expect("the first controller joined");
+    let restore = async {
+        tokio::time::timeout(RESTORE_SETTLE_WAIT, async {
+            while !cluster.rust_controller().node.is_controller() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the Rust controller takes over");
+        cluster.rust_restore("missing", JOURNAL_RUST).await
+    };
+    let (_, refusal) = tokio::join!(previous.shutdown(), restore);
+    cluster.stop().await;
+    assert_eq!(refusal.as_deref(), Some("BACKUP_NOT_FOUND"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_backup_that_one_language_takes_restores_whole_in_the_other() {
     let Some(mut cluster) = MixedBackupCluster::start().await else {
         return;

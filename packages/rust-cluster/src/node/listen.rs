@@ -31,7 +31,7 @@ impl NodeInner {
         }
         if is_controller_message(&message.message_type) {
             return match &self.controller {
-                Some(controller) if controller.is_listening() => {
+                Some(controller) if controller.wait_for_listener().await => {
                     controller.handle(message, respond).await
                 }
                 _ if !joined => {
