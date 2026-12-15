@@ -65,13 +65,3 @@ export function storedFilterOf(filter: NarsilMetadataFilter | undefined): Filter
   if (filter === undefined || filter === null) return undefined
   return metadataExpression(filter, 0)
 }
-
-export function testsAtEveryLevel(filter: FilterExpression): boolean {
-  const parts = [filter.fields, filter.and, filter.or, filter.not].filter(part => part !== undefined)
-  if (parts.length === 0) return false
-  if (filter.fields !== undefined && Object.keys(filter.fields).length === 0) return false
-  for (const branches of [filter.and, filter.or]) {
-    if (branches !== undefined && (branches.length === 0 || !branches.every(testsAtEveryLevel))) return false
-  }
-  return filter.not === undefined || testsAtEveryLevel(filter.not)
-}

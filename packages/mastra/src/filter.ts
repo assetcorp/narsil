@@ -1,6 +1,6 @@
 import type { FilterExpression } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
-import { isPlainRecord, METADATA_FIELD } from '@delali/narsil-vector-store-shared'
+import { isPlainRecord, METADATA_FIELD, requireSelectiveFilter } from '@delali/narsil-vector-store-shared'
 import {
   BaseFilterTranslator,
   type BlacklistedRootOperators,
@@ -34,6 +34,15 @@ function invalid(message: string): never {
 
 export function isEmptyFilter(filter: NarsilVectorFilter | null | undefined): boolean {
   return filter === undefined || filter === null || Object.keys(filter).length === 0
+}
+
+export function selectionOf(
+  translator: NarsilFilterTranslator,
+  filter: NarsilVectorFilter | undefined,
+  purpose: string,
+): FilterExpression | undefined {
+  const translated = translator.translate(filter)
+  return translated === undefined ? undefined : requireSelectiveFilter(translated, purpose)
 }
 
 function matchesNothing(): FilterExpression {

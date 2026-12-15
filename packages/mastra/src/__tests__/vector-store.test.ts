@@ -211,6 +211,27 @@ describe.each(TARGET_STARTERS)('NarsilVector on the %s', (_name, start) => {
           }),
         'SEARCH_INVALID_FILTER',
       )
+      const matchEverything = [
+        { $and: [{}] },
+        { $or: [{}] },
+        { $not: { $not: {} } },
+        { category: { $nin: [] } },
+        { $or: [{ category: 'a' }, { $and: [{}] }] },
+      ] as unknown as NarsilVectorFilter[]
+      for (const filter of matchEverything) {
+        await refusedAndUnchanged(() => vector.deleteVectors({ indexName, filter }), 'SEARCH_INVALID_FILTER')
+        await refusedAndUnchanged(
+          () => vector.updateVector({ indexName, filter, update: { metadata: { category: 'c' } } }),
+          'SEARCH_INVALID_FILTER',
+        )
+        await refusedAndUnchanged(
+          () => vector.upsert({ indexName, vectors: [seeded[0]?.vector ?? []], ids: ['doc-0'], deleteFilter: filter }),
+          'SEARCH_INVALID_FILTER',
+        )
+      }
+      const before = await storedDocuments(target.engine, indexName)
+      await vector.deleteVectors({ indexName, filter: { category: { $in: [] } } })
+      expect(await storedDocuments(target.engine, indexName)).toEqual(before)
     })
 
     it('undoes every request of a write when Narsil refuses a document in a later request', async () => {

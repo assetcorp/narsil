@@ -18,6 +18,7 @@ import {
   requireMetadataSchema,
   requireMetric,
   requireRecordCount,
+  requireSelectiveFilter,
   searchNearest,
   storedMetadata,
   type VectorStoreTarget,
@@ -29,7 +30,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { maximalMarginalRelevance } from '@langchain/core/utils/math'
 import { type MaxMarginalRelevanceSearchOptions, VectorStore } from '@langchain/core/vectorstores'
 import { DEFAULT_MMR_FETCH_K, DEFAULT_MMR_LAMBDA, VECTOR_STORE_TYPE } from './constants'
-import { type NarsilMetadataFilter, storedFilterOf, testsAtEveryLevel } from './filter'
+import { type NarsilMetadataFilter, storedFilterOf } from './filter'
 import { dimensionOfFirst, documentRecords, idsOfDocuments } from './records'
 
 /**
@@ -79,7 +80,7 @@ export interface NarsilAddDocumentOptions {
 export interface NarsilDeleteParams {
   /** The ids of the documents to remove. */
   ids?: string[]
-  /** A filter on metadata keys whose matches the store removes. The store refuses a filter with an expression or a branch that tests no key. */
+  /** A filter on metadata keys whose matches the store removes. The store refuses a filter that matches every document by its structure alone, such as `{ and: [{}] }`. */
   filter?: NarsilMetadataFilter
 }
 
@@ -181,14 +182,20 @@ export class NarsilVectorStore extends VectorStore {
     const ids = requireIds(idsOfDocuments(documents, options?.ids), documents.length)
     return this.#writes.enqueue(this.indexName, async () => {
       const existing = await this.#existingLayout()
+      let created = false
       if (existing === undefined) {
         const dimension = dimensionOfFirst(vectors)
         documentRecords(plannedLayout(this.indexName, dimension, this.metric), vectors, documents, ids)
-        await this.#createIndex(dimension)
+        created = await this.#createIndex(dimension)
       }
-      const layout = existing ?? (await this.#layouts.fresh(this.indexName))
-      const records = documentRecords(layout, vectors, documents, ids)
-      await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
+      try {
+        const layout = existing ?? (await this.#layouts.fresh(this.indexName))
+        const records = documentRecords(layout, vectors, documents, ids)
+        await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
+      } catch (error) {
+        if (created) await this.#dropIfEmpty().catch(() => undefined)
+        throw error
+      }
       return ids
     })
   }
@@ -214,13 +221,7 @@ export class NarsilVectorStore extends VectorStore {
       )
       return
     }
-    const selection = storedFilterOf(filter)
-    if (selection === undefined || !testsAtEveryLevel(selection)) {
-      throw new NarsilError(
-        ErrorCodes.SEARCH_INVALID_FILTER,
-        'A delete filter has to test a metadata key in every expression and every branch, so that it cannot match every document by mistake',
-      )
-    }
+    const selection = requireSelectiveFilter(storedFilterOf(filter), 'deletes documents')
     await this.#writes.enqueue(this.indexName, () =>
       removeMatching(this.#target, this.indexName, selection, this.#maxRequestBytes),
     )
@@ -343,15 +344,23 @@ export class NarsilVectorStore extends VectorStore {
     }
   }
 
-  async #createIndex(dimension: number): Promise<void> {
+  async #createIndex(dimension: number): Promise<boolean> {
     try {
       await this.#target.createIndex(
         this.indexName,
         vectorIndexDefinition(dimension, this.metric, this.#metadataSchema),
       )
+      return true
     } catch (error) {
       if (!isNarsilError(error) || error.code !== ErrorCodes.INDEX_ALREADY_EXISTS) throw error
+      return false
     }
+  }
+
+  async #dropIfEmpty(): Promise<void> {
+    this.#layouts.forget(this.indexName)
+    const stats = await this.#target.getStats(this.indexName)
+    if (stats.documentCount === 0) await this.#target.dropIndex(this.indexName)
   }
 
   async #nearest(

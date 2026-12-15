@@ -73,7 +73,7 @@ const ids = await store.addDocuments([
 
 The store counts the documents before it embeds any of them, so a call with more than 10,000 documents raises `CONFIG_INVALID` without spending an embedding. It checks every vector and every document before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, text that is not a string, metadata that is not a plain object, and a duplicate id each raise `DOC_VALIDATION_FAILED`. The store writes metadata as plain JSON, so it stores a `Date` as its ISO 8601 text and drops a key set to `undefined`. It raises `DOC_VALIDATION_FAILED` for any other value that JSON can't hold as written, such as a `Map`, a class instance, a `BigInt`, `NaN`, or an object that refers to itself, so an engine and a server store the same metadata.
 
-Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the documents that it added and restores the documents that it replaced, so the index holds what it held before the call. When the index is missing, the store checks every document before it creates the index, so a refused first write leaves no empty index behind. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
+Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the documents that it added and restores the documents that it replaced, so the index holds what it held before the call. When the index is missing, the store checks every document before it creates the index. If Narsil refuses part of that first write, the store also drops the new index while it holds no document, so a retry with corrected settings creates the index afresh. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
 
 One store sends its writes one call at a time, so two calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. Before it undoes a refused write, the store reads each document back, and it leaves alone any document that another store has written since. Because Narsil has no conditional write, a write that arrives between that read and the undo can still lose to it, so give each process a separate set of ids where you can. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
 
@@ -145,7 +145,7 @@ A filter can test only the keys that the index declares, so a filter on any othe
 
 ## Delete documents
 
-`delete` takes either `ids` or `filter`. Removing an id that the index lacks does nothing, and a filter delete removes every match in pages of 1,000. A delete filter has to test a metadata key in every expression and in every branch of `and`, `or`, and `not`. The store raises `SEARCH_INVALID_FILTER` for `{}`, `{ and: [{}] }`, and `{ not: { not: {} } }`, because each of them matches every document, so a mistake can't empty the index.
+`delete` takes either `ids` or `filter`. Removing an id that the index lacks does nothing, and a filter delete removes every match in pages of 1,000. The store raises `SEARCH_INVALID_FILTER` for a delete filter that matches every document whatever the documents hold, such as `{}`, `{ and: [{}] }`, `{ or: [{ fields: { source: { eq: 'wiki' } } }, {}] }`, and `{ not: { not: {} } }`, so a mistake can't empty the index.
 
 <!-- example setup
 import type { NarsilVectorStore } from '@delali/narsil-langchain'
@@ -168,7 +168,7 @@ Every method raises a `NarsilError`, whose `code` and `details` describe the ref
 | `DOC_VALIDATION_FAILED` | A vector holds a value that is not a finite number, a document's text is not a string, the metadata is not a plain object, or an id is empty or repeated. |
 | `CONFIG_INVALID` | A call carries more than 10,000 documents, a setting has the wrong type, or the index was not created by a vector store. |
 | `SEARCH_INVALID_FIELD` | A filter tests a key that the index doesn't declare. |
-| `SEARCH_INVALID_FILTER` | A filter holds an unknown key, a metadata key with no test, or an operand that its test can't compare, or a delete filter has an expression that tests no key. |
+| `SEARCH_INVALID_FILTER` | A filter holds an unknown key, a metadata key with no test, or an operand that its test can't compare, or a delete filter matches every document by its structure alone. |
 | `SEARCH_RESULT_WINDOW_EXCEEDED` | `k` or `fetchK` is above 10,000 on an engine. |
 | `INVALID_REQUEST` | `k` or `fetchK` is above the server's result window. |
 | `PAYLOAD_TOO_LARGE` | A request passed the server's body limit, so set `maxRequestBytes` at or below that limit. |

@@ -145,7 +145,7 @@ await store.deleteVectors({ indexName: 'handbook', filter: { source: 'old-handbo
 await store.deleteVector({ indexName: 'handbook', id: 'leave-policy#2' })
 ```
 
-`deleteVector` removes one vector, and `deleteVectors` removes a list of ids or every vector that a non-empty filter matches. Removing an id that the index lacks does nothing. A filter update reads at most 10,000 matching vectors in one call, and more matches raise `CONFIG_INVALID`, while a filter delete removes every match in pages of 1,000.
+`deleteVector` removes one vector, and `deleteVectors` removes a list of ids or every vector that a non-empty filter matches. Removing an id that the index lacks does nothing. A filter update reads at most 10,000 matching vectors in one call, and more matches raise `CONFIG_INVALID`, while a filter delete removes every match in pages of 1,000. `updateVector`, `deleteVectors`, and the `deleteFilter` of `upsert` raise `SEARCH_INVALID_FILTER` for a filter that matches every vector whatever the vectors hold, such as `{ $and: [{}] }`, `{ $not: { $not: {} } }`, or `{ category: { $nin: [] } }`, so a mistake can't empty the index. A filter that matches nothing, such as `{ category: { $in: [] } }`, changes nothing.
 
 ## Agent memory
 
@@ -186,7 +186,7 @@ Every method raises a `MastraError` in the `MASTRA_VECTOR` domain. When Narsil r
 | `DOC_VALIDATION_FAILED` | A vector holds a value that is not a finite number, the metadata is not a plain object, or an id is empty or repeated. |
 | `CONFIG_INVALID` | A call carries more than 10,000 vectors, a setting has the wrong type, or the index was not created by a vector store. |
 | `SEARCH_INVALID_FIELD` | A filter tests a key that the index doesn't declare. |
-| `SEARCH_INVALID_FILTER` | A filter uses `$elemMatch`, an unsupported regular expression flag, or an operand that its operator can't compare. |
+| `SEARCH_INVALID_FILTER` | A filter uses `$elemMatch`, an unsupported regular expression flag, or an operand that its operator can't compare, or a filter that updates or deletes vectors matches every vector by its structure alone. |
 | `SEARCH_RESULT_WINDOW_EXCEEDED` | `topK` is above 10,000 on an engine. |
 | `INVALID_REQUEST` | `topK` is above the server's result window. |
 | `PAYLOAD_TOO_LARGE` | A request passed the server's body limit, so set `maxRequestBytes` at or below that limit. |

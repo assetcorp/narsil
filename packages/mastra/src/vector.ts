@@ -42,7 +42,7 @@ import {
 } from '@mastra/core/vector'
 import { DEFAULT_TOP_K, STORE_NAME } from './constants'
 import { failure, refusal } from './errors'
-import { isEmptyFilter, NarsilFilterTranslator, type NarsilVectorFilter } from './filter'
+import { isEmptyFilter, NarsilFilterTranslator, type NarsilVectorFilter, selectionOf } from './filter'
 import { metadataSchemaOf, storeMetadataSchemaOf, undeclaredMetadataKeys } from './metadata-schema'
 
 /**
@@ -229,7 +229,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
     try {
       const name = requireIndexName(indexName)
       requireRecordCount(vectors.length, 'vectors')
-      const removalFilter = this.#filters.translate(deleteFilter)
+      const removalFilter = selectionOf(this.#filters, deleteFilter, 'removes vectors during an upsert')
       return await this.#writes.enqueue(name, async () => {
         const layout = await this.#layouts.fresh(name)
         const vectorIds = requireIds(ids, vectors.length)
@@ -309,7 +309,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
     }
     try {
       const name = requireIndexName(indexName)
-      const selection = id === undefined ? this.#filters.translate(filter) : undefined
+      const selection = id === undefined ? selectionOf(this.#filters, filter, 'updates vectors') : undefined
       await this.#writes.enqueue(name, async () => {
         const layout = await this.#layouts.fresh(name)
         const vector = update.vector === undefined ? undefined : requireVector(update.vector, layout, 'The new vector')
@@ -370,7 +370,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
         await this.#writes.enqueue(name, () => removeIds(this.#target, name, unique, this.#maxRequestBytes))
         return
       }
-      const selection = this.#filters.translate(filter)
+      const selection = selectionOf(this.#filters, filter, 'deletes vectors')
       if (selection === undefined) return
       await this.#writes.enqueue(name, () => removeMatching(this.#target, name, selection, this.#maxRequestBytes))
     } catch (error) {

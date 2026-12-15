@@ -195,6 +195,28 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
       )
       expect(narsilCode(await failureOf(() => fresh.addVectors(vectors, unreadable)))).toBe('DOC_VALIDATION_FAILED')
       expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
+
+      const numbered = {
+        narsil: target.narsil,
+        indexName: 'first-passages',
+        metadataSchema: { page: 'number' },
+      } as const
+      const romanPages = documents.map(
+        (document, at) => new Document({ pageContent: document.pageContent, metadata: { page: at === 3 ? 'iv' : at } }),
+      )
+      const engineRefused = new NarsilVectorStore(embeddings, numbered)
+      expect(narsilCode(await failureOf(() => engineRefused.addVectors(vectors, romanPages)))).toBe(
+        'DOC_VALIDATION_FAILED',
+      )
+      expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
+
+      const corrected = new NarsilVectorStore(embeddings, { ...numbered, metadataSchema: { page: 'verbatim' } })
+      const textPages = romanPages.map(
+        document =>
+          new Document({ pageContent: document.pageContent, metadata: { page: String(document.metadata.page) } }),
+      )
+      await expect(corrected.addVectors(vectors, textPages)).resolves.toHaveLength(documents.length)
+      expect(await storedDocuments(target.engine, 'first-passages')).toHaveLength(documents.length)
     })
 
     it('refuses a search filter that Narsil cannot answer', async () => {
@@ -227,7 +249,7 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
         { and: [{}] },
         { or: [{}] },
         { not: { not: {} } },
-        { and: [{ fields: { source: { eq: 'wiki' } } }, { or: [] }] },
+        { or: [{ fields: { source: { eq: 'wiki' } } }, { and: [] }] },
       ] as unknown as FilterExpression[]
       for (const filter of matchEverything) {
         await refusedAndUnchanged(() => store.delete({ filter }), 'SEARCH_INVALID_FILTER')
