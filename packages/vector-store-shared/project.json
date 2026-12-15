@@ -1,0 +1,19 @@
+{
+  "name": "narsil-vector-store-shared",
+  "targets": {
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm biome check src/",
+        "cwd": "packages/vector-store-shared"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck",
+        "cwd": "packages/vector-store-shared"
+      }
+    }
+  }
+}

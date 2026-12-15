@@ -1,0 +1,30 @@
+{
+  "name": "@delali/narsil-vector-store-shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The index layout, the writes, and the searches that the Narsil vector store adapters for Mastra and LangChain.js share.",
+  "author": "Delali (https://sondelali.com)",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "import": "./src/testing.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check src/",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.4",
+    "@delali/narsil": "workspace:*",
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

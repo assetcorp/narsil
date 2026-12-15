@@ -9,6 +9,8 @@ const MARKDOWN_THAT_THE_CHECK_JOB_COMPILES = [
   'packages/embeddings-transformers/README.md',
   'packages/certutil/README.md',
   'packages/react-native/README.md',
+  'packages/mastra/README.md',
+  'packages/langchain/README.md',
 ]
 
 const FOLDERS_OUTSIDE_THE_ENGINE_BUNDLE = [

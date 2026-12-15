@@ -151,6 +151,17 @@ jobs:
       - name: Test (certutil)
         run: pnpm nx run narsil-certutil:test
 
+      - name: Lint, type-check, build, and test the Mastra and LangChain.js vector stores
+        run: pnpm nx run-many -t lint typecheck build test --projects=narsil-vector-store-shared,narsil-mastra,narsil-langchain
+
+      - name: Compile the code in the Mastra vector store README, and run each block marked run
+        working-directory: packages/mastra
+        run: node ../../.github/scripts/check-readme-examples.js typescript README.md
+
+      - name: Compile the code in the LangChain.js vector store README, and run each block marked run
+        working-directory: packages/langchain
+        run: node ../../.github/scripts/check-readme-examples.js typescript README.md
+
       - name: Compile the code in the TypeScript READMEs and the guides, and run each block marked run
         run: |
           pnpm nx run narsil-embeddings-transformers:build

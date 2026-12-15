@@ -62,7 +62,12 @@ function pack(directory) {
 const selected = process.env.RELEASE_PACKAGE
 const directories = []
 if (selected === 'all' || selected === '@delali/narsil') directories.push(...prepareEnginePackages())
-for (const directory of ['packages/certutil', 'packages/embeddings-transformers']) {
+for (const directory of [
+  'packages/certutil',
+  'packages/embeddings-transformers',
+  'packages/mastra',
+  'packages/langchain',
+]) {
   if (selected === 'all' || selected === manifest(directory).name) directories.push(directory)
 }
 if (directories.length === 0) throw new Error(`Unknown npm release package: ${selected}`)
