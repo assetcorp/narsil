@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,14 +19,18 @@ use crate::error::{ClusterError, ClusterResult, codes};
 use crate::transport::BoxFuture;
 use crate::version::shares_major_version;
 
-fn any_data_node(nodes: &[NodeRegistration]) -> bool {
-    nodes.iter().any(holds_data_role)
-}
-
 fn compatible(nodes: Vec<NodeRegistration>) -> Vec<NodeRegistration> {
     nodes
         .into_iter()
-        .filter(|node| shares_major_version(&node.version))
+        .filter(|node| holds_data_role(node) && shares_major_version(&node.version))
+        .collect()
+}
+
+pub(super) fn data_node_ids(nodes: &[NodeRegistration]) -> HashSet<String> {
+    nodes
+        .iter()
+        .filter(|node| holds_data_role(node))
+        .map(|node| node.node_id.clone())
         .collect()
 }
 
@@ -89,6 +93,27 @@ impl Inner {
         Ok(compatible(self.coordinator().list_nodes().await?))
     }
 
+    async fn same_membership(
+        &self,
+        index_name: &str,
+        nodes: &[NodeRegistration],
+    ) -> ClusterResult<bool> {
+        let current = self.compatible_nodes().await?;
+        let nodes_for =
+            nodes_for_each_index(self.coordinator(), current, &self.known_indexes()).await?;
+        let current = nodes_for.for_index(index_name);
+        if current.len() != nodes.len() {
+            return Ok(false);
+        }
+        let started: HashMap<_, _> = nodes
+            .iter()
+            .map(|node| (&node.node_id, node.started_at.as_str()))
+            .collect();
+        Ok(current
+            .iter()
+            .all(|node| started.get(&node.node_id).copied() == Some(node.started_at.as_str())))
+    }
+
     fn known_indexes(&self) -> Vec<String> {
         lock(&self.state).known_indexes.clone()
     }
@@ -114,8 +139,7 @@ impl Inner {
         if !self.is_active() {
             return Ok(());
         }
-        let registered_ids: HashSet<String> =
-            registered.iter().map(|node| node.node_id.clone()).collect();
+        let registered_ids = data_node_ids(&registered);
         let nodes = compatible(registered);
         let nodes_for =
             nodes_for_each_index(self.coordinator(), nodes, &self.known_indexes()).await?;
@@ -131,7 +155,7 @@ impl Inner {
             };
             visited.insert(index_name.clone());
             let placeable = nodes_for.for_index(&index_name);
-            let placed = if any_data_node(placeable) {
+            let placed = if !placeable.is_empty() {
                 self.run_for_index(&index_name, placeable, epoch, Some(&mut departures))
                     .await
             } else {
@@ -192,11 +216,14 @@ impl Inner {
         held: &mut HeldHandoffs,
     ) -> ClusterResult<bool> {
         let no_retained = HashSet::new();
-        for _ in 0..ALLOCATION_CAS_ATTEMPTS {
+        for attempt in 0..ALLOCATION_CAS_ATTEMPTS {
             if !self.topology_is_current(epoch) {
                 return Ok(false);
             }
             let stored = stored_table(self.coordinator(), index_name).await?;
+            if attempt > 0 && !self.same_membership(index_name, nodes).await? {
+                return Ok(false);
+            }
             if !self.is_active() {
                 return Ok(false);
             }
@@ -279,7 +306,7 @@ impl Inner {
             }
             state.await_holders(index_name, outcome.ask_again);
         }
-        if outcome.promoted && any_data_node(nodes) {
+        if outcome.promoted && !nodes.is_empty() {
             self.run_for_index(index_name, nodes, epoch, Some(departures))
                 .await?;
         }
@@ -314,7 +341,7 @@ impl Inner {
         }
         let epoch = self.topology_epoch();
         let nodes = self.compatible_nodes().await?;
-        if !any_data_node(&nodes) || !self.is_active() {
+        if nodes.is_empty() || !self.is_active() {
             return Ok(());
         }
         let stored = stored_table(self.coordinator(), index_name).await?;
@@ -331,7 +358,7 @@ impl Inner {
         let nodes_for =
             nodes_for_each_index(self.coordinator(), nodes, &self.known_indexes()).await?;
         let placeable = nodes_for.for_index(index_name);
-        if !any_data_node(placeable) || !self.topology_is_current(epoch) {
+        if placeable.is_empty() || !self.topology_is_current(epoch) {
             return Ok(());
         }
         if current.is_some() {

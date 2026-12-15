@@ -5,6 +5,7 @@ import { ALLOCATION_CAS_ATTEMPTS } from '../../constants'
 import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { belongsToAnotherIndex, stampedWith } from '../../table-identity'
+import { dataNodes } from './previous-document-placement'
 
 export async function failOverWithoutPlacement(
   coordinator: ClusterCoordinator,
@@ -17,6 +18,10 @@ export async function failOverWithoutPlacement(
   for (let attempt = 0; attempt < ALLOCATION_CAS_ATTEMPTS; attempt++) {
     const table = await coordinator.getAllocation(indexName)
     if (table === null || table.generation !== undefined || !isActive()) return
+    if (attempt > 0) {
+      const current = dataNodes(await coordinator.listNodes())
+      if (current.length !== registeredNodeIds.size || current.some(node => !registeredNodeIds.has(node.nodeId))) return
+    }
     const metadata = await getIndexMetadata(coordinator, indexName)
     if (metadata === null || belongsToAnotherIndex(table, metadata.indexUuid)) return
     const assignments = assignmentsWithoutDepartedNodes(table.assignments, registeredNodeIds, retainedFor(table))

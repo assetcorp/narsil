@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use super::Inner;
-use super::allocation::lost_every_attempt;
+use super::allocation::{data_node_ids, lost_every_attempt};
 use super::departures::DepartureRun;
 use super::metadata::index_metadata;
 use super::table::{
@@ -19,11 +19,15 @@ impl Inner {
         epoch: u64,
         departures: &mut DepartureRun,
     ) -> ClusterResult<()> {
-        for _ in 0..ALLOCATION_CAS_ATTEMPTS {
+        for attempt in 0..ALLOCATION_CAS_ATTEMPTS {
             let Some(table) = stored_table(self.coordinator(), index_name).await? else {
                 return Ok(());
             };
             if table.generation.is_some() || !self.is_active() {
+                return Ok(());
+            }
+            if attempt > 0 && data_node_ids(&self.coordinator().list_nodes().await?) != *registered
+            {
                 return Ok(());
             }
             let Some(metadata) = index_metadata(self.coordinator(), index_name).await? else {

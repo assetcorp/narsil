@@ -7,7 +7,6 @@ use super::messages::decoded_fields;
 use super::metadata::{IndexMetadata, metadata_key, validate_index_name, validate_record};
 use super::placement::nodes_for_each_index;
 use super::{Inner, lock};
-use crate::allocator::holds_data_role;
 use crate::constants::{
     ALLOCATION_DEBOUNCE_MS, MAX_REPLICATION_FACTOR, REPLICATION_FACTOR_CAS_ATTEMPTS,
 };
@@ -154,14 +153,14 @@ impl Inner {
     async fn place_index_now(&self, index_name: &str) -> ClusterResult<()> {
         let epoch = self.topology_epoch();
         let nodes = self.compatible_nodes().await?;
-        if !nodes.iter().any(holds_data_role) || !self.is_active() {
+        if nodes.is_empty() || !self.is_active() {
             return Ok(());
         }
         let mut departures = DepartureRun::start(&nodes);
         let known = lock(&self.state).known_indexes.clone();
         let nodes_for = nodes_for_each_index(self.coordinator(), nodes, &known).await?;
         let placeable = nodes_for.for_index(index_name);
-        if placeable.iter().any(holds_data_role) {
+        if !placeable.is_empty() {
             self.run_for_index(index_name, placeable, epoch, Some(&mut departures))
                 .await?;
         }

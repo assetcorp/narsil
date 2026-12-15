@@ -7,6 +7,7 @@ import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { belongsToAnotherIndex, stampedWith } from '../../table-identity'
 import { handOverLeads, type LeadHandoffContext, type LeadMove, liftHandoffs } from './lead-handoff'
+import { compatibleNodes, nodesForEachIndex } from './previous-document-placement'
 import { confirmFailoverCopies } from './unassigned-recovery'
 
 export type RetainedNodes = (table: AllocationTable) => ReadonlySet<string>
@@ -15,6 +16,7 @@ export const RETAIN_NONE: RetainedNodes = () => new Set()
 
 export interface IndexAllocationRun {
   coordinator: ClusterCoordinator
+  knownIndexes: ReadonlySet<string>
   writerNodeId: string
   transport: NodeTransport | null
   indexName: string
@@ -23,12 +25,22 @@ export interface IndexAllocationRun {
   retainedFor?: RetainedNodes
 }
 
+async function sameMembership(run: IndexAllocationRun): Promise<boolean> {
+  const nodes = compatibleNodes(await run.coordinator.listNodes())
+  const nodesFor = await nodesForEachIndex(run.coordinator, nodes, run.knownIndexes)
+  const current = nodesFor(run.indexName)
+  if (current.length !== run.nodes.length) return false
+  const started = new Map(run.nodes.map(node => [node.nodeId, node.startedAt]))
+  return current.every(node => started.get(node.nodeId) === node.startedAt)
+}
+
 async function allocateIndex(run: IndexAllocationRun, handoffs: LeadHandoffContext, held: LeadMove[]) {
   const { coordinator, writerNodeId, indexName, nodes, isActive } = run
   const retainedFor = run.retainedFor ?? RETAIN_NONE
   for (let attempt = 0; attempt < ALLOCATION_CAS_ATTEMPTS; attempt++) {
     if (!isActive()) return false
     const storedTable = await coordinator.getAllocation(indexName)
+    if (attempt > 0 && !(await sameMembership(run))) return false
     if (!isActive()) return false
     const metadata = await getIndexMetadata(coordinator, indexName)
     if (metadata === null || !isActive()) return false

@@ -4,23 +4,14 @@ import { ALLOCATION_RETRY_DELAY_MS } from '../../constants'
 import { putAllocationOver } from '../../in-sync-version'
 import { getIndexMetadata } from '../../index-metadata'
 import { belongsToAnotherIndex, stampedWith } from '../../table-identity'
-import { sharesMajorVersion } from '../../version'
 import { finishDepartureRun, retainedNodesFor, startDepartureRun } from './departures'
 import { scheduleHolderRetry } from './holder-retry'
 import { type RetainedNodes, runAllocatorForIndex } from './index-allocation'
-import { nodesForEachIndex } from './previous-document-placement'
+import { compatibleNodes, dataNodes, nodesForEachIndex } from './previous-document-placement'
 import type { EventLoopState } from './state'
 import { tearDownAllocation } from './teardown'
 import { recoverUnassignedPartitions } from './unassigned-recovery'
 import { failOverWithoutPlacement } from './unplaceable-index'
-
-function holdsDataNode(nodes: NodeRegistration[]): boolean {
-  return nodes.some(node => node.roles.includes('data'))
-}
-
-function compatibleNodes(nodes: NodeRegistration[]): NodeRegistration[] {
-  return nodes.filter(node => sharesMajorVersion(node.version))
-}
 
 async function listCompatibleNodes(coordinator: ClusterCoordinator): Promise<NodeRegistration[]> {
   return compatibleNodes(await coordinator.listNodes())
@@ -54,9 +45,10 @@ async function recoverIndexPartitions(
   if (!isActive()) return
   if (askAgain) state.indexesAwaitingHolders.add(indexName)
   else state.indexesAwaitingHolders.delete(indexName)
-  if (promoted && holdsDataNode(nodes)) {
+  if (promoted && nodes.length > 0) {
     await runAllocatorForIndex({
       coordinator,
+      knownIndexes: state.knownIndexes,
       writerNodeId: controllerNodeId,
       transport,
       indexName,
@@ -111,7 +103,7 @@ async function runAllocatorForAllIndexes(
   }
 
   const nodes = compatibleNodes(registered)
-  const registeredNodeIds = new Set(registered.map(node => node.nodeId))
+  const registeredNodeIds = new Set(dataNodes(registered).map(node => node.nodeId))
   const nodesFor = await nodesForEachIndex(coordinator, nodes, state.knownIndexes)
   const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
   const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
@@ -122,9 +114,10 @@ async function runAllocatorForAllIndexes(
     }
     try {
       const placeable = nodesFor(indexName)
-      if (holdsDataNode(placeable)) {
+      if (placeable.length > 0) {
         await runAllocatorForIndex({
           coordinator,
+          knownIndexes: state.knownIndexes,
           writerNodeId,
           transport: state.transport,
           indexName,
@@ -213,13 +206,14 @@ export async function allocateIndexNow(
   try {
     const current = whileTopologyIsCurrent(state, isActive)
     const nodes = await listCompatibleNodes(coordinator)
-    if (holdsDataNode(nodes) && current()) {
+    if (nodes.length > 0 && current()) {
       const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
       const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
       const placeable = (await nodesForEachIndex(coordinator, nodes, state.knownIndexes))(indexName)
-      if (holdsDataNode(placeable)) {
+      if (placeable.length > 0) {
         await runAllocatorForIndex({
           coordinator,
+          knownIndexes: state.knownIndexes,
           writerNodeId,
           transport: state.transport,
           indexName,
@@ -257,7 +251,7 @@ async function handleSchemaCreated(
   }
 
   const nodes = await listCompatibleNodes(coordinator)
-  if (!holdsDataNode(nodes) || !isActive()) {
+  if (nodes.length === 0 || !isActive()) {
     return
   }
 
@@ -274,10 +268,18 @@ async function handleSchemaCreated(
   const currentTable = ownTable === null || ownTable.assignments.size === 0 ? null : ownTable
 
   const placeable = (await nodesForEachIndex(coordinator, nodes, knownIndexes))(indexName)
-  if (!holdsDataNode(placeable) || !isActive()) {
+  if (placeable.length === 0 || !isActive()) {
     return
   }
-  const run = { coordinator, writerNodeId, transport: state.transport, indexName, nodes: placeable, isActive }
+  const run = {
+    coordinator,
+    knownIndexes,
+    writerNodeId,
+    transport: state.transport,
+    indexName,
+    nodes: placeable,
+    isActive,
+  }
   if (currentTable !== null) {
     await runAllocatorForIndex(run)
     return
