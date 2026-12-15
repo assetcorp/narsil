@@ -157,6 +157,26 @@ describe('a node cut from etcd while its index is dropped and created again', ()
       await sleep(CUT_WRITE_MS)
       fleet.healCoordinator(cut)
       console.log(`${clock()} etcd healed for slot ${cut} after ${Date.now() - cutAt} ms`)
+      const recovering = fleet.nodes[cut]?.base ?? ''
+      const deadline = Date.now() + PROBE_WINDOW_MS
+      for (;;) {
+        const reply = await send(
+          recovering,
+          'POST',
+          `/indexes/${INDEX_NAME}/search`,
+          { term: 'stale', limit: 1 },
+          30_000,
+        )
+        if (reply.status === 200) {
+          expect(JSON.parse(reply.text)).toMatchObject({ count: 0, hits: [] })
+          break
+        }
+        expect(reply.status, reply.text).toBe(404)
+        expect(reply.code).toBe('INDEX_NOT_FOUND')
+        expect(JSON.parse(reply.text)).not.toHaveProperty('hits')
+        expect(Date.now(), reply.text).toBeLessThan(deadline)
+        await sleep(PROBE_PAUSE_MS)
+      }
       faults.unavailable.delete(cut)
       for (let at = 0; at < PROBE_WRITES; at++) {
         const document = { title: `${SEARCH_TERM} probe ${at}`, version: 1 }
