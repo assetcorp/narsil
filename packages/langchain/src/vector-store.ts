@@ -29,7 +29,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { maximalMarginalRelevance } from '@langchain/core/utils/math'
 import { type MaxMarginalRelevanceSearchOptions, VectorStore } from '@langchain/core/vectorstores'
 import { DEFAULT_MMR_FETCH_K, DEFAULT_MMR_LAMBDA, VECTOR_STORE_TYPE } from './constants'
-import { type NarsilMetadataFilter, storedFilterOf, testsNothing } from './filter'
+import { type NarsilMetadataFilter, storedFilterOf, testsAtEveryLevel } from './filter'
 import { dimensionOfFirst, documentRecords, idsOfDocuments } from './records'
 
 /**
@@ -52,8 +52,8 @@ export interface NarsilVectorStoreArgs {
    */
   metadataSchema?: SchemaDefinition
   /**
-   * The store splits each write into requests of at most this many bytes of
-   * JSON, so that a Narsil server below its body limit accepts every request.
+   * The store sends at most this many bytes of JSON in one request, so that a
+   * server with at least this body limit accepts every write, delete, and read.
    * Defaults to 4 MiB, and the least it accepts is 64 KiB.
    */
   maxRequestBytes?: number
@@ -79,7 +79,7 @@ export interface NarsilAddDocumentOptions {
 export interface NarsilDeleteParams {
   /** The ids of the documents to remove. */
   ids?: string[]
-  /** A filter on metadata keys whose matches the store removes. The store refuses a filter that tests nothing. */
+  /** A filter on metadata keys whose matches the store removes. The store refuses a filter with an expression or a branch that tests no key. */
   filter?: NarsilMetadataFilter
 }
 
@@ -209,14 +209,21 @@ export class NarsilVectorStore extends VectorStore {
       if (!Array.isArray(ids)) throw new NarsilError(ErrorCodes.CONFIG_INVALID, 'ids has to be a list of ids')
       const unique = [...new Set(ids)]
       requireIds(unique, unique.length)
-      await this.#writes.enqueue(this.indexName, () => removeIds(this.#target, this.indexName, unique))
+      await this.#writes.enqueue(this.indexName, () =>
+        removeIds(this.#target, this.indexName, unique, this.#maxRequestBytes),
+      )
       return
     }
     const selection = storedFilterOf(filter)
-    if (selection === undefined || testsNothing(selection)) {
-      throw new NarsilError(ErrorCodes.SEARCH_INVALID_FILTER, 'A delete filter has to test at least one metadata key')
+    if (selection === undefined || !testsAtEveryLevel(selection)) {
+      throw new NarsilError(
+        ErrorCodes.SEARCH_INVALID_FILTER,
+        'A delete filter has to test a metadata key in every expression and every branch, so that it cannot match every document by mistake',
+      )
     }
-    await this.#writes.enqueue(this.indexName, () => removeMatching(this.#target, this.indexName, selection))
+    await this.#writes.enqueue(this.indexName, () =>
+      removeMatching(this.#target, this.indexName, selection, this.#maxRequestBytes),
+    )
   }
 
   /**

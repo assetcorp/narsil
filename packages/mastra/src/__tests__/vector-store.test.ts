@@ -6,6 +6,7 @@ import {
   oracleRanking,
   randomVector,
   seededRandom,
+  startServer,
   storedDocuments,
   TARGET_STARTERS,
   type Target,
@@ -250,6 +251,85 @@ describe.each(TARGET_STARTERS)('NarsilVector on the %s', (_name, start) => {
         expect(document?.vector_cosine).toEqual(write.vector.map(Math.fround))
       }
     })
+
+    it('stores a date as ISO text and refuses metadata that JSON cannot hold', async () => {
+      const random = seededRandom(61)
+      await vector.upsert({
+        indexName,
+        ids: ['dated'],
+        vectors: [randomVector(random, dimension)],
+        metadata: [{ category: 'b', when: new Date(0), tags: ['x'] }],
+      })
+      const stored = new Map(await storedDocuments(target.engine, indexName))
+      expect(stored.get('dated')?.metadata).toEqual({ category: 'b', when: '1970-01-01T00:00:00.000Z', tags: ['x'] })
+
+      class Point {
+        x = 1
+      }
+      for (const unreadable of [{ lookup: new Map([['a', 1]]) }, { nested: { at: new Point() } }, { count: 1n }]) {
+        await refusedAndUnchanged(
+          () =>
+            vector.upsert({
+              indexName,
+              ids: ['unreadable'],
+              vectors: [randomVector(random, dimension)],
+              metadata: [unreadable],
+            }),
+          'DOC_VALIDATION_FAILED',
+        )
+      }
+    })
+
+    it('leaves a newer write by another store in place when it undoes a refused write', async () => {
+      const random = seededRandom(67)
+      const chunked = new NarsilVector({ id: 'chunked-undo', narsil: target.narsil, maxRequestBytes: 65_536 })
+      const other = new NarsilVector({ id: 'other-writer', narsil: target.narsil })
+      const theirs = { category: 'c', text: 'theirs' }
+      const added = Array.from({ length: 200 }, (_, at) => ({
+        id: `undo-${at}`,
+        vector: randomVector(random, dimension),
+        metadata: at === 199 ? { year: 'not a number' } : { category: 'b' },
+      }))
+      const theirVector = randomVector(random, dimension)
+      let settled = false
+      let otherWrite: Promise<unknown> | undefined
+      let ourValueWhenOtherStarted: unknown
+      let otherFinishedFirst = false
+      const startOtherWriteAfterOurReplace = () => {
+        if (otherWrite !== undefined) return
+        otherWrite = target.engine
+          .getMultiple(indexName, ['doc-0'])
+          .then(found => {
+            ourValueWhenOtherStarted = found.get('doc-0')?.metadata
+            return other.upsert({ indexName, ids: ['doc-0'], vectors: [theirVector], metadata: [theirs] })
+          })
+          .then(() => {
+            otherFinishedFirst = !settled
+          })
+      }
+      target.engine.on('write', startOtherWriteAfterOurReplace)
+      try {
+        const refused = failureOf(() =>
+          chunked.upsert({
+            indexName,
+            ids: ['doc-0', ...added.map(write => write.id)],
+            vectors: [randomVector(random, dimension), ...added.map(write => write.vector)],
+            metadata: [{ category: 'a', text: 'ours' }, ...added.map(write => write.metadata)],
+          }),
+        ).finally(() => {
+          settled = true
+        })
+        expect(causeCode(await refused)).toBe('DOC_VALIDATION_FAILED')
+        await otherWrite
+      } finally {
+        target.engine.off('write', startOtherWriteAfterOurReplace)
+      }
+      expect(ourValueWhenOtherStarted).toEqual({ category: 'a', text: 'ours' })
+      expect(otherFinishedFirst).toBe(true)
+      const stored = new Map(await storedDocuments(target.engine, indexName))
+      expect(stored.get('doc-0')?.metadata).toEqual(theirs)
+      expect(added.filter(write => stored.has(write.id))).toEqual([])
+    })
   })
 
   describe('updates and deletes', () => {
@@ -311,6 +391,26 @@ describe.each(TARGET_STARTERS)('NarsilVector on the %s', (_name, start) => {
         causeCode(await failureOf(() => vector.query({ indexName, queryVector: new Array(DIMENSION).fill(1) }))),
       ).toBe('INDEX_NOT_FOUND')
     })
+  })
+})
+
+describe('NarsilVector on a server that accepts at most 64 KiB in a request body', () => {
+  it('splits writes and deletes of long ids into requests that the server accepts', async () => {
+    const target = await startServer({ workers: { enabled: false } }, { limits: { maxBodyBytes: 65_536 } })
+    try {
+      const store = new NarsilVector({ id: 'small-bodies', narsil: target.narsil, maxRequestBytes: 65_536 })
+      await store.createIndex({ indexName: 'long-ids', dimension: 2 })
+      const ids = Array.from(
+        { length: 1_000 },
+        (_, at) => `${'handbook/chapters/leave-policy/'.repeat(3)}${String(at).padStart(4, '0')}`,
+      )
+      await store.upsert({ indexName: 'long-ids', ids, vectors: ids.map((_, at) => [1, at + 1]) })
+      expect(await storedDocuments(target.engine, 'long-ids')).toHaveLength(1_000)
+      await store.deleteVectors({ indexName: 'long-ids', ids })
+      expect(await storedDocuments(target.engine, 'long-ids')).toEqual([])
+    } finally {
+      await target.stop()
+    }
   })
 })
 

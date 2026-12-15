@@ -1,4 +1,4 @@
-import { ErrorCodes, isNarsilError } from '@delali/narsil/client'
+import { ErrorCodes, isNarsilError, ServerErrorCodes } from '@delali/narsil/client'
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
 import { createVectorErrorId } from '@mastra/core/storage'
 import { STORE_NAME } from './constants'
@@ -18,6 +18,8 @@ const CALLER_FAULT_CODES: ReadonlySet<string> = new Set([
   ErrorCodes.SEARCH_RESULT_WINDOW_EXCEEDED,
   ErrorCodes.VECTOR_DIMENSION_MISMATCH,
   ErrorCodes.PARTITION_CAPACITY_EXCEEDED,
+  ServerErrorCodes.INVALID_REQUEST,
+  ServerErrorCodes.PAYLOAD_TOO_LARGE,
 ])
 
 export function refusal(operation: string, status: string, text: string, details: Record<string, string>): MastraError {

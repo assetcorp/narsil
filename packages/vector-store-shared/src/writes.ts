@@ -4,6 +4,7 @@ import { chunkIds, chunkRecords } from './chunks'
 import { UNRESTORED_IDS_REPORTED, WAIT_FOR_EVERY_COPY } from './constants'
 import type { IndexLayout } from './layout'
 import { storedDocument, type VectorRecord } from './records'
+import { sameRecord } from './same-record'
 import { readStoredRecords } from './stored'
 import type { VectorStoreTarget } from './target'
 
@@ -43,6 +44,7 @@ class UndoableWrite {
   readonly #layout: IndexLayout
   readonly #maxRequestBytes: number
   readonly #stored: ReadonlyMap<string, VectorRecord>
+  readonly #written = new Map<string, VectorRecord>()
   readonly #steps: Step[] = []
 
   constructor(
@@ -59,11 +61,15 @@ class UndoableWrite {
 
   async apply(records: readonly VectorRecord[], removals: readonly string[]): Promise<void> {
     const index = this.#layout.indexName
-    for (const ids of chunkIds(removals.filter(id => this.#stored.has(id)))) {
+    for (const ids of chunkIds(
+      removals.filter(id => this.#stored.has(id)),
+      this.#maxRequestBytes,
+    )) {
       await this.#send('remove', ids, ErrorCodes.DOC_NOT_FOUND, () =>
         this.#target.removeBatch(index, ids, WAIT_FOR_EVERY_COPY),
       )
     }
+    for (const record of records) this.#written.set(record.id, record)
     const replaced = records.filter(record => this.#stored.has(record.id))
     for (const chunk of chunkRecords(replaced, this.#maxRequestBytes)) {
       await this.#send(
@@ -88,8 +94,13 @@ class UndoableWrite {
     const unrestored: string[] = []
     for (const step of [...this.#steps].reverse()) {
       if (step.ids.length === 0) continue
-      if (step.kind === 'add') await this.#undoAdd(step.ids, unrestored)
-      else await this.#restore(step.ids, step.kind === 'replace', unrestored)
+      if (step.kind === 'remove') {
+        await this.#restore(step.ids, false, unrestored)
+        continue
+      }
+      const ours = await this.#stillHoldingThisWrite(step.ids, unrestored)
+      if (step.kind === 'add') await this.#undoAdd(ours, unrestored)
+      else await this.#restore(ours, true, unrestored)
     }
     return unrestored
   }
@@ -112,8 +123,23 @@ class UndoableWrite {
     if (refusals.length > 0) throw new RefusedWrite(refusals)
   }
 
+  async #stillHoldingThisWrite(ids: readonly string[], unrestored: string[]): Promise<string[]> {
+    let current: Map<string, VectorRecord>
+    try {
+      current = await readStoredRecords(this.#target, this.#layout, ids, this.#maxRequestBytes)
+    } catch {
+      unrestored.push(...ids)
+      return []
+    }
+    return ids.filter(id => {
+      const now = current.get(id)
+      const written = this.#written.get(id)
+      return now !== undefined && written !== undefined && sameRecord(now, written)
+    })
+  }
+
   async #undoAdd(ids: readonly string[], unrestored: string[]): Promise<void> {
-    for (const chunk of chunkIds(ids)) {
+    for (const chunk of chunkIds(ids, this.#maxRequestBytes)) {
       try {
         const result = await this.#target.removeBatch(this.#layout.indexName, chunk, WAIT_FOR_EVERY_COPY)
         for (const refusal of refusalsOf(result, ErrorCodes.DOC_NOT_FOUND)) unrestored.push(refusal.docId)
@@ -163,7 +189,7 @@ function undoneError(layout: IndexLayout, cause: unknown): unknown {
   if (first === undefined) return cause
   return new NarsilError(
     first.error.code,
-    `Index "${layout.indexName}" refused document "${first.docId}": ${first.error.message}. The vector store undid the rest of the write, so the index holds what it held before the call`,
+    `Index "${layout.indexName}" refused document "${first.docId}": ${first.error.message}. The vector store undid the rest of the write, so the index holds no part of this call`,
     { ...first.error.details, id: first.docId, refused: cause.refusals.length },
   )
 }

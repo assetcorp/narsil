@@ -31,7 +31,7 @@ const remote = new NarsilVector({
 | `id` | Mastra registers the store under this id. |
 | `narsil` | The store keeps its indexes in this engine or on the server behind this client. Any other value raises `CONFIG_INVALID`. |
 | `metadataSchema` | Every index that the store creates declares these metadata keys, so that a filter can test them. The store always adds `thread_id` and `resource_id` as `verbatim`, because Mastra's memory filters by them. |
-| `maxRequestBytes` | The store splits each write into requests of at most this many bytes of JSON. It defaults to 4 MiB, and a value below 64 KiB raises `CONFIG_INVALID`. Lower it when a server sets its body limit below 4 MiB. |
+| `maxRequestBytes` | The store splits each write, delete, and read of stored documents into requests of at most this many bytes of JSON. It defaults to 4 MiB, and a value below 64 KiB raises `CONFIG_INVALID`. Lower it when a server sets its body limit below 4 MiB. |
 
 ## Indexes
 
@@ -81,15 +81,15 @@ const ids = await store.upsert({
 
 Pass `deleteFilter` to replace the chunks of a document that you have edited. The store removes every vector that the filter matches and writes the new vectors in the same call, so a shorter document leaves no stale chunk behind. A `deleteFilter` that matches more than 10,000 vectors raises `CONFIG_INVALID` before the store writes anything.
 
-The store checks every vector and every metadata object before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, metadata that is not a plain object, a duplicate id, and metadata that JSON can't encode each raise `DOC_VALIDATION_FAILED`. More than 10,000 vectors raises `CONFIG_INVALID`, so split a larger corpus into calls of 10,000 or fewer. Sparse vectors raise a `MastraError` with the id `MASTRA_VECTOR_NARSIL_UPSERT_SPARSE_VECTORS`, because Narsil stores dense vectors alone.
+The store checks every vector and every metadata object before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, metadata that is not a plain object, and a duplicate id each raise `DOC_VALIDATION_FAILED`. The store writes metadata as plain JSON, so it stores a `Date` as its ISO 8601 text and drops a key set to `undefined`. It raises `DOC_VALIDATION_FAILED` for any other value that JSON can't hold as written, such as a `Map`, a class instance, a `BigInt`, `NaN`, or an object that refers to itself, so an engine and a server store the same metadata. More than 10,000 vectors raises `CONFIG_INVALID`, so split a larger corpus into calls of 10,000 or fewer. Sparse vectors raise a `MastraError` with the id `MASTRA_VECTOR_NARSIL_UPSERT_SPARSE_VECTORS`, because Narsil stores dense vectors alone.
 
 Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the vectors that it added, restores the vectors that it replaced, and writes back the vectors that `deleteFilter` removed, so the index holds what it held before the call. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
 
-One store sends its writes to an index one call at a time, so two `upsert` calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. When another process writes an id while this store undoes a refused write to the same id, the undo can put the earlier value back over that newer write, so give each process a separate set of ids. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
+One store sends its writes to an index one call at a time, so two `upsert` calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. Before it undoes a refused write, the store reads each document back, and it leaves alone any document that another store has written since. Because Narsil has no conditional write, a write that arrives between that read and the undo can still lose to it, so give each process a separate set of ids where you can. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
 
 ## Query
 
-`query` returns the `topK` nearest vectors, 10 unless you say otherwise, best match first, with each one's id, score, and metadata. Pass `includeVector: true` to receive each vector as well. A `topK` above 10,000 raises `SEARCH_RESULT_WINDOW_EXCEEDED`, and a query vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`.
+`query` returns the `topK` nearest vectors, 10 unless you say otherwise, best match first, with each one's id, score, and metadata. Pass `includeVector: true` to receive each vector as well. On an engine, a `topK` above 10,000 raises `SEARCH_RESULT_WINDOW_EXCEEDED`. A server raises `INVALID_REQUEST` for a `topK` above its `limits.maxResultWindow`, which is 10,000 unless the server sets another value. A query vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`.
 
 <!-- example setup
 import { NarsilVector } from '@delali/narsil-mastra'
@@ -121,7 +121,7 @@ A higher score always means a closer vector. Under `cosine`, the score is the co
 | `$nin` | Every vector except those that `$in` matches, including a vector that lacks the key. |
 | `$all` | A list that holds every value. An empty list matches nothing. |
 | `$exists` | A vector that holds the key, or with `false`, one that lacks it. A key set to `null` counts as missing. |
-| `$regex` | A `verbatim` value that the expression matches. `$options` and a `RegExp` can set `i`, `s`, and `u`, and any other flag raises `SEARCH_INVALID_FILTER`. |
+| `$regex` | A `verbatim` value that the expression matches anywhere, in [Narsil's syntax](filters-facets-and-pagination.md#pattern-tests). The `i` flag ignores case. Narsil always matches code points and lets `.` match a line break, so the `s` and `u` flags change nothing, and any other flag raises `SEARCH_INVALID_FILTER`. |
 | `$not` | Every vector that the condition inside it leaves out. |
 | `$and`, `$or`, `$nor` | Every condition, any condition, or no condition in a list of at least one. |
 
@@ -187,6 +187,8 @@ Every method raises a `MastraError` in the `MASTRA_VECTOR` domain. When Narsil r
 | `CONFIG_INVALID` | A call carries more than 10,000 vectors, a setting has the wrong type, or the index was not created by a vector store. |
 | `SEARCH_INVALID_FIELD` | A filter tests a key that the index doesn't declare. |
 | `SEARCH_INVALID_FILTER` | A filter uses `$elemMatch`, an unsupported regular expression flag, or an operand that its operator can't compare. |
-| `SEARCH_RESULT_WINDOW_EXCEEDED` | `topK` is above 10,000. |
+| `SEARCH_RESULT_WINDOW_EXCEEDED` | `topK` is above 10,000 on an engine. |
+| `INVALID_REQUEST` | `topK` is above the server's result window. |
+| `PAYLOAD_TOO_LARGE` | A request passed the server's body limit, so set `maxRequestBytes` at or below that limit. |
 
 [Errors](errors.md) lists every code that Narsil raises.

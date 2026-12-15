@@ -63,8 +63,8 @@ export interface NarsilVectorConfig {
    */
   metadataSchema?: SchemaDefinition
   /**
-   * The store splits each write into requests of at most this many bytes of
-   * JSON, so that a Narsil server below its body limit accepts every request.
+   * The store sends at most this many bytes of JSON in one request, so that a
+   * server with at least this body limit accepts every write, delete, and read.
    * Defaults to 4 MiB, and the least it accepts is 64 KiB.
    */
   maxRequestBytes?: number
@@ -149,6 +149,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
           this.#layouts.forget(name)
         } catch (error) {
           if (!isNarsilError(error) || error.code !== ErrorCodes.INDEX_ALREADY_EXISTS) throw error
+          await this.#layouts.fresh(name)
           await this.validateExistingIndex(name, dimension, metric)
           await this.#warnOfUndeclaredKeys(name, metadataSchema)
         }
@@ -339,7 +340,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
     try {
       const name = requireIndexName(indexName)
       const removed = requireIds([id], 1)
-      await this.#writes.enqueue(name, () => removeIds(this.#target, name, removed))
+      await this.#writes.enqueue(name, () => removeIds(this.#target, name, removed, this.#maxRequestBytes))
     } catch (error) {
       throw failure('DELETE_VECTOR', error, { indexName: String(indexName) })
     }
@@ -366,12 +367,12 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
       if (ids !== undefined) {
         const distinct = [...new Set(ids)]
         const unique = requireIds(distinct, distinct.length)
-        await this.#writes.enqueue(name, () => removeIds(this.#target, name, unique))
+        await this.#writes.enqueue(name, () => removeIds(this.#target, name, unique, this.#maxRequestBytes))
         return
       }
       const selection = this.#filters.translate(filter)
       if (selection === undefined) return
-      await this.#writes.enqueue(name, () => removeMatching(this.#target, name, selection))
+      await this.#writes.enqueue(name, () => removeMatching(this.#target, name, selection, this.#maxRequestBytes))
     } catch (error) {
       throw failure('DELETE_VECTORS', error, details)
     }

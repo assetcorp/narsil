@@ -2,6 +2,7 @@ import type { AnyDocument } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
 import { JSON_BYTES_PER_DOCUMENT_ENVELOPE, JSON_BYTES_PER_VECTOR_ELEMENT, MAX_RECORDS_PER_WRITE } from './constants'
 import type { IndexLayout } from './layout'
+import { plainJsonRecord } from './plain-json'
 import { isPlainRecord } from './plain-record'
 
 export type StoredVector = number[] | Float32Array
@@ -92,9 +93,13 @@ export function requireIds(ids: unknown, count: number): string[] {
   return ids as string[]
 }
 
+export function jsonBytesOf(text: string): number {
+  return utf8Length(JSON.stringify(text))
+}
+
 export function requireMetadata(value: unknown, position: string): Record<string, unknown> {
   if (value === undefined || value === null) return {}
-  if (isPlainRecord(value)) return value
+  if (isPlainRecord(value)) return plainJsonRecord(value, position)
   throw new NarsilError(ErrorCodes.DOC_VALIDATION_FAILED, `${position} is not a plain object`, { position })
 }
 
@@ -119,7 +124,7 @@ export function vectorRecord(
   }
   const bytes =
     JSON_BYTES_PER_DOCUMENT_ENVELOPE +
-    utf8Length(id) * 2 +
+    jsonBytesOf(id) * 2 +
     utf8Length(json) +
     vector.length * JSON_BYTES_PER_VECTOR_ELEMENT
   return { id, vector, fields, bytes }

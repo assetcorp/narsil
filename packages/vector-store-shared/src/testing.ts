@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type AnyDocument, createNarsil, type Narsil, type NarsilConfig } from '@delali/narsil'
 import { createNarsilClient, type NarsilClient } from '@delali/narsil/client'
-import { createServer } from '@delali/narsil/server'
+import { createServer, type ServerOptions } from '@delali/narsil/server'
 
 export type Metric = 'cosine' | 'euclidean' | 'dotproduct'
 
@@ -19,9 +19,9 @@ export async function startEmbedded(config?: NarsilConfig): Promise<Target> {
   return { name: 'embedded engine', narsil: engine, engine, stop: () => engine.shutdown() }
 }
 
-export async function startServer(config?: NarsilConfig): Promise<Target> {
+export async function startServer(config?: NarsilConfig, options?: ServerOptions): Promise<Target> {
   const engine = await createNarsil(config)
-  const server = createServer(engine, { host: '127.0.0.1', port: 0 })
+  const server = createServer(engine, { ...options, host: '127.0.0.1', port: 0 })
   await server.listen()
   const client = createNarsilClient({ url: `http://127.0.0.1:${server.listeningPort}` })
   return { name: 'server through the client', narsil: client, engine, stop: () => server.shutdown() }

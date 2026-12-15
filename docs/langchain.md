@@ -35,7 +35,7 @@ const store = new NarsilVectorStore(embeddings, {
 | `indexName` | The store reads and writes the index of this name. The name has to start with a letter or a digit and hold only letters, digits, dots, underscores, and hyphens. |
 | `metric` | A new index compares vectors by `cosine`, `euclidean`, or `dotproduct`, and `cosine` unless you say otherwise. An existing index keeps the metric that it was created with. |
 | `metadataSchema` | A new index declares these metadata keys, so that a filter can test them. |
-| `maxRequestBytes` | The store splits each write into requests of at most this many bytes of JSON. It defaults to 4 MiB, and a value below 64 KiB raises `CONFIG_INVALID`. Lower it when a server sets its body limit below 4 MiB. |
+| `maxRequestBytes` | The store splits each write, delete, and read of stored documents into requests of at most this many bytes of JSON. It defaults to 4 MiB, and a value below 64 KiB raises `CONFIG_INVALID`. Lower it when a server sets its body limit below 4 MiB. |
 
 `NarsilVectorStore.fromTexts` and `NarsilVectorStore.fromDocuments` build a store and write the documents in one call. `NarsilVectorStore.fromExistingIndex` builds a store over an index that exists, and it raises `INDEX_NOT_FOUND` when the index is missing, so a mistyped name fails at start-up.
 
@@ -71,15 +71,15 @@ const ids = await store.addDocuments([
 ])
 ```
 
-The store counts the documents before it embeds any of them, so a call with more than 10,000 documents raises `CONFIG_INVALID` without spending an embedding. It checks every vector and every document before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, text that is not a string, metadata that is not a plain object, a duplicate id, and metadata that JSON can't encode each raise `DOC_VALIDATION_FAILED`.
+The store counts the documents before it embeds any of them, so a call with more than 10,000 documents raises `CONFIG_INVALID` without spending an embedding. It checks every vector and every document before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, text that is not a string, metadata that is not a plain object, and a duplicate id each raise `DOC_VALIDATION_FAILED`. The store writes metadata as plain JSON, so it stores a `Date` as its ISO 8601 text and drops a key set to `undefined`. It raises `DOC_VALIDATION_FAILED` for any other value that JSON can't hold as written, such as a `Map`, a class instance, a `BigInt`, `NaN`, or an object that refers to itself, so an engine and a server store the same metadata.
 
 Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the documents that it added and restores the documents that it replaced, so the index holds what it held before the call. When the index is missing, the store checks every document before it creates the index, so a refused first write leaves no empty index behind. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
 
-One store sends its writes one call at a time, so two calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. When another process writes an id while this store undoes a refused write to the same id, the undo can put the earlier value back over that newer write, so give each process a separate set of ids. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
+One store sends its writes one call at a time, so two calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. Before it undoes a refused write, the store reads each document back, and it leaves alone any document that another store has written since. Because Narsil has no conditional write, a write that arrives between that read and the undo can still lose to it, so give each process a separate set of ids where you can. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
 
 ## Search
 
-`similaritySearch` and `similaritySearchWithScore` embed the query and return the `k` nearest documents, best match first. `similaritySearchVectorWithScore` takes a vector that you computed. A `k` above 10,000 raises `SEARCH_RESULT_WINDOW_EXCEEDED`.
+`similaritySearch` and `similaritySearchWithScore` embed the query and return the `k` nearest documents, best match first. `similaritySearchVectorWithScore` takes a vector that you computed. On an engine, a `k` above 10,000 raises `SEARCH_RESULT_WINDOW_EXCEEDED`. A server raises `INVALID_REQUEST` for a `k` above its `limits.maxResultWindow`, which is 10,000 unless the server sets another value.
 
 <!-- example setup
 import type { NarsilVectorStore } from '@delali/narsil-langchain'
@@ -141,11 +141,11 @@ const leavePassages = await store.similaritySearch('leave carry-over', 5, {
 })
 ```
 
-A filter can test only the keys that the index declares, so a filter on any other key raises `SEARCH_INVALID_FIELD`. A key outside `fields`, `and`, `or`, and `not` raises `SEARCH_INVALID_FILTER`. `ne` and `nin` leave out a document that lacks the key, so wrap an `eq` or an `in` in `not` to keep those documents. An empty filter, `{}`, matches every document in a search.
+A filter can test only the keys that the index declares, so a filter on any other key raises `SEARCH_INVALID_FIELD`. A key outside `fields`, `and`, `or`, and `not` raises `SEARCH_INVALID_FILTER`, and so does a metadata key whose test holds no operator with a value, such as `{ source: { eq: undefined } }`, which a lookup of a missing value produces. `ne` and `nin` leave out a document that lacks the key, so wrap an `eq` or an `in` in `not` to keep those documents. An empty filter, `{}`, matches every document in a search.
 
 ## Delete documents
 
-`delete` takes either `ids` or `filter`. Removing an id that the index lacks does nothing, and a filter delete removes every match in pages of 1,000. A delete filter that tests nothing, such as `{}`, raises `SEARCH_INVALID_FILTER`, so a mistake can't empty the index.
+`delete` takes either `ids` or `filter`. Removing an id that the index lacks does nothing, and a filter delete removes every match in pages of 1,000. A delete filter has to test a metadata key in every expression and in every branch of `and`, `or`, and `not`. The store raises `SEARCH_INVALID_FILTER` for `{}`, `{ and: [{}] }`, and `{ not: { not: {} } }`, because each of them matches every document, so a mistake can't empty the index.
 
 <!-- example setup
 import type { NarsilVectorStore } from '@delali/narsil-langchain'
@@ -168,7 +168,9 @@ Every method raises a `NarsilError`, whose `code` and `details` describe the ref
 | `DOC_VALIDATION_FAILED` | A vector holds a value that is not a finite number, a document's text is not a string, the metadata is not a plain object, or an id is empty or repeated. |
 | `CONFIG_INVALID` | A call carries more than 10,000 documents, a setting has the wrong type, or the index was not created by a vector store. |
 | `SEARCH_INVALID_FIELD` | A filter tests a key that the index doesn't declare. |
-| `SEARCH_INVALID_FILTER` | A filter holds an unknown key or an operand that its test can't compare, or a delete filter tests nothing. |
-| `SEARCH_RESULT_WINDOW_EXCEEDED` | `k` or `fetchK` is above 10,000. |
+| `SEARCH_INVALID_FILTER` | A filter holds an unknown key, a metadata key with no test, or an operand that its test can't compare, or a delete filter has an expression that tests no key. |
+| `SEARCH_RESULT_WINDOW_EXCEEDED` | `k` or `fetchK` is above 10,000 on an engine. |
+| `INVALID_REQUEST` | `k` or `fetchK` is above the server's result window. |
+| `PAYLOAD_TOO_LARGE` | A request passed the server's body limit, so set `maxRequestBytes` at or below that limit. |
 
 [Errors](errors.md) lists every code that Narsil raises.

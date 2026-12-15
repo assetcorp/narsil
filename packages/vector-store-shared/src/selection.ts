@@ -34,18 +34,22 @@ async function forEachMatchingPage(
   } while (cursor !== undefined)
 }
 
-export async function removeIds(target: VectorStoreTarget, indexName: string, ids: readonly string[]): Promise<void> {
-  for (const chunk of chunkIds(ids)) await removeChunk(target, indexName, chunk)
+export async function removeIds(
+  target: VectorStoreTarget,
+  indexName: string,
+  ids: readonly string[],
+  maxRequestBytes: number,
+): Promise<void> {
+  for (const chunk of chunkIds(ids, maxRequestBytes)) await removeChunk(target, indexName, chunk)
 }
 
 export async function removeMatching(
   target: VectorStoreTarget,
   indexName: string,
   filters: FilterExpression,
+  maxRequestBytes: number,
 ): Promise<void> {
-  await forEachMatchingPage(target, indexName, filters, async ids => {
-    if (ids.length > 0) await removeChunk(target, indexName, ids)
-  })
+  await forEachMatchingPage(target, indexName, filters, ids => removeIds(target, indexName, ids, maxRequestBytes))
 }
 
 export async function idsMatching(

@@ -219,6 +219,19 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
         'SEARCH_INVALID_FILTER',
       )
       await refusedAndUnchanged(() => store.delete({ filter: { and: [], fields: {} } }), 'SEARCH_INVALID_FILTER')
+      const absentSource: Record<string, unknown> = {}
+      const matchEverything = [
+        { fields: { source: { eq: absentSource.source } } },
+        { fields: { source: {} } },
+        { fields: { source: undefined } },
+        { and: [{}] },
+        { or: [{}] },
+        { not: { not: {} } },
+        { and: [{ fields: { source: { eq: 'wiki' } } }, { or: [] }] },
+      ] as unknown as FilterExpression[]
+      for (const filter of matchEverything) {
+        await refusedAndUnchanged(() => store.delete({ filter }), 'SEARCH_INVALID_FILTER')
+      }
     })
 
     it('undoes every request of a write when Narsil refuses a document in a later request', async () => {
