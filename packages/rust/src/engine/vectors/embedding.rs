@@ -10,8 +10,14 @@ use crate::util::unwind::panic_text;
 use crate::value::{Map, Value};
 
 #[derive(Clone)]
+pub(crate) struct CheckedAdapter {
+    pub(crate) model: Arc<dyn EmbeddingAdapter>,
+    pub(crate) range: EmbeddingRange,
+}
+
+#[derive(Clone)]
 enum AdapterSource {
-    Instance(Arc<dyn EmbeddingAdapter>),
+    Instance(CheckedAdapter),
     Named(String),
     Unbound,
 }
@@ -24,9 +30,9 @@ pub(crate) struct EmbeddingBinding {
 }
 
 impl EmbeddingBinding {
-    pub(crate) fn adapter(&self, registry: &AdapterRegistry) -> Option<Arc<dyn EmbeddingAdapter>> {
+    pub(crate) fn adapter(&self, registry: &AdapterRegistry) -> Option<CheckedAdapter> {
         match &self.source {
-            AdapterSource::Instance(adapter) => Some(Arc::clone(adapter)),
+            AdapterSource::Instance(adapter) => Some(adapter.clone()),
             AdapterSource::Named(name) => registry.embedding_adapter(name),
             AdapterSource::Unbound => None,
         }
@@ -47,7 +53,7 @@ fn config_invalid(message: String) -> NarsilError {
 #[derive(Clone, Copy)]
 pub(crate) struct EmbeddingRange {
     minimum: usize,
-    full: usize,
+    pub(crate) full: usize,
 }
 
 impl EmbeddingRange {
@@ -232,8 +238,8 @@ pub(crate) fn bind_embedding(
     };
     let source = match &config.adapter {
         Some(AdapterSetting::Named(name)) => match registered.get(name) {
-            Some((_, range)) => {
-                validate(*range)?;
+            Some(adapter) => {
+                validate(adapter.range)?;
                 AdapterSource::Named(name.clone())
             }
             None if deferred => AdapterSource::Named(name.clone()),
@@ -248,8 +254,12 @@ pub(crate) fn bind_embedding(
             }
         },
         Some(AdapterSetting::Instance(adapter)) => {
-            validate(EmbeddingRange::of(adapter.as_ref())?)?;
-            AdapterSource::Instance(Arc::clone(adapter))
+            let range = EmbeddingRange::of(adapter.as_ref())?;
+            validate(range)?;
+            AdapterSource::Instance(CheckedAdapter {
+                model: adapter.clone(),
+                range,
+            })
         }
         None if deferred => AdapterSource::Unbound,
         None => {

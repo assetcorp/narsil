@@ -166,7 +166,6 @@ pub enum AdapterSetting {
 #[derive(Clone)]
 pub struct EmbeddingConfig {
     pub dimensions: Option<u32>,
-    /// Each vector field with the `string` fields whose text the engine embeds into it, in order.
     pub fields: Vec<(String, Vec<String>)>,
     pub adapter: Option<AdapterSetting>,
 }

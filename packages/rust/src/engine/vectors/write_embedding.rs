@@ -187,7 +187,7 @@ impl IndexVectors {
         if held
             .embedded
             .as_ref()
-            .is_some_and(|embedded| embedded.fits(binding, &adapter))
+            .is_some_and(|embedded| embedded.fits(binding, &adapter.model))
         {
             return Ok(());
         }
@@ -200,9 +200,9 @@ impl IndexVectors {
         }
         held.embeddings += 1;
         let mut filled = document.clone();
-        embed_document(binding, adapter.as_ref(), &mut filled)?;
+        embed_document(binding, &adapter, &mut filled)?;
         held.embedded = Some(Embedded {
-            adapter,
+            adapter: adapter.model,
             fields: binding.fields.clone(),
             dimensions: binding.dimensions,
             held: filled,
@@ -238,7 +238,7 @@ impl IndexVectors {
         let fits = held
             .embedded
             .as_ref()
-            .is_some_and(|embedded| embedded.fits(binding, &adapter));
+            .is_some_and(|embedded| embedded.fits(binding, &adapter.model));
         if !fits {
             held.embedded = None;
             let lacking = held
@@ -256,7 +256,7 @@ impl IndexVectors {
             }
             held.embeddings += 1;
             let mut filled = held.documents.clone();
-            let failures = match embed_documents(binding, adapter.as_ref(), &mut filled, refused) {
+            let failures = match embed_documents(binding, &adapter, &mut filled, refused) {
                 Ok(failures) => failures,
                 Err(error) => {
                     let failures = fail_each(refused, &error);
@@ -264,7 +264,7 @@ impl IndexVectors {
                 }
             };
             held.embedded = Some(Embedded {
-                adapter,
+                adapter: adapter.model,
                 fields: binding.fields.clone(),
                 dimensions: binding.dimensions,
                 held: FilledChunk {

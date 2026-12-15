@@ -176,7 +176,7 @@ fn create_unannounced(
     }
     clear_leftovers_of_name(engine, name)?;
     let state = Arc::new(build_index(engine, name, config)?);
-    let _publishing = super::registration::check_publication(engine, &state)?;
+    super::registration::check_publication(engine, &state)?;
     state.replace_suggestion_state(suggestions);
     if let Some(durable) = &engine.durable {
         durable.attach_created(&state)?;

@@ -7,7 +7,7 @@ mod write_embedding;
 
 use std::sync::Arc;
 
-use crate::adapters::EmbeddingAdapter;
+use self::embedding::CheckedAdapter;
 use crate::config::IndexConfig;
 use crate::engine::adapter_registry::AdapterRegistry;
 use crate::error::{ErrorCode, NarsilError, Result};
@@ -106,7 +106,7 @@ impl IndexVectors {
         &self.adapters
     }
 
-    pub(crate) fn embedding_adapter(&self) -> Option<Arc<dyn EmbeddingAdapter>> {
+    pub(crate) fn embedding_adapter(&self) -> Option<CheckedAdapter> {
         self.embedding.as_ref()?.adapter(&self.adapters)
     }
 

@@ -7,7 +7,9 @@ use crate::adapters::{EmbeddingAdapter, EmbeddingPurpose};
 use crate::engine::constants::MAX_CALLS_ACROSS_INDEX_CHANGES;
 use crate::engine::index::IndexState;
 use crate::engine::index_lifecycle::PreparedRead;
-use crate::engine::vectors::embedding::{call_adapter, require_usable_embedding, shorten};
+use crate::engine::vectors::embedding::{
+    CheckedAdapter, call_adapter, require_usable_embedding, shorten,
+};
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 
@@ -41,7 +43,7 @@ impl EmbeddedQuery<'_> {
             && index
                 .vectors
                 .embedding_adapter()
-                .is_some_and(|current| Arc::ptr_eq(used, &current))
+                .is_some_and(|current| Arc::ptr_eq(used, &current.model))
     }
 }
 
@@ -73,28 +75,28 @@ struct Saved {
 pub struct QueryEmbeddings(Mutex<Vec<Saved>>);
 
 fn full_query_vector(
-    adapter: &Arc<dyn EmbeddingAdapter>,
+    adapter: &CheckedAdapter,
     text: &str,
     cache: Option<&QueryEmbeddings>,
 ) -> Result<Vec<f32>> {
     if let Some(cache) = cache
         && let Some(saved) = guarded(&cache.0)
             .iter()
-            .find(|saved| Arc::ptr_eq(&saved.adapter, adapter) && saved.text == text)
+            .find(|saved| Arc::ptr_eq(&saved.adapter, &adapter.model) && saved.text == text)
     {
         return Ok(saved.vector.clone());
     }
     let vector =
-        call_adapter(|| adapter.embed(text, EmbeddingPurpose::Query)).map_err(|failure| {
+        call_adapter(|| adapter.model.embed(text, EmbeddingPurpose::Query)).map_err(|failure| {
             failure.into_error(
                 |message| format!("The embedding adapter cannot embed the query: {message}"),
                 None,
             )
         })?;
-    require_usable_embedding(&vector, adapter.dimensions(), None)?;
+    require_usable_embedding(&vector, adapter.range.full, None)?;
     if let Some(cache) = cache {
         guarded(&cache.0).push(Saved {
-            adapter: adapter.clone(),
+            adapter: adapter.model.clone(),
             text: text.to_owned(),
             vector: vector.clone(),
         });
@@ -156,7 +158,7 @@ pub(super) fn resolve_cached<'a>(
         ..clause.clone()
     });
     Ok(EmbeddedQuery {
-        adapter,
+        adapter: adapter.map(|a| a.model),
         dimensions,
         embeddings: embeddings + 1,
         superseded: false,
@@ -166,7 +168,7 @@ pub(super) fn resolve_cached<'a>(
 
 fn embed_clause(
     clause: &VectorQuery,
-    adapter: Option<&Arc<dyn EmbeddingAdapter>>,
+    adapter: Option<&CheckedAdapter>,
     name: Option<&str>,
     dimensions: Option<u32>,
     cache: Option<&QueryEmbeddings>,
@@ -191,7 +193,7 @@ fn embed_clause(
 }
 
 pub struct ClusterEmbedding {
-    adapter: Option<Arc<dyn EmbeddingAdapter>>,
+    adapter: Option<CheckedAdapter>,
     dimensions: Option<u32>,
 }
 

@@ -1,53 +1,138 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::EngineInner;
 use super::adapter_registry::AdapterRegistry;
 use super::index::{IndexState, guarded};
-use super::vectors::embedding::{EmbeddingRange, validate_embedding_fields};
+use super::vectors::embedding::{CheckedAdapter, EmbeddingRange, validate_embedding_fields};
 use crate::adapters::{EmbeddingAdapter, RerankAdapter};
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::util::text::javascript_trim;
 use crate::value::Value;
 
-pub(super) struct Publishing<'a> {
-    registry: &'a AdapterRegistry,
-    name: String,
+type Requirement = (usize, Arc<str>);
+
+#[derive(Default)]
+struct Limits {
+    entries: BTreeMap<Requirement, usize>,
+    bounds: Option<(Requirement, Requirement)>,
 }
 
-impl Drop for Publishing<'_> {
-    fn drop(&mut self) {
-        guarded(&self.registry.publishing).remove(&self.name);
+impl Limits {
+    fn refresh(&mut self) {
+        self.bounds = self
+            .entries
+            .first_key_value()
+            .zip(self.entries.last_key_value())
+            .map(|((low, _), (high, _))| (low.clone(), high.clone()));
+    }
+
+    fn validate(&self, name: &str, range: EmbeddingRange, implicit: bool) -> Result<()> {
+        let Some((low, high)) = &self.bounds else {
+            return Ok(());
+        };
+        for (length, index) in [low, high] {
+            let requested = (!implicit).then_some(*length as u32);
+            if range.resolve(requested).ok() != Some(*length) {
+                let message = format!(
+                    "Cannot bind embedding adapter \"{name}\" to index \"{index}\": the index requires {length} dimensions"
+                );
+                return Err(
+                    NarsilError::new(ErrorCode::EMBEDDING_DIMENSION_MISMATCH, message)
+                        .with_details([
+                            ("indexName", Value::from(index.as_ref())),
+                            ("adapter", Value::from(name)),
+                        ]),
+                );
+            }
+        }
+        Ok(())
     }
 }
 
-pub(super) fn check_publication<'a>(
-    engine: &'a EngineInner,
-    index: &Arc<IndexState>,
-) -> Result<Option<Publishing<'a>>> {
+#[derive(Default)]
+pub(super) struct Requirements {
+    explicit: Limits,
+    implicit: Limits,
+}
+
+impl Requirements {
+    fn limits(&mut self, implicit: bool) -> &mut Limits {
+        if implicit {
+            &mut self.implicit
+        } else {
+            &mut self.explicit
+        }
+    }
+}
+
+pub(super) struct Registration {
+    registry: Arc<AdapterRegistry>,
+    adapter: String,
+    implicit: bool,
+    field: Requirement,
+}
+
+impl Drop for Registration {
+    fn drop(&mut self) {
+        let mut requirements = guarded(&self.registry.requirements);
+        let Some(group) = requirements.get_mut(&self.adapter) else {
+            return;
+        };
+        let limits = group.limits(self.implicit);
+        if let Some(count) = limits.entries.get_mut(&self.field) {
+            *count -= 1;
+            if *count == 0 {
+                limits.entries.remove(&self.field);
+                limits.refresh();
+            }
+        }
+        if group.implicit.entries.is_empty() && group.explicit.entries.is_empty() {
+            requirements.remove(&self.adapter);
+        }
+    }
+}
+
+pub(super) fn check_publication(engine: &EngineInner, index: &IndexState) -> Result<()> {
     let Some(binding) = index.vectors.embedding() else {
-        return Ok(None);
+        return Ok(());
     };
     let Some(name) = binding.adapter_name() else {
-        return Ok(None);
+        return Ok(());
     };
     let registry = &engine.adapters;
     let registered = registry.embedding();
-    if let Some((_, range)) = registered.get(name) {
-        validate_embedding_fields(
-            &binding.fields,
-            &index.schema,
-            range.resolve(binding.dimensions)?,
-        )?;
+    let dimensions = binding
+        .fields
+        .first()
+        .and_then(|(path, _)| index.schema.field_type(path))
+        .map_or(0, |field| field.dimension as usize);
+    validate_embedding_fields(&binding.fields, &index.schema, dimensions)?;
+    if let Some(adapter) = registered.get(name) {
+        let length = adapter.range.resolve(binding.dimensions)?;
+        if length != dimensions {
+            validate_embedding_fields(&binding.fields, &index.schema, length)?;
+        }
     }
-    guarded(&registry.publishing).insert(index.name.clone(), index.clone());
-    Ok(Some(Publishing {
-        registry,
-        name: index.name.clone(),
-    }))
+    let field = (dimensions, Arc::<str>::from(index.name.as_str()));
+    let implicit = binding.dimensions.is_none();
+    let mut requirements = guarded(&registry.requirements);
+    let limits = requirements
+        .entry(name.to_string())
+        .or_default()
+        .limits(implicit);
+    *limits.entries.entry(field.clone()).or_default() += 1;
+    limits.refresh();
+    drop(requirements);
+    *guarded(&index.registration) = Some(Registration {
+        registry: registry.clone(),
+        adapter: name.to_string(),
+        implicit,
+        field,
+    });
+    Ok(())
 }
 
-/// Registers an embedding adapter under `name`, after checking it against every index that names it, so that a
-/// replacement either rebinds every such index or leaves the old adapter in place.
 pub(crate) fn register_embedding_adapter(
     engine: &EngineInner,
     name: &str,
@@ -63,34 +148,17 @@ pub(crate) fn register_embedding_adapter(
     let range = EmbeddingRange::of(adapter.as_ref())?;
     let mut registered = engine.adapters.embedding_mut();
     engine.guard_shutdown()?;
-    for (index_name, index) in guarded(&engine.adapters.publishing)
-        .iter()
-        .chain(engine.indexes().iter())
-    {
-        let Some(binding) = index.vectors.embedding() else {
-            continue;
-        };
-        if binding.adapter_name() != Some(name) {
-            continue;
-        }
-        if let Err(error) = range
-            .resolve(binding.dimensions)
-            .and_then(|length| validate_embedding_fields(&binding.fields, &index.schema, length))
-        {
-            return Err(NarsilError::new(
-                error.code(),
-                format!(
-                    "Cannot bind embedding adapter \"{name}\" to index \"{index_name}\": {}",
-                    error.message()
-                ),
-            )
-            .with_details([
-                ("indexName", Value::from(index_name.as_str())),
-                ("adapter", Value::from(name)),
-            ]));
-        }
+    if let Some(requirements) = guarded(&engine.adapters.requirements).get(name) {
+        requirements.explicit.validate(name, range, false)?;
+        requirements.implicit.validate(name, range, true)?;
     }
-    registered.insert(name, (adapter, range));
+    registered.insert(
+        name,
+        CheckedAdapter {
+            model: adapter,
+            range,
+        },
+    );
     Ok(())
 }
 

@@ -161,6 +161,7 @@ pub(crate) fn recover_indexes(
 ) -> Result<()> {
     for name in backing.index_names()? {
         if let Some(index) = recover_index(engine, backing, limits, &name)? {
+            crate::engine::registration::check_publication(engine, &index)?;
             engine.indexes_mut().insert(name, index);
         }
     }

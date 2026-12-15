@@ -36,6 +36,7 @@ impl Drop for WriteTurn<'_> {
 pub(crate) struct IndexState {
     pub(crate) name: String,
     pub(crate) multi: super::query::multi::IndexMetadata,
+    pub(super) registration: Mutex<Option<super::registration::Registration>>,
     config: RwLock<Arc<IndexConfig>>,
     pub(crate) schema: CompiledSchema,
     pub(crate) track_positions: bool,
@@ -96,6 +97,7 @@ impl IndexState {
         IndexState {
             name,
             multi: Default::default(),
+            registration: Mutex::default(),
             config: RwLock::new(Arc::new(config)),
             schema,
             track_positions,
@@ -272,6 +274,7 @@ impl IndexState {
 
     pub(crate) fn retire(&self) {
         self.retired.store(true, Ordering::Release);
+        guarded(&self.registration).take();
     }
 
     pub(crate) fn is_retired(&self) -> bool {

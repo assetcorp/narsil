@@ -15,7 +15,6 @@ pub trait EmbeddingAdapter: Send + Sync {
         self.dimensions()
     }
 
-    /// Embeds one text.
     fn embed(&self, input: &str, purpose: EmbeddingPurpose) -> Result<Vec<f32>, AdapterError>;
 
     fn embed_batch(

@@ -2,20 +2,18 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::rerank_settings::RerankSettings;
-use super::vectors::embedding::EmbeddingRange;
-use crate::adapters::{EmbeddingAdapter, RerankAdapter};
+use super::vectors::embedding::CheckedAdapter;
+use crate::adapters::RerankAdapter;
 use crate::util::registered::RegisteredByName;
 
-/// The embedding adapters of an engine, keyed by the name that an index configuration gives, in the order that
-/// each name was first registered.
-pub(crate) type EmbeddingAdapters = RegisteredByName<(Arc<dyn EmbeddingAdapter>, EmbeddingRange)>;
+pub(crate) type EmbeddingAdapters = RegisteredByName<CheckedAdapter>;
 
 type RerankAdapters = RegisteredByName<Arc<dyn RerankAdapter>>;
 
 #[derive(Default)]
 pub(crate) struct AdapterRegistry {
     embedding: RwLock<EmbeddingAdapters>,
-    pub(super) publishing: Mutex<HashMap<String, Arc<super::index::IndexState>>>,
+    pub(super) requirements: Mutex<HashMap<String, super::registration::Requirements>>,
     rerank: RwLock<RerankAdapters>,
     rerank_settings: RerankSettings,
 }
@@ -44,10 +42,8 @@ impl AdapterRegistry {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub(crate) fn embedding_adapter(&self, name: &str) -> Option<Arc<dyn EmbeddingAdapter>> {
-        self.embedding()
-            .get(name)
-            .map(|(adapter, _)| adapter.clone())
+    pub(crate) fn embedding_adapter(&self, name: &str) -> Option<CheckedAdapter> {
+        self.embedding().get(name).cloned()
     }
 
     pub(crate) fn rerank(&self) -> RwLockReadGuard<'_, RerankAdapters> {

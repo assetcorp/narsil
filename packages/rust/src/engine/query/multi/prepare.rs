@@ -5,9 +5,10 @@ use super::super::{
 };
 use super::cluster::ClusterIndex;
 use super::{
-    Control, IndexState, MergeOptions, MultiQuery, Ranking, SearchPlan, bad_field, guarded,
-    incompatible, invalid,
+    Control, IndexState, MergeOptions, MultiQuery, Ranking, SearchPlan, bad_field, incompatible,
+    invalid,
 };
+use crate::engine::index::guarded;
 use crate::{EmbeddingAdapter, Metric, QueryParams, Result, ScoringMode};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -39,7 +40,7 @@ impl Target {
             .fields
             .iter()
             .find(|(f, _)| f == field)?;
-        self.index.vectors.embedding_adapter()
+        self.index.vectors.embedding_adapter().map(|a| a.model)
     }
     fn compatible_vector(&self, other: &Self) -> bool {
         let (Some(a), Some(b)) = (&self.params.vector, &other.params.vector) else {

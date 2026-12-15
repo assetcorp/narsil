@@ -74,7 +74,6 @@ pub struct ClusterNodeConfig {
     pub controller: ControllerTiming,
     pub data: Option<DataNodeConfig>,
     pub embedding_adapters: BTreeMap<String, Arc<dyn EmbeddingAdapter>>,
-    /// How often the node writes its registration again.
     pub heartbeat_interval_ms: u64,
     pub in_flight_write_fraction: f64,
     pub query: ClusterQueryConfig,
