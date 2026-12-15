@@ -1,3 +1,18 @@
+## 0.3.2 (2026-12-15)
+
+### 🚀 Features
+
+- **embeddings:** choose vector length per index and share cluster query embeddings ([52612754d](https://github.com/assetcorp/narsil/commit/52612754d))
+
+### 🩹 Fixes
+
+- **embeddings:** limit batch call failures to the submitted documents ([2c7d86886](https://github.com/assetcorp/narsil/commit/2c7d86886))
+- **engine:** isolate embedding failures and retain closed index length requirements ([d3b9a8d34](https://github.com/assetcorp/narsil/commit/d3b9a8d34))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.3.1 (2026-12-13)
 
 This was a version bump only for narsil-python-engine to align it with other projects, there were no code changes.
