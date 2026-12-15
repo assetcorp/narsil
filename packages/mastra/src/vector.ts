@@ -132,7 +132,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
   /**
    * Creates an index for vectors of one dimension. When an index of that name
    * already exists with the same dimension, it keeps that index and logs a
-   * warning for a different metric or a missing metadata key.
+   * warning for a different metric, a missing metadata key, or another key type.
    *
    * @param params - The index name, the dimension, the metric (`cosine` by
    * default), and the metadata keys that filters test.

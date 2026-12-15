@@ -237,6 +237,10 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
       const widerError = await failureOf(() => corrected.addVectors(wider, textPages))
       expect(narsilCode(widerError)).toBe('VECTOR_DIMENSION_MISMATCH')
       expect(widerError instanceof Error ? widerError.message : '').toContain("dropIndex('first-passages')")
+      const euclidean = new NarsilVectorStore(embeddings, { ...numbered, metric: 'euclidean' })
+      const metricError = await failureOf(() => euclidean.addVectors(vectors, documents))
+      expect(narsilCode(metricError)).toBe('CONFIG_INVALID')
+      expect(metricError instanceof Error ? metricError.message : '').toContain('euclidean')
       expect(await storedDocuments(target.engine, 'first-passages')).toEqual([])
 
       await target.narsil.dropIndex('first-passages')

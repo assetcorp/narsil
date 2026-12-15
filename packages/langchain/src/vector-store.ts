@@ -30,7 +30,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { maximalMarginalRelevance } from '@langchain/core/utils/math'
 import { type MaxMarginalRelevanceSearchOptions, VectorStore } from '@langchain/core/vectorstores'
 import { DEFAULT_MMR_FETCH_K, DEFAULT_MMR_LAMBDA, VECTOR_STORE_TYPE } from './constants'
-import { requireMatchingEmptyIndex } from './empty-index'
+import { requireMatchingEmptyIndex, type StoreSettings } from './empty-index'
 import { type NarsilMetadataFilter, storedFilterOf } from './filter'
 import { dimensionOfFirst, documentRecords, idsOfDocuments } from './records'
 
@@ -113,6 +113,7 @@ export class NarsilVectorStore extends VectorStore {
   readonly #layouts: LayoutCache
   readonly #writes = new IndexWriteQueue()
   readonly #metadataSchema: SchemaDefinition
+  readonly #settings: StoreSettings
   readonly #maxRequestBytes: number
 
   /**
@@ -131,6 +132,10 @@ export class NarsilVectorStore extends VectorStore {
     this.indexName = requireIndexName(args.indexName)
     this.metric = requireMetric(args.metric)
     this.#metadataSchema = requireMetadataSchema(args.metadataSchema)
+    this.#settings = {
+      chosenMetric: args.metric === undefined ? undefined : this.metric,
+      metadataSchema: this.#metadataSchema,
+    }
     this.#maxRequestBytes = requireMaxRequestBytes(args.maxRequestBytes)
     this.#layouts = new LayoutCache(this.#target)
   }
@@ -169,8 +174,9 @@ export class NarsilVectorStore extends VectorStore {
    * @returns The id of each document, generated where neither gives one.
    * @throws A `NarsilError` with `VECTOR_DIMENSION_MISMATCH` for a vector whose
    * length differs from the index's dimension, before anything is written. An
-   * empty index whose declared metadata keys differ from this store's raises
-   * `CONFIG_INVALID`, which asks for the index to be dropped first.
+   * empty index whose declared metadata keys, or whose metric where this store
+   * sets one, differ from this store's raises `CONFIG_INVALID`, which asks for
+   * the index to be dropped first.
    */
   async addVectors(
     vectors: number[][],
@@ -192,7 +198,7 @@ export class NarsilVectorStore extends VectorStore {
         createdHere = await this.#createIndex(dimension)
       }
       const layout = existing ?? (await this.#layouts.fresh(this.indexName))
-      if (!createdHere) await requireMatchingEmptyIndex(this.#target, layout, vectors, this.#metadataSchema)
+      if (!createdHere) await requireMatchingEmptyIndex(this.#target, layout, vectors, this.#settings)
       const records = documentRecords(layout, vectors, documents, ids)
       await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
       return ids
