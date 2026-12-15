@@ -9,12 +9,6 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/narsilerr"
 )
 
-// Open loads the closed index called indexName from its saved checkpoint and
-// write-ahead log, so the next call on it runs at once. It also clears a
-// failure that an earlier reopen left on the index, so a caller can retry an
-// index in the reopen-failed state. Opening an index that is already open
-// does nothing. It returns CodeIndexNotFound for an unknown name and the
-// recovery code of the load when the saved files cannot be read.
 func (n *Narsil) Open(ctx context.Context, indexName string) error {
 	leave, err := n.enter()
 	if err != nil {
@@ -42,12 +36,6 @@ func (n *Narsil) Open(ctx context.Context, indexName string) error {
 	}
 }
 
-// Close waits for the reads and writes running on the index called
-// indexName, saves a checkpoint of it, and releases its memory while keeping
-// its saved files, so ListIndexes reports it as closed. The next call that
-// reads or writes the index loads it again. Closing a closed index does
-// nothing. It returns CodeIndexNotFound for an unknown name and
-// CodeConfigInvalid when the engine has no durability to reopen it from.
 func (n *Narsil) Close(ctx context.Context, indexName string) error {
 	leave, err := n.enter()
 	if err != nil {

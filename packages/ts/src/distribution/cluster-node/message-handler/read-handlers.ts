@@ -14,6 +14,7 @@ import { refuseEncodeWithoutRoom } from '../memory/answer-room'
 import { wireParamsToLocal } from '../query-conversion'
 import { localCountAnswer } from '../reads/count-answer'
 import { listLocalPage } from '../reads/local-list-page'
+import { requireQueryCopy } from '../request-identity'
 import { refuseUnservedRead } from './read-refusal'
 import type { DataNodeHandlerDeps } from './types'
 
@@ -70,6 +71,7 @@ export async function handlePreflight(
   deps: DataNodeHandlerDeps,
 ): Promise<void> {
   const payload = validatePreflightPayload(decodeRequestPayload(message.payload, message.type))
+  const indexUuid = await requireQueryCopy(deps, payload.indexName, payload.indexUuid)
   await refuseUnservedRead(deps, payload.indexName, payload.partitionIds, 'query')
   const params = wireParamsToLocal(payload.params)
   const result = await deps.analysisView.answerAt(payload.indexName, payload.params.analysisGeneration ?? 0, () =>
@@ -78,6 +80,7 @@ export async function handlePreflight(
       params,
       payload.partitionIds,
       payload.params.indexBm25 ?? undefined,
+      indexUuid,
     ),
   )
 

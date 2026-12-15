@@ -34,8 +34,6 @@ fn read_into(data: &mut dyn Read, limit: u64, bytes: &mut Vec<u8>) -> Result<()>
         .map_err(read_failure)
 }
 
-/// Reads a release 0.3 snapshot file whose first bytes `head` holds, refusing a file above the file size limit, a
-/// file that ends before the payload that its header declares, and bytes after that payload.
 pub(super) fn read_earlier_file(head: Vec<u8>, data: &mut dyn Read) -> Result<Vec<u8>> {
     let mut bytes = head;
     let header_rest = (HEADER_BYTES as u64).saturating_sub(bytes.len() as u64);
@@ -141,9 +139,6 @@ fn stage_built(prepared: &PreparedIndex, staging: &Staging<'_>) -> Result<Segmen
     Ok(checkpoint.manifest)
 }
 
-/// Restores the index snapshot that the snapshot operation of engine 0.3.0 returned: inserts its documents and
-/// vectors as new writes under the index's analysis, then, for a durable engine, saves the result as a
-/// checkpoint of the current layout and loads the index from it, as every Narsil engine restores such a file.
 pub(super) fn restore_earlier(
     engine: &EngineInner,
     name: &str,

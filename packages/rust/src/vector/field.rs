@@ -194,8 +194,6 @@ pub(crate) struct Writer {
     pub(crate) placing: Option<Placing>,
 }
 
-/// The ordinals that a build places in `graph` while the writer lock stays free, sorted, so that a write in that
-/// time keeps each one's vector and code until the build can tombstone it.
 pub(crate) struct Placing {
     pub(crate) graph: Arc<GraphTables>,
     pub(crate) ordinals: Vec<u32>,
@@ -213,7 +211,6 @@ impl Placing {
 }
 
 impl Writer {
-    /// Reports whether a build is placing `ordinal` in a graph that this field still holds.
     pub(crate) fn is_placing(&self, ordinal: u32) -> bool {
         self.placing.as_ref().is_some_and(|placing| {
             placing.ordinals.binary_search(&ordinal).is_ok()

@@ -49,7 +49,6 @@ pub(crate) fn decode_marker_slot(data: &[u8], slot_index: usize) -> Option<Commi
         .then_some(state)
 }
 
-/// Returns the valid slot with the highest write sequence, and its index.
 pub(crate) fn read_commit_marker(data: &[u8]) -> Option<(CommitMarker, usize)> {
     let mut best: Option<(CommitMarker, usize)> = None;
     for slot_index in 0..COMMIT_MARKER_SLOTS {

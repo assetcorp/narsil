@@ -99,8 +99,6 @@ impl PartitionCopy {
     }
 }
 
-/// What an index records as a cluster copy beside its documents: its UUID, the partitions that the node holds,
-/// and the position, term history, and write records of each partition. A standalone index holds none of it.
 pub(crate) struct ReplicatedCopy {
     pub(crate) uuid: String,
     held: Mutex<Option<Vec<u32>>>,
@@ -174,8 +172,6 @@ impl ReplicatedCopy {
         }
     }
 
-    /// Returns the copy that `checkpoint` records, which recovery extends with each entry that it replays. The copy
-    /// reads the write record of a document that no replayed entry wrote from the segment that saved it.
     pub(crate) fn loaded(
         index: &IndexState,
         uuid: String,
@@ -236,8 +232,6 @@ impl ReplicatedCopy {
         guarded(held).note(entry.operation, &entry.document_id, record);
     }
 
-    /// Returns what a checkpoint records for a partition whose write-ahead log reaches `logged`, or zero where the
-    /// engine keeps no such log, with the term history that the copy holds up to that position.
     pub(crate) fn checkpointed(&self, partition: u32, logged: u64) -> Option<PartitionCheckpoint> {
         let copy = guarded(self.partitions.get(partition as usize)?);
         Some(PartitionCheckpoint {
@@ -248,8 +242,6 @@ impl ReplicatedCopy {
         })
     }
 
-    /// Returns the write record of each document of a segment payload, zero where the copy holds none, reading a
-    /// record that the copy no longer holds in memory from the segment of `snapshot` that saved it.
     pub(crate) fn records_of(
         &self,
         partition: u32,
@@ -273,8 +265,6 @@ impl ReplicatedCopy {
         Ok(Some(saved))
     }
 
-    /// Returns the write record of each live document of `entries`, in the order in which a merge numbers them.
-    /// The partition's state stays unlocked while an ID is read from a file.
     pub(crate) fn records_of_live(
         &self,
         partition: u32,

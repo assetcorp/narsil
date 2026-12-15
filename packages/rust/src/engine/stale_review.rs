@@ -8,7 +8,6 @@ use super::events::{NarsilEvent, WorkStatus};
 use super::index::IndexState;
 use crate::error::{ErrorCode, NarsilError, Result, instance_shut_down};
 
-/// Rebuilds the stale terms of one index when the program runs it, from any thread and at any later time.
 #[derive(Clone)]
 pub struct StaleRebuild {
     engine: Weak<EngineInner>,
@@ -25,16 +24,10 @@ impl std::fmt::Debug for StaleRebuild {
 }
 
 impl StaleRebuild {
-    /// Returns the index that this rebuild covers.
     pub fn index_name(&self) -> &str {
         &self.index_name
     }
 
-    /// Rebuilds the index's terms under the analysis that its settings give now, and returns once every partition
-    /// holds current terms, as [`crate::Narsil::rebuild_analysis`] does.
-    ///
-    /// Fails with `INSTANCE_SHUT_DOWN` once the engine has shut down or dropped, and otherwise as
-    /// [`crate::Narsil::rebuild_analysis`] does.
     pub fn run(&self) -> Result<()> {
         let Some(engine) = self.engine.upgrade() else {
             return Err(instance_shut_down());
@@ -43,8 +36,6 @@ impl StaleRebuild {
     }
 }
 
-/// The lock that each automatic rebuild holds, so that the engine rebuilds one stale index at a time and never
-/// holds two extra copies of terms at once.
 #[derive(Default)]
 pub(crate) struct RebuildQueue {
     turn: Mutex<()>,
@@ -104,9 +95,6 @@ fn rebuild_in_background(engine: &Arc<EngineInner>, names: Vec<String>) {
         });
 }
 
-/// Reports each stale index of `indexes` to the stale analysis listener, in order, and then rebuilds them on a
-/// background thread where the engine rebuilds automatically. An index with a recorded analysis change is left
-/// to that change, which rebuilds its terms as it finishes.
 pub(crate) fn review_stale(engine: &Arc<EngineInner>, indexes: Vec<Arc<IndexState>>) {
     let stale: Vec<Arc<IndexState>> = indexes
         .into_iter()

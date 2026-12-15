@@ -44,8 +44,6 @@ def _discard_cancelled_search(task: asyncio.Task[MultiResult]) -> None:
 
 
 class AsyncQuerySuggestions:
-    """This class gives the popular query suggestions of an :class:`AsyncNarsil` engine as coroutines."""
-
     __slots__ = ("_suggestions",)
 
     def __init__(self, suggestions: QuerySuggestions) -> None:
@@ -83,16 +81,6 @@ class AsyncQuerySuggestions:
 
 
 class AsyncNarsil:
-    """A Narsil engine for asyncio programs, where every operation is a coroutine.
-
-    The class makes each call on a worker thread of the event loop's default executor, and the engine releases the
-    interpreter lock while it works, so the event loop keeps serving other tasks. Open one with
-    ``await AsyncNarsil.open(config)``, or wrap an engine that you already hold with ``AsyncNarsil(engine)``. When
-    you cancel a call, the awaiting task receives ``asyncio.CancelledError`` at once. The engine stops scheduling
-    searches for a cancelled ``multi_query``. Other calls finish on their threads, so a cancelled insert can
-    store its document.
-    """
-
     __slots__ = ("_engine",)
 
     def __init__(self, engine: Narsil) -> None:

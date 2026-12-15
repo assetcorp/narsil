@@ -31,7 +31,6 @@ fn sextet(byte: u8) -> Option<u32> {
         .map(|place| place as u32)
 }
 
-/// Decodes padded base64 and returns `None` unless re-encoding the bytes gives back exactly `text`.
 pub(crate) fn decode_exact(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     if !bytes.len().is_multiple_of(4) {

@@ -194,18 +194,15 @@ impl EngineInner {
             .ok_or_else(|| index_not_found(name))
     }
 
-    /// Returns the index called `name` where it is open, without opening a closed one.
     pub(crate) fn open_index_named(&self, name: &str) -> Option<Arc<IndexState>> {
         self.indexes().get(name).cloned()
     }
 
-    /// Returns the index called `name` for a call, opening it again from its files where a close left it there.
     pub(crate) fn open_index(&self, name: &str) -> Result<Arc<IndexState>> {
         self.guard_shutdown()?;
         self.reach_index(name)
     }
 
-    /// Returns the ID of a document inserted without one: the engine's ID generator's, or a new UUID version 7.
     pub(crate) fn next_document_id(&self) -> Result<String> {
         match &self.settings.id_generator {
             Some(generator) => ids::generated_id(generator),
@@ -214,11 +211,6 @@ impl EngineInner {
     }
 }
 
-/// A search engine that holds indexes inside the calling process and searches them on Narsil's native core.
-///
-/// Every method takes `&self`, and the engine is `Send` and `Sync`, so threads share one engine through an
-/// [`Arc`]. A search never waits for a write: each search reads the partitions as they stood when it began, while
-/// the one writer of each index applies its changes in order.
 pub struct Narsil {
     inner: Arc<EngineInner>,
 }
@@ -230,7 +222,6 @@ impl Default for Narsil {
 }
 
 impl Narsil {
-    /// Returns an engine that holds no index and keeps everything in memory.
     pub fn new() -> Narsil {
         Narsil::with_durability(
             None,
@@ -270,8 +261,6 @@ impl Narsil {
         }
     }
 
-    /// Recovers every stored index, or with lifecycle limits records each one as closed until a call reaches it,
-    /// and then goes on with the work that a restart interrupted.
     fn recover_stored(&self) -> Result<()> {
         let engine = &self.inner;
         if let Some(durable) = &engine.durable {
@@ -291,21 +280,10 @@ impl Narsil {
         Ok(())
     }
 
-    /// Returns an engine that keeps its indexes as `config` says, after it recovers every index that the
-    /// durability directory or the persistence adapter holds.
-    ///
-    /// Fails with `CONFIG_INVALID` where the durability settings break a rule or where another engine holds the
-    /// directory, with `PERSISTENCE_SAVE_FAILED` where the engine cannot create or lock the directory, and with
-    /// `PERSISTENCE_LOAD_FAILED` where a stored file is damaged. Recovery fails with `CONFIG_INVALID` for an index whose stored settings give a tokenizer or a
-    /// stop word set by name, so open such a directory with [`Narsil::open_with`], which registers them first.
     pub fn open(config: NarsilConfig) -> Result<Narsil> {
         Narsil::open_with(config, |_| Ok(()))
     }
 
-    /// Returns an engine that keeps its indexes as `config` says, once `register` has added the tokenizers, stop
-    /// word sets, and adapters that the stored indexes give by name, and once every stored index has recovered.
-    ///
-    /// Fails with the first error that `register` returns, and otherwise as [`Narsil::open`] does.
     pub fn open_with(
         config: NarsilConfig,
         register: impl FnOnce(&Narsil) -> Result<()>,
@@ -337,20 +315,14 @@ impl Narsil {
         Ok(engine)
     }
 
-    /// Creates an index that later calls reach by `name`.
-    ///
-    /// Fails with `INDEX_ALREADY_EXISTS` where the engine holds an index of that name, and with a schema or
-    /// configuration code where `config` breaks a rule.
     pub fn create_index(&self, name: &str, config: IndexConfig) -> Result<()> {
         lifecycle::create_index(&self.inner, name, config)
     }
 
-    /// Drops the index called `name` and every document that it holds.
     pub fn drop_index(&self, name: &str) -> Result<()> {
         lifecycle::drop_index(&self.inner, name)
     }
 
-    /// Returns a summary of each index, in name order.
     pub fn list_indexes(&self) -> Vec<IndexInfo> {
         reads::list_indexes(&self.inner)
     }

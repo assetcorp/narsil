@@ -25,52 +25,18 @@ func (n *Narsil) resolveInsertID(document *model.Document, docID string) (string
 	return generated, schema.ValidateDocID(generated)
 }
 
-func (n *Narsil) embedOne(ctx context.Context, entry *indexEntry, working *model.Document) error {
-	if entry.config.Embedding == nil {
-		return nil
-	}
-	adapter := entry.boundEmbedder()
-	if adapter == nil {
-		return requireMappedVectors(working, entry.config.Embedding, entry.embeddingName)
-	}
-	return embedDocument(ctx, working, entry.config.Embedding, adapter)
-}
-
-func (n *Narsil) prepareOne(ctx context.Context, entry *indexEntry, working *model.Document) (persist.Write, error) {
-	if err := schema.RequireDocument(working); err != nil {
+func (entry *indexEntry) prepareOne(working *model.Document) (persist.Write, error) {
+	if err := requireFieldsOf(entry, working); err != nil {
 		return persist.Write{}, err
 	}
-	if len(entry.config.Required) > 0 {
-		if err := schema.ValidateRequiredFields(working, entry.config.Required); err != nil {
+	if config := entry.config.Embedding; config != nil {
+		if err := requireMappedVectors(working, config, entry.embeddingName); err != nil {
 			return persist.Write{}, err
 		}
-	}
-	if err := n.embedOne(ctx, entry, working); err != nil {
-		return persist.Write{}, err
 	}
 	return entry.prepared(working)
 }
 
-// Insert adds document to the index called indexName and returns its ID.
-// The ID is docID when it is not empty, the "id" string inside the document
-// otherwise, and a generated UUID version 7 when neither is set. The engine
-// reads the document once, before it embeds or normalises a separate copy, so
-// the caller's document keeps its contents and a later Set on it changes
-// nothing that the engine stored. A plugin receives that copy and may change
-// it, and a key that a plugin adds is stored after the others. It returns
-// CodeDocAlreadyExists for an ID in use, CodeDocValidationFailed or a schema
-// code for a nil document or one that the schema refuses,
-// CodePartitionCapacityExceeded for a full index, and an embedding code when
-// the embedding adapter fails.
-//
-// The engine calls the embedding adapter while it holds no lock on the index,
-// so the adapter can query or restore that index. When a restore replaces the
-// index during the call, the document goes whole to the restored index, and
-// the engine embeds it again first when the restored index has another
-// adapter. The write returns CodeWorkerBusy once restores have changed the
-// adapter after each of three embeddings. Update, InsertBatch, and
-// UpdateBatch embed the same way, and InsertBatch writes each chunk of 1,000
-// documents whole to one index.
 func (n *Narsil) Insert(ctx context.Context, indexName string, document *Document, docID string, options InsertOptions) (string, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -107,7 +73,7 @@ func (n *Narsil) Insert(ctx context.Context, indexName string, document *Documen
 		return "", err
 	}
 	defer reservation.Release()
-	write, err := n.prepareOne(ctx, entry, insert.Document)
+	write, err := entry.prepareOne(insert.Document)
 	if err != nil {
 		return "", err
 	}
@@ -156,12 +122,6 @@ func (n *Narsil) applyInsertLocked(ctx context.Context, entry *indexEntry, write
 	return commit, failures[0]
 }
 
-// Update replaces the stored document under docID in the index called
-// indexName with document, which it reads once as Insert does. A value that
-// came from Get and that the caller left alone keeps its stored bytes. It
-// returns CodeDocNotFound when no document holds that ID,
-// CodeDocValidationFailed when the "id" inside the document names another ID, and
-// the same validation and embedding codes as Insert.
 func (n *Narsil) Update(ctx context.Context, indexName string, docID string, document *Document, options WriteOptions) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -233,7 +193,7 @@ func (n *Narsil) replaceDocument(ctx context.Context, entry *indexEntry, release
 		return entry, release, nil, persist.Write{}, err
 	}
 	defer reservation.Release()
-	write, err := n.prepareOne(ctx, entry, update.NewDocument)
+	write, err := entry.prepareOne(update.NewDocument)
 	if err != nil {
 		return entry, release, nil, persist.Write{}, err
 	}
@@ -269,8 +229,6 @@ func (n *Narsil) applyUpdateLocked(ctx context.Context, entry *indexEntry, write
 	return commit, failures[0]
 }
 
-// Remove deletes the document under docID from the index called indexName.
-// It returns CodeDocNotFound when no document holds that ID.
 func (n *Narsil) Remove(ctx context.Context, indexName string, docID string, options WriteOptions) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -318,10 +276,6 @@ func (n *Narsil) applyRemoveLocked(ctx context.Context, entry *indexEntry, docID
 	return commit, failures[0]
 }
 
-// WaitForWrites returns once every write that the index called indexName
-// acknowledged is visible to queries. The engine applies a write before it
-// acknowledges it, except during a rebalance, which queues writes until the
-// new partitions answer, so the call waits for that queue alone.
 func (n *Narsil) WaitForWrites(ctx context.Context, indexName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

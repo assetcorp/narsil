@@ -92,9 +92,6 @@ fn any_field(_: &Marker<'_>, _: usize) -> bool {
     true
 }
 
-/// Marks, in each segment, the documents that a keyword search would score, without scoring them: the bitset
-/// holds the same documents that the native core collects for the query. Where `filters` holds the filter's bitset
-/// over each segment, the bitsets hold the documents that it accepts alone.
 pub(crate) fn match_partition(
     snapshot: &PartitionSnapshot,
     query: &KeywordQuery<'_>,

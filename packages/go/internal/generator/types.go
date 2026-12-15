@@ -24,15 +24,13 @@ type variant struct {
 }
 
 type unionPlan struct {
-	name        string
-	description string
-	variants    []variant
+	name     string
+	variants []variant
 }
 
 type stringPlan struct {
-	name        string
-	description string
-	values      []string
+	name   string
+	values []string
 }
 
 type planner struct {
@@ -205,7 +203,7 @@ func (p *planner) planVariants(t *typeRef, owner string) []variant {
 	return variants
 }
 
-func (p *planner) unionType(t *typeRef, name, description string) string {
+func (p *planner) unionType(t *typeRef, name string) string {
 	variants := p.planVariants(t, name)
 	if len(variants) == 1 {
 		single := variants[0]
@@ -217,7 +215,7 @@ func (p *planner) unionType(t *typeRef, name, description string) string {
 	if owner, clash := p.taken[name]; clash {
 		failf("The union %s would take the Go name of the schema %s", name, owner)
 	}
-	p.unions[name] = &unionPlan{name: name, description: description, variants: variants}
+	p.unions[name] = &unionPlan{name: name, variants: variants}
 	p.unionList = append(p.unionList, name)
 	return name
 }
@@ -249,7 +247,7 @@ func (p *planner) goType(t *typeRef, hint string) string {
 		if name == "" {
 			name = exportedName(hint)
 		}
-		return p.unionType(t, name, "")
+		return p.unionType(t, name)
 	case kindNullable:
 		return p.elementType(t, hint)
 	}
@@ -338,7 +336,7 @@ func (p *planner) aliasPlan(def *definition) (string, *stringPlan) {
 	switch alias.kind {
 	case kindLiteral:
 		if literalKind(alias) == "string" {
-			return "string", &stringPlan{name: name, description: def.description, values: stringLiterals(alias)}
+			return "string", &stringPlan{name: name, values: stringLiterals(alias)}
 		}
 	case kindUnion:
 		variants := p.planVariants(alias, name)
@@ -349,10 +347,10 @@ func (p *planner) aliasPlan(def *definition) (string, *stringPlan) {
 					values = append(values, stringLiterals(option)...)
 				}
 			}
-			return "string", &stringPlan{name: name, description: def.description, values: values}
+			return "string", &stringPlan{name: name, values: values}
 		}
 		if len(variants) > 1 {
-			p.unions[name] = &unionPlan{name: name, description: def.description, variants: variants}
+			p.unions[name] = &unionPlan{name: name, variants: variants}
 			p.unionList = append(p.unionList, name)
 			return "union", nil
 		}

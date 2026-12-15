@@ -8,8 +8,6 @@ use super::files::DurableDirectory;
 use super::log_reader::list_segments;
 use super::sync_files::{HistorySegment, PublishedSnapshot, list_history};
 
-/// How much history a synced index keeps: segments moved in no longer ago than `max_age_ms`, holding no more
-/// than `max_bytes` in all.
 pub(crate) struct HistoryLimits {
     pub(crate) max_age_ms: u64,
     pub(crate) max_bytes: u64,
@@ -25,7 +23,6 @@ fn entry_bytes(name: &str, size: u64) -> u64 {
     tar_entry_headers(name, size).len() as u64 + size + tar_padding(size).len() as u64
 }
 
-/// Returns the length of the snapshot archive of a published snapshot, which a device downloads.
 pub(crate) fn published_archive_bytes(published: &PublishedSnapshot, index_name: &str) -> u64 {
     let prefix = format!("{index_name}/");
     let mut total = entry_bytes(ARCHIVE_CONFIG_ENTRY, published.config.len() as u64)
@@ -95,12 +92,6 @@ fn next_to_delete(
     (moved_at_ms < oldest_kept || total_bytes > limits.max_bytes).then_some(partition_id)
 }
 
-/// Deletes the oldest history segment of an index, oldest first, while one is older than the age limit or the
-/// history holds more bytes than the byte limit, and returns how many it deleted.
-///
-/// Where `publish` is given, before it deletes a segment that holds an entry above the published snapshot's last
-/// sequence number for that partition, or any segment while the index has no published snapshot, it calls
-/// `publish` once, so that a device that falls behind the history can still start from the published snapshot.
 pub(crate) fn enforce_history_limits(
     directory: &DurableDirectory,
     index_name: &str,

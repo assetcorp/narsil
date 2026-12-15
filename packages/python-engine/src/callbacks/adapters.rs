@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use narsil::{
     AdapterError, EmbeddingAdapter, EmbeddingPurpose, ErrorCode, NarsilError, RerankAdapter,
+    collect_embeddings,
 };
 use pyo3::prelude::*;
 
@@ -25,6 +26,7 @@ fn boxed(error: NarsilError) -> AdapterError {
 pub(crate) struct PythonEmbeddingAdapter {
     object: Retained,
     dimensions: usize,
+    min_dimensions: usize,
     batches: bool,
     subject: String,
 }
@@ -54,6 +56,31 @@ impl PythonEmbeddingAdapter {
             .ok_or_else(|| {
                 config_invalid(format!("{path} must be a whole number of at least 1"))
             })?;
+        let min_dimensions = match object.getattr("min_dimensions") {
+            Ok(value) => whole_of(&value, &format!("{label}.min_dimensions"))
+                .ok()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| (1..=dimensions).contains(n))
+                .ok_or_else(|| {
+                    NarsilError::new(
+                        ErrorCode::EMBEDDING_CONFIG_INVALID,
+                        format!(
+                            "{label}.min_dimensions must be a whole number from 1 to {dimensions}"
+                        ),
+                    )
+                })?,
+            Err(error)
+                if error.is_instance_of::<pyo3::exceptions::PyAttributeError>(object.py()) =>
+            {
+                dimensions
+            }
+            Err(_) => {
+                return Err(NarsilError::new(
+                    ErrorCode::EMBEDDING_CONFIG_INVALID,
+                    format!("Cannot read {label}.min_dimensions"),
+                ));
+            }
+        };
         let batches = object
             .getattr("embed_batch")
             .map(|batch| batch.is_callable())
@@ -61,6 +88,7 @@ impl PythonEmbeddingAdapter {
         Ok(Arc::new(PythonEmbeddingAdapter {
             object: Retained::new(object),
             dimensions,
+            min_dimensions,
             batches,
             subject: format!("The embedding adapter {label}"),
         }))
@@ -70,6 +98,10 @@ impl PythonEmbeddingAdapter {
 impl EmbeddingAdapter for PythonEmbeddingAdapter {
     fn dimensions(&self) -> usize {
         self.dimensions
+    }
+
+    fn min_dimensions(&self) -> usize {
+        self.min_dimensions
     }
 
     fn embed(&self, input: &str, purpose: EmbeddingPurpose) -> Result<Vec<f32>, AdapterError> {
@@ -90,10 +122,7 @@ impl EmbeddingAdapter for PythonEmbeddingAdapter {
         purpose: EmbeddingPurpose,
     ) -> Result<Vec<Vec<f32>>, AdapterError> {
         if !self.batches {
-            return inputs
-                .iter()
-                .map(|input| self.embed(input, purpose))
-                .collect();
+            return collect_embeddings(inputs.iter().map(|input| self.embed(input, purpose)));
         }
         let reentry = self.object.awaited_by_engine();
         call_python(ErrorCode::EMBEDDING_FAILED, &self.subject, reentry, |py| {
@@ -103,13 +132,18 @@ impl EmbeddingAdapter for PythonEmbeddingAdapter {
                 .call_method1("embed_batch", (inputs.to_vec(), purpose_name(purpose)))?;
             let label = "the list that embed_batch returned";
             let vectors = items_of(&vectors, label)?;
-            let mut embedded = Vec::with_capacity(vectors.len());
-            for (at, vector) in vectors.iter().enumerate() {
-                embedded.push(floats_of(vector, &format!("{label}[{at}]"))?);
-            }
-            Ok(embedded)
+            Ok(collect_embeddings(vectors.iter().enumerate().map(
+                |(at, vector)| {
+                    floats_of(vector, &format!("{label}[{at}]")).map_err(|error| {
+                        boxed(NarsilError::new(
+                            ErrorCode::EMBEDDING_FAILED,
+                            error.message(),
+                        ))
+                    })
+                },
+            )))
         })
-        .map_err(boxed)
+        .map_err(boxed)?
     }
 }
 

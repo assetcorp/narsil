@@ -63,13 +63,6 @@ def _read_query_response(status: int, content: bytes, url: str) -> SearchRespons
 
 
 class QdrantDriver:
-    """Dedicated vector database. The shared dense vectors are indexed in HNSW; the
-    keyword side of hybrid is the BM25 sparse vectors that Qdrant computes, which the server
-    derives from the raw document and query text through its `qdrant/bm25` model
-    and weights with server-side IDF, fused with the dense results by Reciprocal
-    Rank Fusion through the Query API. HNSW is forced on (low full-scan threshold)
-    so the comparison measures the index, not a brute-force fallback."""
-
     def __init__(self, engine: EngineConfig, bm25: BM25Params) -> None:
         self.name = engine.name
         self.run_tag = engine.run_tag
@@ -92,10 +85,6 @@ class QdrantDriver:
         self._client = build_client(engine.url)
 
     def set_vector_profile(self, profile: str) -> None:
-        """Adopts a profile the driver did not itself create the collection under, so
-        a load-generator process searching a collection another process built asks for
-        the same precision the run tuned to."""
-
         self._vector_profile = profile
 
     def set_rescore_oversample(self, value: float | None) -> None:
@@ -267,9 +256,6 @@ class QdrantDriver:
         return {"index_size_bytes": None, "raw": response.json().get("result", {})}
 
     def build_identity(self) -> dict | None:
-        """Qdrant's root endpoint reports its version and the git commit it was
-        built from (which can be null on some builds). A failure degrades to None."""
-
         try:
             response = self._client.get("/")
             if not response.is_success:

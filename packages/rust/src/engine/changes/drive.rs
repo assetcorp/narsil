@@ -15,18 +15,11 @@ fn same_partitions(left: &TextLayout, right: &TextLayout) -> bool {
             .all(|(left, right)| Arc::ptr_eq(left, right))
 }
 
-/// Applies the writes that arrived since its last call to the new partitions, and fails where the rebuild can no
-/// longer switch.
 pub(crate) type KeepCurrent<'a> = dyn FnMut() -> Result<(), SwitchFailure> + 'a;
 
-/// Waits before the switch for as long as the caller holds the new partitions aside, calling the function that it
-/// receives to keep them current, and fails where the held change ends without a switch.
 pub(crate) type HoldBeforeSwitch<'a> =
     dyn Fn(&mut KeepCurrent<'_>) -> Result<(), SwitchFailure> + 'a;
 
-/// The hooks of one rebuild: the progress of its bulk build, the error that ends it where the index's partitions
-/// changed under it, the wait that holds its new partitions aside before the switch, and the switch that its new
-/// partitions go through while the write lock is held.
 pub(crate) struct DriveHooks<'a> {
     pub(crate) progress: &'a mut dyn FnMut(usize),
     pub(crate) interrupted: &'a dyn Fn() -> NarsilError,
@@ -58,9 +51,6 @@ fn apply_since_last<'a>(
     }
 }
 
-/// Builds new partitions from the index's documents while searches keep reading the old ones and writes keep
-/// reaching them, applies every document that a write touched meanwhile, and switches to the new partitions once
-/// the writes left to apply are few enough to apply under the write lock.
 pub(crate) fn rebuild_and_switch(
     rebuild: &Rebuild<'_>,
     hooks: DriveHooks<'_>,

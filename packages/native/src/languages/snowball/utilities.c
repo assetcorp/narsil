@@ -1,25 +1,9 @@
-/*
- * Copied from runtime/utilities.c by the Snowball compiler 3.1.1, with each symbol widened to a
- * UTF-16 code unit so that the stemmer reads the same units as the TypeScript stemmer.
- *
- * Each malloc and realloc call goes through core_allocate and core_reallocate in src/allocation.h, so that the
- * allocation-failure test in packages/native/test can refuse it.
- *
- * Snowball is BSD-3-Clause, copyright (c) 2001, Dr Martin Porter and contributors. The NOTICE file at the root
- * of the repository carries the licence. Source from https://github.com/snowballstem/snowball.git at
- * 6772636350acfd63797e8cd24ff86c70fd2df6fc, verified against https://github.com/snowballstem/snowball-data.git at
- * a0ec0d0a2839ec885878868de20fcb63209d92b0.
- *
- * packages/ts/snowball/build.ts writes this file, so regenerate it with that script.
- */
-
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wcast-align"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #endif
 
 #include "../../allocation.h"
-
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,11 +28,6 @@
 
 #define HEAD (2 * sizeof(int))
 
-/* Note that sizeof(symbol) should divide HEAD without remainder, otherwise
- * there is an alignment problem.
- *
- * We support C90 here so use a typedef trick instead of static_assert.
- */
 typedef int sizeof_symbol_divides_head[(HEAD % sizeof(symbol) == 0) ? 1 : -1];
 
 #define CREATE_SIZE 31
@@ -69,25 +48,15 @@ extern void lose_s(symbol * p) {
     free((char *) p - HEAD);
 }
 
-/*
-   new_p = skip_utf8(p, c, l, n); skips n characters forwards from p + c.
-   new_p is the new position, or -1 on failure (if c would be > l).
-
-   Caller ensures n >= 0.
-
-   -- used to implement hop and next in the utf8 case.
-*/
-
 extern int skip_utf8(const symbol * p, int c, int limit, int n) {
     int b;
     for (; n > 0; n--) {
         if (c >= limit) return -1;
         b = p[c++];
-        if (b >= 0xC0) {   /* 1100 0000 */
+        if (b >= 0xC0) {
             while (c < limit) {
                 b = p[c];
                 if (b >= 0xC0 || b < 0x80) break;
-                /* break unless b is 10------ */
                 c++;
             }
         }
@@ -95,24 +64,15 @@ extern int skip_utf8(const symbol * p, int c, int limit, int n) {
     return c;
 }
 
-/*
-   new_p = skip_b_utf8(p, c, lb, n); skips n characters backwards from p + c - 1
-   new_p is the new position, or -1 on failure (if c would be < lb).
-
-   Caller ensures n >= 0.
-
-   -- used to implement hop and next in the utf8 case.
-*/
-
 extern int skip_b_utf8(const symbol * p, int c, int limit, int n) {
     int b;
     for (; n > 0; n--) {
         if (c <= limit) return -1;
         b = p[--c];
-        if (b >= 0x80) {   /* 1000 0000 */
+        if (b >= 0x80) {
             while (c > limit) {
                 b = p[c];
-                if (b >= 0xC0) break; /* 1100 0000 */
+                if (b >= 0xC0) break;
                 c--;
             }
         }
@@ -120,23 +80,21 @@ extern int skip_b_utf8(const symbol * p, int c, int limit, int n) {
     return c;
 }
 
-/* Code for character groupings: utf8 cases */
-
 static int get_utf8(const symbol * p, int c, int l, int * slot) {
     int b0, b1, b2;
     if (c >= l) return 0;
     b0 = p[c++];
-    if (b0 < 0xC0 || c == l) {   /* 1100 0000 */
+    if (b0 < 0xC0 || c == l) {
         *slot = b0;
         return 1;
     }
     b1 = p[c++] & 0x3F;
-    if (b0 < 0xE0 || c == l) {   /* 1110 0000 */
+    if (b0 < 0xE0 || c == l) {
         *slot = (b0 & 0x1F) << 6 | b1;
         return 2;
     }
     b2 = p[c++] & 0x3F;
-    if (b0 < 0xF0 || c == l) {   /* 1111 0000 */
+    if (b0 < 0xF0 || c == l) {
         *slot = (b0 & 0xF) << 12 | b1 << 6 | b2;
         return 3;
     }
@@ -148,19 +106,19 @@ static int get_b_utf8(const symbol * p, int c, int lb, int * slot) {
     int a, b;
     if (c <= lb) return 0;
     b = p[--c];
-    if (b < 0x80 || c == lb) {   /* 1000 0000 */
+    if (b < 0x80 || c == lb) {
         *slot = b;
         return 1;
     }
     a = b & 0x3F;
     b = p[--c];
-    if (b >= 0xC0 || c == lb) {   /* 1100 0000 */
+    if (b >= 0xC0 || c == lb) {
         *slot = (b & 0x1F) << 6 | a;
         return 2;
     }
     a |= (b & 0x3F) << 6;
     b = p[--c];
-    if (b >= 0xE0 || c == lb) {   /* 1110 0000 */
+    if (b >= 0xE0 || c == lb) {
         *slot = (b & 0xF) << 12 | a;
         return 3;
     }
@@ -169,7 +127,6 @@ static int get_b_utf8(const symbol * p, int c, int lb, int * slot) {
 }
 
 #ifdef SNOWBALL_COVERAGE
-/* The grouping number gets stored in a byte, clamped to 255. */
 static char grouping_seen[255];
 
 static void report_coverage(const unsigned char * s, int min, int max, int ch, const unsigned char * p, int w) {
@@ -178,13 +135,7 @@ static void report_coverage(const unsigned char * s, int min, int max, int ch, c
     int outof = 0;
     const unsigned char * loc = s + (max - min + 8) / 8;
     int grouping_number = *loc++;
-    /* Adjust ch be an offset from min if it's past the end of the range.  If
-     * we already subtracted min then this will condition will be false.  Only
-     * needed for the "out" case but the condition can never be true for the
-     * "in" case.
-     */
     if (ch > max) ch -= min;
-    /* Find the index of this character in the grouping. */
     for (j = 0; j != max - min; ++j) {
         if (s[j >> 3] & (0X1 << (j & 0X7))) {
             ++outof;
@@ -193,9 +144,6 @@ static void report_coverage(const unsigned char * s, int min, int max, int ch, c
     }
     if (grouping_number < (int)sizeof(grouping_seen) &&
         grouping_seen[grouping_number] == 0) {
-        /* Report every entry once, then unused cases will appear (and we can
-         * decrement each count when generating the coverage report).
-         */
         int k = 0;
         for (j = 0; j != max - min; ++j) {
             if (s[j >> 3] & (0X1 << (j & 0X7))) {
@@ -303,8 +251,6 @@ extern int out_grouping_b_U(struct SN_env * z, const unsigned char * s, int min,
     return 0;
 }
 
-/* Code for character groupings: non-utf8 cases */
-
 extern int in_grouping(struct SN_env * z, const unsigned char * s, int min, int max, int repeat) {
     do {
         int ch;
@@ -372,7 +318,6 @@ extern int eq_v_b(struct SN_env * z, const symbol * p) {
 }
 
 #ifdef SNOWBALL_COVERAGE
-/* Declare more entries than any real Snowball program will have. */
 static char among_seen[4096];
 #endif
 
@@ -396,9 +341,6 @@ extern int find_among(struct SN_env * z, const struct among * v, int v_size,
     int among_number = v[v_size].s_size;
     if (among_number < (int)sizeof(among_seen) &&
         among_seen[among_number] == 0) {
-        /* Report every entry once, then unused cases will appear (and we can
-         * decrement each count when generating the coverage report).
-         */
         int k;
         for (k = 0; k < v_size; ++k) {
             w = v + k;
@@ -407,10 +349,6 @@ extern int find_among(struct SN_env * z, const struct among * v, int v_size,
                 fprintf(stderr, "%s: among %d : %d of %d func-f '%.*s'\n", w[v_size].s, among_number, w[v_size].result, v_size, w->s_size, w->s);
             }
         }
-        /* If the among matches the empty string without a gating function then
-         * the "no match" case is impossible and so not useful to include in a
-         * coverage report.
-         */
         if (v[v_size * 2].s_size != -1) {
             fprintf(stderr, "%s: among %d no match\n", v[v_size * 2].s, among_number);
         }
@@ -420,7 +358,7 @@ extern int find_among(struct SN_env * z, const struct among * v, int v_size,
     while (1) {
         int k = i + ((j - i) >> 1);
         int diff = 0;
-        int common = common_i < common_j ? common_i : common_j; /* smaller */
+        int common = common_i < common_j ? common_i : common_j;
         w = v + k;
         {
             int i2; for (i2 = common; i2 < w->s_size; i2++) {
@@ -438,12 +376,8 @@ extern int find_among(struct SN_env * z, const struct among * v, int v_size,
             common_i = common;
         }
         if (j - i <= 1) {
-            if (i > 0) break; /* v->s has been inspected */
-            if (j == i) break; /* only one item in v */
-
-            /* - but now we need to go round once more to get
-               v->s inspected. This looks messy, but is actually
-               the optimal approach.  */
+            if (i > 0) break;
+            if (j == i) break;
 
             if (first_key_inspected) break;
             first_key_inspected = 1;
@@ -481,8 +415,6 @@ extern int find_among(struct SN_env * z, const struct among * v, int v_size,
     }
 }
 
-/* find_among_b is for backwards processing. Same comments apply */
-
 extern int find_among_b(struct SN_env * z, const struct among * v, int v_size,
                         int (*call_among_func)(struct SN_env*)) {
 
@@ -503,9 +435,6 @@ extern int find_among_b(struct SN_env * z, const struct among * v, int v_size,
     int among_number = v[v_size].s_size;
     if (among_number < (int)sizeof(among_seen) &&
         among_seen[among_number] == 0) {
-        /* Report every entry once, then unused cases will appear (and we can
-         * decrement each count when generating the coverage report).
-         */
         int k;
         for (k = 0; k < v_size; ++k) {
             w = v + k;
@@ -514,10 +443,6 @@ extern int find_among_b(struct SN_env * z, const struct among * v, int v_size,
                 fprintf(stderr, "%s: among %d : %d of %d func-f '%.*s'\n", w[v_size].s, among_number, w[v_size].result, v_size, w->s_size, w->s);
             }
         }
-        /* If the among matches the empty string without a gating function then
-         * the "no match" case is impossible and so not useful to include in a
-         * coverage report.
-         */
         if (v[v_size * 2].s_size != -1) {
             fprintf(stderr, "%s: among %d no match\n", v[v_size * 2].s, among_number);
         }
@@ -578,10 +503,6 @@ extern int find_among_b(struct SN_env * z, const struct among * v, int v_size,
     }
 }
 
-
-/* Increase the size of the buffer pointed to by p to at least n symbols.
- * On success, returns 0.  If insufficient memory, returns -1.
- */
 static int increase_size(symbol ** p, int n) {
     int new_size = n + 20;
     void * mem = core_reallocate((char *) *p - HEAD,
@@ -594,10 +515,6 @@ static int increase_size(symbol ** p, int n) {
     return 0;
 }
 
-/* to replace symbols between c_bra and c_ket in z->p by the
-   s_size symbols at s.
-   Returns 0 on success, -1 on error.
-*/
 extern SNOWBALL_ERR replace_s(struct SN_env * z, int c_bra, int c_ket, int s_size, const symbol * s)
 {
     int adjustment = s_size - (c_ket - c_bra);
@@ -628,7 +545,7 @@ static SNOWBALL_ERR slice_check(struct SN_env * z) {
     if (z->bra < 0 ||
         z->bra > z->ket ||
         z->ket > z->l ||
-        z->l > SIZE(z->p)) /* this line could be removed */
+        z->l > SIZE(z->p))
     {
 #if 0
         fprintf(stderr, "faulty slice operation:\n");

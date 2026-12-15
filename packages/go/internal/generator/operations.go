@@ -105,19 +105,11 @@ func (p *planner) renderParams(plan *operationPlan) string {
 	}
 	p.taken[name] = name
 	var out strings.Builder
-	out.WriteString(docComment("", name, "holds the query settings of "+plan.name+"."))
 	fmt.Fprintf(&out, "type %s struct {\n", name)
 	for _, prm := range plan.queryArgs {
 		goType := p.goType(prm.typ, plan.name+pascalWords(prm.jsonName))
 		if !prm.required && p.classOf(prm.typ) != classReference {
 			goType = "*" + goType
-		}
-		description := prm.description
-		if literal := stringChoices(prm.typ); literal != nil {
-			description = strings.TrimSpace(description + " " + oneOfText(literal.literals))
-		}
-		if description != "" {
-			out.WriteString(docComment("\t", "", description))
 		}
 		fmt.Fprintf(&out, "\t%s %s\n", exportedName(prm.jsonName), goType)
 	}
@@ -188,42 +180,11 @@ func pathExpression(op operation, args map[string]string) string {
 	return strings.Join(parts, " + ")
 }
 
-func (p *planner) operationComment(plan *operationPlan) string {
-	op := plan.op
-	block := &commentBlock{}
-	summary := strings.TrimSuffix(op.summary, ".")
-	block.paragraph(fmt.Sprintf("%s sends %s %s: %s.", plan.name, op.method, op.path, summary))
-	var params []string
-	for _, prm := range plan.pathArgs {
-		params = append(params, argumentName(prm.jsonName)+": "+prm.description)
-	}
-	if op.body != nil {
-		description := op.body.description
-		if description == "" && op.body.typ != nil && op.body.typ.kind == kindRef {
-			description = p.definition(op.body.typ.name).description
-		}
-		if description != "" {
-			params = append(params, "body: "+description)
-		}
-	}
-	if len(plan.queryArgs) > 0 {
-		params = append(params, "params: The query settings, each left out of the URL while it stays nil.")
-	}
-	block.list("Parameters:", params)
-	var answers []string
-	for _, a := range op.successes() {
-		answers = append(answers, fmt.Sprintf("HTTP %d: %s", a.status, a.description))
-	}
-	block.list("Answers:", answers)
-	return block.render("")
-}
-
 func (p *planner) renderOperation(op operation) string {
 	plan := p.planOperation(op)
 	var out strings.Builder
 	out.WriteString(p.renderParams(plan))
 	if plan.resultKind == "choice" {
-		out.WriteString(docComment("", plan.answerType, "holds the answer of "+plan.name+", in the field for the status that the server sent."))
 		fmt.Fprintf(&out, "type %s struct {\n", plan.answerType)
 		for _, a := range op.successes() {
 			goType := p.goType(a.typ, plan.name+"Answer")
@@ -231,7 +192,6 @@ func (p *planner) renderOperation(op operation) string {
 		}
 		out.WriteString("}\n\n")
 	}
-	out.WriteString(p.operationComment(plan))
 	args := map[string]string{}
 	signature := []string{"ctx context.Context"}
 	for _, prm := range plan.pathArgs {

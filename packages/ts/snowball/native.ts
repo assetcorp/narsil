@@ -31,47 +31,17 @@ export interface NativeSource {
   text: string
 }
 
-export interface NativeProvenance {
-  compilerVersion: string
-  compilerRepository: string
-  compilerCommit: string
-  dataRepository: string
-  dataCommit: string
-}
-
-const ALLOCATION_NOTE = ` *
- * Each malloc and realloc call goes through core_allocate and core_reallocate in src/allocation.h, so that the
- * allocation-failure test in packages/native/test can refuse it.
-`
-
-function banner(origin: string, provenance: NativeProvenance, allocates = false): string {
-  return `/*
- * ${origin} by the Snowball compiler ${provenance.compilerVersion}, with each symbol widened to a
- * UTF-16 code unit so that the stemmer reads the same units as the TypeScript stemmer.
-${allocates ? ALLOCATION_NOTE : ''} *
- * Snowball is BSD-3-Clause, copyright (c) 2001, Dr Martin Porter and contributors. The NOTICE file at the root
- * of the repository carries the licence. Source from ${provenance.compilerRepository} at
- * ${provenance.compilerCommit}, verified against ${provenance.dataRepository} at
- * ${provenance.dataCommit}.
- *
- * packages/ts/snowball/build.ts writes this file, so regenerate it with that script.
- */
-`
-}
-
-function withoutGeneratorBanner(source: string): string {
-  return source.replace(/^\/\* Generated from \S+ by Snowball \S+ - https:\/\/snowballstem\.org\/ \*\/\n\n?/, '')
-}
-
-function vendored(
-  name: string,
-  source: string,
-  origin: string,
-  provenance: NativeProvenance,
-  allocates = false,
-): NativeSource {
+function vendored(name: string, source: string): NativeSource {
   const quiet = name.endsWith('.c') ? `${VENDORED_WARNINGS}\n` : ''
-  return { name, text: `${banner(origin, provenance, allocates)}\n${quiet}${source}` }
+  const text = source
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, token =>
+      token.startsWith('/') ? ' ' : token,
+    )
+    .replace(/^[ \t]+\n/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimStart()
+  return { name, text: quiet + text }
 }
 
 export function nativeStemmerFile(language: string): string {
@@ -87,16 +57,15 @@ function throughCoreAllocation(name: string, source: string): string {
   return `${CORE_ALLOCATION_INCLUDE}\n\n${routed}`
 }
 
-export function nativeRuntime(compilerDirectory: string, provenance: NativeProvenance): NativeSource[] {
+export function nativeRuntime(compilerDirectory: string): NativeSource[] {
   return RUNTIME_FILES.map(name => {
     let source = readFileSync(join(compilerDirectory, 'runtime', name), 'utf-8')
     if (name === 'api.h') {
       if (!source.includes(NARROW_SYMBOL)) throw new Error('runtime/api.h no longer declares the symbol type')
       source = source.replace(NARROW_SYMBOL, WIDE_SYMBOL)
     }
-    const allocates = ALLOCATING_RUNTIME_FILES.has(name)
-    if (allocates) source = throughCoreAllocation(name, source)
-    return vendored(name, source, `Copied from runtime/${name}`, provenance, allocates)
+    if (ALLOCATING_RUNTIME_FILES.has(name)) source = throughCoreAllocation(name, source)
+    return vendored(name, source)
   })
 }
 
@@ -105,7 +74,6 @@ export function nativeStemmer(
   compiler: string,
   algorithmPath: string,
   scratch: string,
-  provenance: NativeProvenance,
 ): NativeSource[] {
   const output = join(scratch, `${language}-native`)
   mkdirSync(output, { recursive: true })
@@ -113,8 +81,7 @@ export function nativeStemmer(
   execFileSync(compiler, [algorithmPath, '-w', '-eprefix', `${language}_`, '-r', '.', '-o', join(output, stem)])
   return ['c', 'h'].map(extension => {
     const name = `${stem}.${extension}`
-    const source = withoutGeneratorBanner(readFileSync(join(output, name), 'utf-8'))
-    return vendored(name, source, `Generated from algorithms/${language}.sbl`, provenance)
+    return vendored(name, readFileSync(join(output, name), 'utf-8'))
   })
 }
 

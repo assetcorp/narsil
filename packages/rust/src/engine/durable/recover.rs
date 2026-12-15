@@ -57,9 +57,6 @@ fn replay_logs(
     })
 }
 
-/// Rebuilds one stored index: its settings from the metadata file, its documents and vectors from the newest
-/// checkpoint, and, under the log tier, every later write from the write-ahead log of each partition. The engine
-/// reports the rewrite of an index that an earlier release saved to the listeners of layout upgrades.
 pub(super) fn recover_index(
     engine: &EngineInner,
     backing: &Backing,
@@ -157,7 +154,6 @@ fn load_recovered(
     Ok(())
 }
 
-/// Recovers every index that the store holds, in name order, and adds each one to the engine.
 pub(crate) fn recover_indexes(
     engine: &EngineInner,
     backing: &Backing,
@@ -165,6 +161,7 @@ pub(crate) fn recover_indexes(
 ) -> Result<()> {
     for name in backing.index_names()? {
         if let Some(index) = recover_index(engine, backing, limits, &name)? {
+            crate::engine::registration::check_publication(engine, &index)?;
             engine.indexes_mut().insert(name, index);
         }
     }

@@ -7,7 +7,6 @@ use crate::ffi;
 use crate::native::status::refused_as;
 use crate::native::workspace::CoreWorkspace;
 
-/// The posting arrays that a request's pool lists point into.
 #[derive(Clone, Copy)]
 pub(crate) struct Pool<'a> {
     pub(crate) documents: &'a [u32],
@@ -15,7 +14,6 @@ pub(crate) struct Pool<'a> {
     pub(crate) fields: &'a [u16],
 }
 
-/// The per-field numbers of one segment's field table, in the layout that the native core reads.
 pub(crate) struct FieldScoring<'a> {
     pub(crate) searchable: Vec<u8>,
     pub(crate) partial_marks: Vec<u8>,
@@ -24,7 +22,6 @@ pub(crate) struct FieldScoring<'a> {
     pub(crate) lengths: Vec<&'a [u32]>,
 }
 
-/// The settings of one request that the planner leaves to the caller.
 pub(crate) struct Settings<'a> {
     pub(crate) terms: usize,
     pub(crate) capacity: u32,
@@ -35,7 +32,6 @@ pub(crate) struct Settings<'a> {
     pub(crate) removed: &'a [u32],
 }
 
-/// The documents that one request scored, with ordinals local to the segment.
 pub(crate) struct Scored {
     pub(crate) ordinals: Vec<u32>,
     pub(crate) scores: Vec<f64>,
@@ -219,7 +215,6 @@ fn scored_by_the_core(
     })
 }
 
-/// Scores one segment's request on the native core, on a workspace that belongs to the calling thread.
 pub(crate) fn score(
     builder: &RequestBuilder,
     pool: Pool<'_>,

@@ -66,6 +66,11 @@ type EmbeddingAdapter interface {
 	Dimensions() int
 }
 
+type VariableEmbeddingAdapter interface {
+	EmbeddingAdapter
+	MinDimensions() int
+}
+
 type BatchEmbeddingAdapter interface {
 	EmbeddingAdapter
 	EmbedBatch(ctx context.Context, inputs []string, purpose EmbeddingPurpose) ([][]float32, error)

@@ -17,7 +17,6 @@ const FLAG_CHECKSUM: u16 = 1 << 3;
 const FLAG_ENCRYPTED: u16 = 1 << 4;
 const ALGORITHM_GZIP: u16 = 0b01;
 
-/// The engine version that this crate writes into the header of every file.
 pub(crate) const ENGINE_VERSION: [u8; 3] = [0, 1, 0];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +38,6 @@ impl Compression {
     }
 }
 
-/// The 32-byte header that starts every `.nrsl` file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Header {
     pub(crate) envelope_format_version: u8,
@@ -61,7 +59,6 @@ impl Header {
     }
 }
 
-/// The place of the envelope format version byte in a file's header.
 pub(crate) const ENVELOPE_VERSION_BYTE: u64 = 4;
 
 pub(crate) fn read_header(data: &[u8]) -> Result<Header> {
@@ -179,7 +176,6 @@ pub(crate) fn gunzip_within(compressed: &[u8], limit: u64, what: &str) -> Result
     Ok(out)
 }
 
-/// Wraps a payload in a header with the checksum flag set, compressing it first where `compression` asks for gzip.
 pub(crate) fn pack(
     payload: &[u8],
     envelope_format_version: u8,
@@ -226,7 +222,6 @@ impl Payload<'_> {
     }
 }
 
-/// Checks a file whose format requires a checksum, in the order of the reference reader, and returns its payload.
 pub(crate) fn open_checksummed<'a>(
     data: &'a [u8],
     expected: &Expectation<'_>,

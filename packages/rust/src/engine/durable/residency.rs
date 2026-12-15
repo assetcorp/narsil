@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::Durable;
 use super::backing::Backing;
-use super::build::recovery_failure;
+use super::build::{embedding_failure, recovery_failure};
 use super::checkpoint::write_checkpoint_locked;
 use super::metadata::config_of;
 use super::recover::recover_index;
@@ -11,6 +11,7 @@ use crate::engine::EngineInner;
 use crate::engine::index::IndexState;
 use crate::engine::index_lifecycle::{ClosedEntry, ClosedIndex};
 use crate::engine::query_suggestions::stored_state::SuggestionState;
+use crate::engine::registration::recover_requirement;
 use crate::engine::sync::closed::{ClosedSync, stored_sync_state};
 use crate::engine::sync::sync_is_on;
 use crate::error::Result;
@@ -18,8 +19,6 @@ use crate::format::envelope::MAX_FILE_BYTES;
 use crate::format::metadata::{IndexMetadata, read_metadata_file};
 
 impl Durable {
-    /// Loads the stored index `name` from its newest checkpoint and the log records that follow it, as recovery
-    /// at startup loads it.
     pub(crate) fn reopen_index(
         &self,
         engine: &EngineInner,
@@ -28,8 +27,6 @@ impl Durable {
         recover_index(engine, &self.backing, self.limits, name)
     }
 
-    /// Writes a checkpoint of `index` while the caller holds its write lock, so that the checkpoint holds every
-    /// write that the engine acknowledged before the close.
     pub(crate) fn checkpoint_for_close(&self, index: &IndexState) -> Result<()> {
         match index.log() {
             Some(log) => write_checkpoint_locked(index, log, None),
@@ -37,7 +34,6 @@ impl Durable {
         }
     }
 
-    /// Flushes and closes the write-ahead log files of `name`, which the next reopen registers again.
     pub(crate) fn release_logs(&self, name: &str) -> Result<()> {
         match &self.backing {
             Backing::Log(store) => store.inner.close_index_logs(name),
@@ -53,14 +49,14 @@ impl Durable {
         Ok(Some(read_metadata_file(&bytes)?.1))
     }
 
-    /// Records every stored index as closed from its metadata file alone, without loading its documents, then
-    /// starts the checkpoint thread; the first call that reaches an index loads it.
     pub(crate) fn recover_closed(&self, engine: &Arc<EngineInner>) -> Result<()> {
         for name in self.backing.index_names()? {
             let Some(metadata) = self.stored_metadata(&name)? else {
                 continue;
             };
             let config = config_of(&metadata)?;
+            let registration = recover_requirement(engine, &name, &config)
+                .map_err(|error| embedding_failure(&metadata, error))?;
             let closed = ClosedIndex {
                 config: Arc::new(config),
                 document_count: metadata.document_count.unwrap_or(0),
@@ -76,7 +72,7 @@ impl Durable {
             };
             engine
                 .lifecycle
-                .record_closed(&name, ClosedEntry::new(closed, 0));
+                .record_closed(&name, ClosedEntry::new(closed, 0, registration));
         }
         self.schedule.start(engine);
         Ok(())

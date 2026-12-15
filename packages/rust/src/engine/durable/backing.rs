@@ -14,15 +14,12 @@ use crate::format::manifest::SegmentManifest;
 use crate::format::manifest_refs::FileRef;
 use crate::format::metadata::IndexMetadata;
 
-/// Where a durable engine keeps its files: a directory with a write-ahead log, or a persistence adapter that
-/// takes whole checkpoints.
 #[derive(Clone)]
 pub(crate) enum Backing {
     Log(Arc<DurabilityStore>),
     Snapshot(Arc<SnapshotStore>),
 }
 
-/// A checkpoint that writes its files, then commits a manifest that lists them.
 pub(crate) enum CheckpointTarget<'a> {
     Log(CheckpointWriter<'a>),
     Snapshot(SnapshotCheckpoint<'a>),
@@ -36,7 +33,6 @@ impl Backing {
         }
     }
 
-    /// Returns the path of a stored file where the engine keeps its files in a directory.
     pub(crate) fn path_of(&self, key: &str) -> Result<Option<PathBuf>> {
         match self {
             Backing::Log(store) => store.inner.directory.path_of(key).map(Some),
@@ -92,7 +88,6 @@ impl Backing {
         }
     }
 
-    /// Pins the files of the newest checkpoint of `index_name`, which stay on the store until the pins drop.
     pub(crate) fn pin_checkpoint(&self, index_name: &str) -> Result<PinnedCheckpoint> {
         match self {
             Backing::Log(store) => store.pin_checkpoint(index_name),
@@ -120,8 +115,6 @@ impl CheckpointTarget<'_> {
         }
     }
 
-    /// Returns the highest sequence number that the log of each partition holds, which the snapshot tier keeps
-    /// in memory instead.
     pub(crate) fn highest_logged(&self) -> Result<Option<Vec<(u32, u64)>>> {
         let CheckpointTarget::Log(writer) = self else {
             return Ok(None);
@@ -154,8 +147,6 @@ impl CheckpointTarget<'_> {
         }
     }
 
-    /// Returns the path that `key` takes where the checkpoint writes its files into a directory, creating the
-    /// directory that holds it, or `None` where a persistence adapter takes them.
     pub(crate) fn path_of(&self, key: &str) -> Result<Option<PathBuf>> {
         match self {
             CheckpointTarget::Log(writer) => writer.path_of(key).map(Some),

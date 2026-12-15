@@ -40,8 +40,6 @@ fn counted_in_memory(entry: &SegmentEntry) -> Option<(u64, u64)> {
     Some((u64::from(held), u64::from(held.saturating_sub(live))))
 }
 
-/// Reports whether a partition of `index` holds a removed share above the rewrite threshold in the segments that
-/// its checkpoints wrote, from the counters of its in-memory segments alone.
 pub(super) fn removed_share_exceeded(index: &IndexState) -> bool {
     index.partitions().iter().any(|partition| {
         let snapshot = partition.snapshot();
@@ -81,8 +79,6 @@ impl Candidate {
     }
 }
 
-/// The bytes of existing segment files that one checkpoint may rewrite beyond the first rewritten segment of each
-/// partition, and the bytes that its rewrites have taken so far.
 pub(super) struct RewriteBudget {
     limit: u64,
     spent: u64,
@@ -135,14 +131,6 @@ fn chosen_rewrites(
     chosen
 }
 
-/// Rewrites the segments of `listed` whose share of removed documents is highest, each into one segment that
-/// holds its live documents, while the partition's removed share exceeds the rewrite threshold, and returns the
-/// rewrites that replace them in memory once the checkpoint commits. The first segment of a partition is always
-/// rewritten, and each further one only while `budget` allows it, so every partition above the threshold shrinks
-/// in every checkpoint.
-///
-/// The share compares the documents that each listed segment holds with the ones that its in-memory segment still
-/// counts as live, so a partition without removals reads no segment.
 pub(super) fn rewrite_removed_documents(
     segments: &mut SegmentWriter<'_, '_>,
     index: &IndexState,

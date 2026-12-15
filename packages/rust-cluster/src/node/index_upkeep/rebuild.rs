@@ -158,15 +158,6 @@ impl ClusterNode {
         ))
     }
 
-    /// Rebuilds the terms of every copy of a cluster index whose analysis is stale, asking each node that holds a
-    /// copy in turn until it answers or leaves the cluster.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` before the node joins or once it shuts down, with `INDEX_ORPHANED` where this
-    /// node keeps an orphaned copy under that name, with `CONFIG_INVALID` for a name that starts with
-    /// `narsil-generation-`, with `INDEX_NOT_FOUND` where the cluster holds no metadata or allocation table for
-    /// the index, and with `QUERY_PARTIAL_FAILURE`, which lists the nodes whose rebuild failed.
     pub async fn rebuild_analysis(&self, index_name: &str) -> ClusterResult<()> {
         let reads = self.inner.reads()?;
         self.track(Some(index_name), async {

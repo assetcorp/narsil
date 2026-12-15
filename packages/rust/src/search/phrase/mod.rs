@@ -15,9 +15,6 @@ use rows::{TokenPostings, combined_postings, token_postings};
 
 const BITS_PER_WORD: u32 = 32;
 
-/// A quoted phrase after analysis: its tokens in position order, each with its distance from the first token and
-/// its word as written. In an index that folds, `variants` holds the other tokens that each position matches in one
-/// partition, and it is empty everywhere else.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct AnalysedPhrase {
     pub(crate) key: String,
@@ -33,12 +30,10 @@ impl AnalysedPhrase {
     }
 }
 
-/// Gives the meter that a phrase match counts its work into, failing the query once the work passes the cap.
 pub(crate) trait PhraseWork {
     fn meter(&self) -> &WorkMeter;
 }
 
-/// The documents of one segment that hold every phrase, with each phrase's rows for scoring.
 pub(crate) struct PhraseMatches {
     pub(crate) matched: Vec<u32>,
     pub(crate) rows: Vec<PhraseRows>,
@@ -127,8 +122,6 @@ fn row_capacity(entries: &PhraseEntries<'_>) -> usize {
         .sum()
 }
 
-/// Finds the documents of one segment that hold every phrase in a searchable field, where `filter` allows them,
-/// through the native core, which counts the work of the match into the query's meter.
 pub(crate) fn match_phrases(
     entry: &SegmentEntry,
     phrases: &[AnalysedPhrase],

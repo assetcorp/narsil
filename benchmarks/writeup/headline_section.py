@@ -1,15 +1,3 @@
-"""Build the benchmark sentences that the READMEs quote.
-
-Each README holds one `<!-- BENCH:headline START -->` region. The generator fills it
-from the same recorded run as BENCHMARKS.md, so every figure in a README comes from
-the newest recorded run. The root README links the benchmark page by its path, and the
-package README, which npm publishes, links it by its address on GitHub.
-
-The keyword sentences quote the ranking score beside the BM25 engines, because those
-engines share Narsil's scoring function. Every speed sentence names the fastest other
-engine on its row, whichever engine that is, so the region names no rival by choice.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -161,9 +149,6 @@ def _rust_outpaces(rust: dict | None, rival_peak: float) -> bool:
 
 
 def _speed_sentence(rows: list[dict], opening: str, queries: str) -> str | None:
-    """One sentence for Narsil's peak on a row, beside the fastest other engine that
-    met the row's recall target, whether that engine leads Narsil or follows it."""
-
     narsil = _row(rows, NARSIL_TYPESCRIPT)
     narsil_peak = peak_qps(narsil) if narsil is not None else None
     rust = _row(rows, NARSIL_RUST)

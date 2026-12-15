@@ -11,9 +11,6 @@ _RRF_LICENCE_DISCLOSURE = (
     "self-generated trial licence"
 )
 _BBQ_OVERSAMPLE = 3.0
-# Elasticsearch caps rescore_vector.oversample below 10.0, so the recall-tuning sweep
-# starts at the recommended 3x and escalates within that bound. BBQ's recall lever is
-# this oversample (the full-precision rescore pool = k * oversample), not num_candidates.
 _BBQ_OVERSAMPLE_GRID = (3.0, 5.0, 8.0, 9.0)
 class ElasticsearchDriver(LuceneRestDriver):
     def __init__(self, engine: EngineConfig, bm25: BM25Params) -> None:
@@ -34,10 +31,6 @@ class ElasticsearchDriver(LuceneRestDriver):
         self._rescore_oversample: float | None = None
 
     def set_vector_profile(self, profile: str) -> None:
-        """Adopts a profile the driver did not itself create the index under, so a
-        load-generator process searching an index another process built asks for the
-        same precision the run tuned to."""
-
         self._vector_profile = profile
 
     def set_rescore_oversample(self, value: float | None) -> None:
@@ -45,10 +38,6 @@ class ElasticsearchDriver(LuceneRestDriver):
 
     def create_vector_index(self, index: str, params: VectorIndexParams) -> None:
         self._vector_profile = params.profile
-        # Elasticsearch quantizes float dense_vectors by default (int8_hnsw since 8.14,
-        # bbq_hnsw for >= 384 dims since 9.1), so equal-precision must force `hnsw`
-        # explicitly to compare full float against the other engines. Best-config uses
-        # BBQ, the default that Elastic recommends at this dimensionality.
         if params.profile == BEST_CONFIG:
             index_type = "bbq_hnsw"
             self.vector_quantization = "BBQ"

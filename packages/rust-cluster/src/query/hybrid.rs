@@ -142,6 +142,7 @@ pub(crate) async fn execute_hybrid_query(
         fan_out_search(
             deps,
             SearchFanOut {
+                index_uuid: &run.index_uuid,
                 index_name: run.index_name,
                 params: text_params.to_value(),
                 global_stats: text_stats.as_ref().map(|stats| stats.to_value()),
@@ -154,6 +155,7 @@ pub(crate) async fn execute_hybrid_query(
         fan_out_search(
             deps,
             SearchFanOut {
+                index_uuid: &run.index_uuid,
                 index_name: run.index_name,
                 params: vector_params.to_value(),
                 global_stats: None,
@@ -171,6 +173,10 @@ pub(crate) async fn execute_hybrid_query(
     let contexts = collect_search_contexts(answered);
     let (mut text_outcomes, mut vector_outcomes) = match (text_leg, vector_leg) {
         (Ok(text), Ok(vector)) => (text, vector),
+        (_, Err(error)) if error.code() == crate::error::codes::INDEX_NOT_FOUND => {
+            release_search_contexts(deps, run.index_name, &contexts.opened);
+            return Err(error);
+        }
         (Err(error), _) | (_, Err(error)) => {
             release_search_contexts(deps, run.index_name, &contexts.opened);
             return Err(error);

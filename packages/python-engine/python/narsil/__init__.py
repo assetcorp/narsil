@@ -1,9 +1,3 @@
-"""This package searches Narsil indexes inside a Python process through the Rust implementation of the engine.
-
-:class:`Narsil` gives the blocking API, and :class:`AsyncNarsil` gives the asyncio API. When the engine refuses or
-fails a call, both raise :class:`NarsilError`, whose ``code`` holds the error code of the Narsil specification.
-"""
-
 from narsil._async import AsyncNarsil, AsyncQuerySuggestions
 from narsil._engine import Narsil
 from narsil._errors import NarsilError

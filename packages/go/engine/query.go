@@ -84,25 +84,6 @@ func (n *Narsil) afterSearch(ctx context.Context, indexName string, params model
 	_ = n.plugins.search(ctx, hookAfterSearch, &model.SearchContext{IndexName: indexName, Params: &params, Results: &observed})
 }
 
-// Query searches the index called indexName and returns one page of ranked
-// hits with the match count, facets, groups, and the cursor for the next
-// page. params.Mode picks keyword, vector, or hybrid search; a vector clause
-// with Text set is embedded with the index's adapter first. Plugins' search
-// hooks run around the query. It returns a search code for an invalid query,
-// such as CodeSearchInvalidField for a field that the schema does not
-// declare, and an embedding code when the query text cannot be embedded.
-//
-// The engine calls the embedding adapter and the rerank adapter while it
-// holds no lock on the index, so an adapter can query or restore the index
-// that the query reads. When a restore puts another embedding adapter on the
-// index during the embedding, the engine embeds the text again with that
-// adapter, and when a restore replaces the index during the rerank call, the
-// query runs again on the restored index. A rebalance or an analysis change
-// during the rerank call also runs the query again, on the index that it put
-// in place. The query returns CodeWorkerBusy once the adapter has changed
-// after three embeddings, or once a restore, a drop, or a close has replaced
-// the index during each of three rerank calls, while the reruns after a
-// rebalance or an analysis change count toward no limit.
 func (n *Narsil) Query(ctx context.Context, indexName string, params QueryParams) (QueryResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -121,11 +102,6 @@ func (n *Narsil) Query(ctx context.Context, indexName string, params QueryParams
 	return result, nil
 }
 
-// Preflight counts the documents that a query matches without building any
-// hits, so that a caller can show a match count before it runs the query.
-// It validates params the same way Query does, and it embeds a vector
-// clause's Text the same way, with no lock held on the index during the
-// embedding.
 func (n *Narsil) Preflight(ctx context.Context, indexName string, params QueryParams) (PreflightResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

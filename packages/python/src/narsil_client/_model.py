@@ -6,12 +6,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError, ValidatorFunctionWr
 
 
 class ApiModel(BaseModel):
-    """Every request and response model of the Narsil HTTP API derives from this class.
-
-    A model accepts its fields under the snake_case attribute name or the camelCase name that the server
-    writes, and it keeps any field it does not declare, so an answer from a newer server still parses.
-    """
-
     model_config = ConfigDict(
         extra="allow",
         validate_by_name=True,

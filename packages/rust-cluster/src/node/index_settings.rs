@@ -142,6 +142,9 @@ fn embedding_settings(config: &IndexConfig) -> ClusterResult<Option<Map>> {
     }
     let mut settings = Map::new();
     settings.insert("fields", Value::Object(fields));
+    if let Some(length) = embedding.dimensions {
+        settings.insert("dimensions", Value::from(length));
+    }
     match &embedding.adapter {
         None => {}
         Some(AdapterSetting::Named(name)) => {

@@ -12,7 +12,6 @@ use crate::index::merge::{freeze_segment, merge_segments};
 use crate::index::partition::{Partition, PartitionSnapshot};
 use crate::index::segment::{SegmentData, SegmentEntry};
 
-/// Reports whether a partition holds no log record beyond the position that the previous checkpoint covered.
 pub(super) fn unchanged_since(
     prior: Option<&SegmentManifest>,
     reached: Option<&PartitionCheckpoint>,
@@ -29,10 +28,6 @@ fn frozen(entry: &SegmentEntry) -> bool {
     matches!(entry.data, SegmentData::Frozen(_))
 }
 
-/// Lists the segments of a partition with no change since the previous checkpoint as that checkpoint listed them,
-/// each beside the in-memory segment that holds its documents, so that the checkpoint writes no segment for the
-/// partition beyond a rewrite. Returns `None` where memory holds a segment that the listing lacks, or lacks a
-/// listed segment that holds a document.
 pub(super) fn listed_as_before<'s>(
     prior: &PartitionEntry,
     snapshot: &'s PartitionSnapshot,
@@ -67,9 +62,6 @@ pub(super) fn listed_as_before<'s>(
 
 type PendingSegment<'s> = (u64, KeywordSegment, Vec<String>, Option<&'s SegmentEntry>);
 
-/// Lists the segments of a changed partition: each in-memory segment that the previous checkpoint wrote, and a
-/// new segment for every other one, the last of which carries a tombstone for each document that a listed
-/// segment holds and the index no longer holds.
 pub(super) fn listed_with_changes<'s>(
     segments: &mut SegmentWriter<'_, '_>,
     index: &IndexState,

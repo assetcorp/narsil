@@ -41,6 +41,7 @@ import type {
   PartitionLogPosition,
 } from '../../persistence/durability/types'
 import { loadMessagePack } from '../../serialization/msgpack-code'
+import type { EmbeddingAdapter, RerankAdapter } from '../../types/adapters'
 import type { ByteSource } from '../../types/byte-source'
 import type { NarsilConfig } from '../../types/config'
 import type { NarsilEventMap } from '../../types/events'
@@ -124,12 +125,14 @@ export interface ClusterLocalEngine extends Narsil {
     rescoreWindow?: number,
     snapshots?: Map<string, DocumentSnapshot>,
     indexBm25?: BM25Params,
+    indexUuid?: string | null,
   ): Promise<QueryResult<T>>
   preflightPartitions(
     indexName: string,
     params: QueryParams,
     partitionIds: number[],
     indexBm25?: BM25Params,
+    indexUuid?: string | null,
   ): Promise<PreflightResult>
   suggestPartitions(indexName: string, params: SuggestParams, partitionIds: number[]): Promise<SuggestResult>
   listPartitions<T = AnyDocument>(indexName: string, params: ListParams, partitionIds: number[]): Promise<ListResult<T>>
@@ -185,8 +188,29 @@ export async function createClusterLocalEngine(
   const heldPartitions = createHeldPartitionRecord(core)
   const dropIndex = engine.dropIndex.bind(engine)
   const restore = engine.restore.bind(engine)
+  const shutdown = engine.shutdown.bind(engine)
+  let stopping: Promise<void> | undefined
+
+  async function stop() {
+    const remote = new Set<EmbeddingAdapter | RerankAdapter>(core.embeddingAdapters.values())
+    if (runnableConfig?.embedding) remote.add(runnableConfig.embedding)
+    for (const adapter of core.rerankAdapters.values()) remote.delete(adapter)
+    for (const entry of core.indexRegistry.values()) {
+      if (entry.embeddingAdapter) remote.delete(entry.embeddingAdapter)
+    }
+    try {
+      await shutdown()
+    } finally {
+      for (const adapter of remote) {
+        try {
+          if (adapter.shutdown) await adapter.shutdown()
+        } catch {}
+      }
+    }
+  }
 
   return Object.assign(engine, {
+    shutdown: () => (stopping ??= Promise.resolve().then(stop)),
     writeRecords,
     createIndex: async (name: string, indexConfig: IndexConfig) => {
       await createEngineIndex(core, runnableConfig, name, indexConfig, { adapterBinding: 'deferred' })
@@ -288,19 +312,26 @@ export async function createClusterLocalEngine(
       rescoreWindow?: number,
       snapshots?: Map<string, DocumentSnapshot>,
       indexBm25?: BM25Params,
+      indexUuid?: string | null,
     ) =>
       runEngineQuery<T>(core, indexName, params, {
         partitionIds,
         globalStats,
         rescoreWindow,
         indexBm25,
+        indexUuid,
         onRanked:
           snapshots === undefined
             ? undefined
             : (manager, result) => snapshotRankedDocuments(manager, result, snapshots),
       }),
-    preflightPartitions: (indexName: string, params: QueryParams, partitionIds: number[], indexBm25?: BM25Params) =>
-      runEnginePreflight(core, indexName, params, { partitionIds, indexBm25 }),
+    preflightPartitions: (
+      indexName: string,
+      params: QueryParams,
+      partitionIds: number[],
+      indexBm25?: BM25Params,
+      indexUuid?: string | null,
+    ) => runEnginePreflight(core, indexName, params, { partitionIds, indexBm25, indexUuid }),
     suggestPartitions: (indexName: string, params: SuggestParams, partitionIds: number[]) =>
       runEngineSuggest(core, indexName, params, partitionIds),
     listPartitions: <T = AnyDocument>(indexName: string, params: ListParams, partitionIds: number[]) =>

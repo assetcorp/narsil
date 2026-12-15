@@ -187,8 +187,6 @@ pub(crate) fn event_listener(function: Retained) -> impl Fn(&NarsilEvent) + Send
     }
 }
 
-/// This handle rebuilds one index whose stored analysis differs from its language module, when the
-/// `analysis.onStaleAnalysis` function calls it.
 #[pyclass(frozen, module = "narsil._native", name = "StaleRebuild")]
 pub(crate) struct PyStaleRebuild {
     rebuild: StaleRebuild,

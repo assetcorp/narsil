@@ -180,37 +180,6 @@ def measure_throughput(
     engine_cpu: CpuCounter | None = None,
     run_phase: PhaseRunner = run_phase,
 ) -> dict[str, Any] | None:
-    """Sustained queries per second under concurrent load, the capacity metric that
-    stays meaningful where single-query latency floors to sub-millisecond. The caller
-    supplies the same workload the latency measurement builds its call from, so
-    throughput runs at the identical matched-recall operating point for keyword,
-    vector, and hybrid alike.
-
-    The load generator spreads its threads across processes. Building a request and
-    parsing its response is interpreter work, so a single-process client saturates
-    near one core and holds every engine it measures to that core divided by the
-    per-request cost, whatever the engine could serve. Splitting the same offered
-    concurrency across processes lifts that ceiling, at the price of client CPU the
-    engine no longer has when the two share a machine, so the level record carries
-    both the process count and the CPU the client spent.
-
-    The measurement makes one pass at every concurrency level, then repeats the
-    level with the highest QPS until it holds `passes`, so the interval is measured
-    where the tables report it and the other levels cost one window each. Each pass
-    starts with a discarded warmup window followed by a measured window of
-    closed-loop workers. For each level the record holds the median wall-clock QPS
-    across its passes with a bootstrap interval, the pooled per-request latency of
-    every pass, and each pass whole. The
-    record also carries a client-saturation read, so a reader can tell whether the
-    engine or the harness limited the measured rate. A pass reads as client-bound when
-    the client's processes run near their ceiling, when the client keeps most of the
-    harness's usable cores busy, when the engine and the client together keep most of
-    the machine's cores busy, or when the client falls short of its target concurrency,
-    and the record names each reason that applied. When the engine serves from another
-    machine, the machine check counts the client's cores alone against the harness's
-    machine. Where the caller supplies a cgroup
-    counter, the record carries the engine container's busy cores as well."""
-
     if not config.enabled or not items:
         return None
 

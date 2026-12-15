@@ -6,33 +6,34 @@ use crate::engine::index::IndexState;
 use crate::index::partition::PartitionSnapshot;
 use crate::search::stats::QueryStats;
 
-/// The BM25 statistics of a whole index that a cluster coordinator sums across every data node under DFS scoring,
-/// which a partition-scoped query scores against in place of the statistics of the partitions that it reads.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SuppliedStatistics {
-    /// The live documents of every partition of the index.
     pub total_documents: f64,
-    /// The live documents that hold each query token.
     pub doc_frequencies: HashMap<String, f64>,
-    /// The average length of each field across those documents.
     pub average_field_lengths: BTreeMap<String, f64>,
 }
 
-/// Confines a query to some partitions of an index, the way a cluster data node answers a search for the
-/// partitions that a coordinator routed to it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartitionQuery {
-    /// The partitions to search, by position in the index.
+    pub index_uuid: Option<String>,
     pub partition_ids: Vec<u32>,
-    /// The statistics to score with, where the coordinator collected them across the cluster.
     pub global_stats: Option<SuppliedStatistics>,
-    /// The re-score window of a vector search, which a hybrid query with a depth sets on its vector leg.
     pub rescore_window: Option<usize>,
-    /// The index's BM25 setting as the coordinator holds it, which replaces the setting stored with this copy.
     pub index_bm25: Option<Bm25Params>,
 }
 
 impl PartitionQuery {
+    pub(crate) fn require_index(&self, index: &IndexState) -> crate::Result<()> {
+        if let Some(uuid) = &self.index_uuid
+            && index
+                .replicated_copy()
+                .is_none_or(|copy| copy.uuid != *uuid)
+        {
+            return Err(crate::error::index_not_found(&index.name));
+        }
+        Ok(())
+    }
+
     pub(crate) fn query_stats(&self) -> Option<QueryStats> {
         let supplied = self.global_stats.as_ref()?;
         Some(QueryStats {

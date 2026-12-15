@@ -40,9 +40,6 @@ from .vector_tuning import OperatingPoint, sample_indices, tune_operating_point
 
 @dataclass(frozen=True)
 class LoadedVectorIndex:
-    """A vector index that the vector track built and left in the engine, so that
-    the hybrid track can measure the same documents without a second load."""
-
     index: str
     profile: str
     documents: int

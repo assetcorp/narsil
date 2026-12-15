@@ -8,8 +8,6 @@ use crate::keyword::fold_table::{FoldTableCell, HeldFoldTables, hold_fold_tables
 use crate::native::status::core_refused;
 use crate::native::workspace::with_workspace;
 
-/// One query term that folded matching widens: the key of the term as written, its token, the synonyms that its
-/// group already scores, and the typo settings that its typo matches take.
 pub(crate) struct FoldedWordRequest {
     pub(crate) key: String,
     pub(crate) own: String,
@@ -18,7 +16,6 @@ pub(crate) struct FoldedWordRequest {
     pub(crate) prefix_length: u32,
 }
 
-/// The variants of one query term and the typo matches that its unmarked form adds, each in code point order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct FoldedTerm {
     pub(crate) variants: Vec<String>,
@@ -48,7 +45,6 @@ impl ExpansionSources<'_> {
         hold_fold_tables(&self.fold_cells(), &self.segments, language)
     }
 
-    /// Returns the variants and the folded typo matches of each word, in the order of `words`.
     pub(crate) fn folded_terms(
         &self,
         language: u32,
@@ -151,7 +147,6 @@ impl ExpansionSources<'_> {
         ))
     }
 
-    /// Returns the completions of the last word, together with those that its fold reaches.
     pub(crate) fn complete_folded_prefix(
         &self,
         language: u32,
@@ -190,7 +185,6 @@ impl ExpansionSources<'_> {
             .collect()
     }
 
-    /// Returns the words that each request adds, where each request also matches through the fold of its word.
     pub(crate) fn folded_partial_additions(
         &self,
         language: u32,

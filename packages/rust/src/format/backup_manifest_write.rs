@@ -5,7 +5,6 @@ use crate::error::Result;
 use crate::format::envelope::{Compression, pack};
 use crate::value::{Map, Value, encode_value};
 
-/// Returns `file` as a backup manifest holds it.
 pub fn stored_file_wire(file: &StoredFile) -> Value {
     let mut map = Map::new();
     map.insert("sha256", Value::String(file.sha256.clone()));
@@ -13,7 +12,6 @@ pub fn stored_file_wire(file: &StoredFile) -> Value {
     Value::Object(map)
 }
 
-/// Returns `partition` as a backup manifest holds it.
 pub fn backup_partition_wire(partition: &BackupPartition) -> Value {
     let mut entry = Map::new();
     entry.insert("partitionId", Value::Number(partition.partition_id as f64));
@@ -88,11 +86,6 @@ pub(crate) fn backup_manifest_to_wire(manifest: &BackupManifest) -> Value {
     Value::Object(map)
 }
 
-/// Returns the bytes of `manifest` as the store holds them: a checksummed, uncompressed `.nrsl` file.
-///
-/// # Errors
-///
-/// Fails with the encoder's error where a value of the manifest cannot be encoded.
 pub fn encode_backup_manifest(manifest: &BackupManifest) -> Result<Vec<u8>> {
     let payload = encode_value(&backup_manifest_to_wire(manifest))?;
     pack(

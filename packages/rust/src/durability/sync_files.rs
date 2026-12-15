@@ -17,8 +17,6 @@ const PUBLISHED_SNAPSHOT_WHAT: &str = "published snapshot";
 const SYNC_KEY_NUMBER_WIDTH: usize = 16;
 const MAX_SAFE_KEY_NUMBER: u64 = 9_007_199_254_740_991;
 
-/// The snapshot that a synced index publishes for its devices: the configuration and the manifest of one
-/// checkpoint, and the keys of every file that the manifest lists.
 pub(crate) struct PublishedSnapshot {
     pub(crate) config: Vec<u8>,
     pub(crate) manifest_bytes: Vec<u8>,
@@ -28,7 +26,6 @@ pub(crate) struct PublishedSnapshot {
 }
 
 impl PublishedSnapshot {
-    /// Returns the last sequence number that the snapshot holds for `partition_id`, or 0 where it lists none.
     pub(crate) fn last_seq_no(&self, partition_id: u32) -> u64 {
         self.manifest
             .checkpoint
@@ -38,7 +35,6 @@ impl PublishedSnapshot {
     }
 }
 
-/// One log segment that a checkpoint moved into the history of a synced index.
 pub(crate) struct HistorySegment {
     pub(crate) key: String,
     pub(crate) partition_id: u32,
@@ -58,7 +54,6 @@ fn history_prefix(index_name: &str, partition_id: u32) -> String {
     format!("{}{partition_id}/", history_root(index_name))
 }
 
-/// Returns the key that a log segment takes once a checkpoint moves it into history.
 pub(crate) fn history_key(
     index_name: &str,
     partition_id: u32,
@@ -96,7 +91,6 @@ fn parse_history_key(index_name: &str, key: &str) -> Option<HistorySegment> {
     })
 }
 
-/// Returns the history segments of an index, or of one of its partitions, in partition and sequence order.
 pub(crate) fn list_history(
     store: &dyn CheckpointStore,
     index_name: &str,
@@ -140,7 +134,6 @@ fn bytes_field(map: &Map, key: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Reads the published snapshot of an index, or returns `None` where the index has none.
 pub(crate) fn read_published(
     store: &dyn CheckpointStore,
     index_name: &str,
@@ -191,8 +184,6 @@ pub(crate) fn read_published(
     }))
 }
 
-/// Writes the published snapshot of an index with an atomic write, as one file that pairs `config` with the
-/// manifest, so that a crash can never pair the configuration of one snapshot with another's manifest.
 pub(crate) fn write_published(
     store: &dyn CheckpointStore,
     index_name: &str,
@@ -216,10 +207,6 @@ pub(crate) fn write_published(
         .ok_or_else(|| unreadable_published(index_name, "is missing after the engine wrote it"))
 }
 
-/// Settles the sync files of an index as recovery opens it: deletes every file under its sync folder other than
-/// the published snapshot, the published snapshot where device sync is not active, and the history where neither
-/// device sync nor change capture keeps one. A published snapshot that fails to read goes as well, so that the
-/// next request publishes a fresh one.
 pub(crate) fn settle_sync_files(
     store: &dyn CheckpointStore,
     index_name: &str,
@@ -240,9 +227,6 @@ pub(crate) fn settle_sync_files(
     Ok(())
 }
 
-/// Deletes the published snapshot of an index, then every file that only the published manifest listed, then the
-/// history where `with_history` is set. A file that `keeps` reports, such as one that a reader holds, stays for
-/// the next checkpoint to delete.
 pub(crate) fn release_published(
     store: &dyn CheckpointStore,
     index_name: &str,
@@ -261,7 +245,6 @@ pub(crate) fn release_published(
     Ok(())
 }
 
-/// Deletes each file of `previous` that neither the index's manifest nor the next published manifest lists.
 pub(crate) fn remove_only_published(
     store: &dyn CheckpointStore,
     previous: &BTreeSet<String>,

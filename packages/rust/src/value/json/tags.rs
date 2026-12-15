@@ -86,7 +86,6 @@ fn untag_map(map: Map, path: &str, depth: usize) -> Result<Value> {
     Ok(Value::Object(Map::from_inserted(entries)))
 }
 
-/// Replaces each tag object inside `value` with the value that the tag stands for.
 pub(crate) fn untag_value(value: Value, path: &str, depth: usize) -> Result<Value> {
     match value {
         Value::Array(items) => {
@@ -121,7 +120,6 @@ pub(crate) fn untag_value(value: Value, path: &str, depth: usize) -> Result<Valu
     }
 }
 
-/// Parses JSON text, reading each `$date`, `$bytes`, `$number`, and `$object` tag as the value that it stands for.
 pub fn parse_json(text: &str) -> Result<Value> {
     untag_value(parse_json_raw(text)?, "", 0)
 }

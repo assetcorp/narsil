@@ -6,8 +6,6 @@ use crate::format::paged_segment::head::{PagedHead, PagedSection, decode_paged_h
 use crate::util::bytes::u32_list;
 use crate::util::hash::crc32;
 
-/// The payload of a paged segment with its decoded head, which hands out each section's bytes once every page of
-/// the section passes its checksum.
 pub(super) struct Sections<'p> {
     payload: &'p [u8],
     pub(super) head: PagedHead,
@@ -55,7 +53,6 @@ impl<'p> Sections<'p> {
     }
 }
 
-/// Splits the payload of a paged segment into its head, which must pass its checksum, and its sections.
 pub(super) fn opened(payload: &[u8]) -> Result<Sections<'_>> {
     let prefix = payload
         .get(..PAYLOAD_PREFIX_BYTES)

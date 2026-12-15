@@ -1,15 +1,13 @@
-use super::{ClusterNode, ClusterRerankConfig, DataNodeConfig};
+use super::{ClusterNode, ClusterNodeConfig, DataNodeConfig};
 use crate::constants::{MAX_MULTI_REQUESTS, MAX_MULTI_RESPONSE_BYTES};
-use crate::controller::lock;
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::reads::multi::{self, SearchSettings};
 use narsil::partitions::{validate_multi_entry, validate_multi_request};
 use narsil::{
     IndependentEntry, MergedResult, MultiQuery, MultiSearchMode, NarsilConfig, QueryResult,
 };
-use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Semaphore;
 
@@ -27,13 +25,15 @@ pub struct ClusterIndependentEntry {
 
 pub(super) struct MultiSearch {
     gate: Arc<Semaphore>,
-    pub(super) settings: Mutex<DataNodeConfig>,
-    spaces: Mutex<BTreeMap<(String, String), String>>,
+    pub(super) settings: Arc<SearchSettings>,
 }
 
 impl MultiSearch {
-    pub(super) fn new(data: Option<&DataNodeConfig>, rerank: ClusterRerankConfig) -> Self {
-        let mut settings = data
+    pub(super) fn new(config: &ClusterNodeConfig) -> ClusterResult<Self> {
+        let rerank = &config.rerank;
+        let mut settings = config
+            .data
+            .as_ref()
             .cloned()
             .unwrap_or_else(|| DataNodeConfig::new(NarsilConfig::default()));
         settings.engine = NarsilConfig {
@@ -44,19 +44,14 @@ impl MultiSearch {
             max_rerank_window: rerank.max_window.or(settings.engine.max_rerank_window),
             ..Default::default()
         };
-        settings.rerank_adapters.extend(rerank.adapters);
-        Self {
+        settings
+            .embedding_adapters
+            .extend(config.embedding_adapters.clone());
+        settings.rerank_adapters.extend(rerank.adapters.clone());
+        Ok(Self {
             gate: Arc::new(Semaphore::new(MAX_MULTI_REQUESTS)),
-            settings: Mutex::new(settings),
-            spaces: Mutex::default(),
-        }
-    }
-
-    fn settings(&self) -> SearchSettings {
-        SearchSettings {
-            data: lock(&self.settings).clone(),
-            spaces: lock(&self.spaces).clone(),
-        }
+            settings: Arc::new(SearchSettings::new(settings)?),
+        })
     }
 }
 
@@ -69,10 +64,7 @@ impl ClusterNode {
     ) -> ClusterResult<()> {
         let reads = self.inner.reads()?;
         self.track(Some(index), async {
-            let uuid = multi::check_space(&reads, self.inner.multi.settings(), index, field, space)
-                .await?;
-            lock(&self.inner.multi.spaces).insert((uuid, field.to_owned()), space.to_owned());
-            Ok(())
+            multi::check_space(&reads, index, field, space).await
         })
         .await
     }
@@ -110,8 +102,12 @@ impl ClusterNode {
         if request.mode.unwrap_or_default() == MultiSearchMode::Independent {
             let mut entries = Vec::with_capacity(request.searches.len());
             let mut used = 0usize;
+            let cache = Arc::default();
             for item in &request.searches {
-                let result = match self.query(&item.index, &item.query).await {
+                let result = match self
+                    .query_with_embeddings(&item.index, &item.query, &cache)
+                    .await
+                {
                     Ok(value) => {
                         let entry = IndependentEntry {
                             index: item.index.clone(),
@@ -154,14 +150,7 @@ impl ClusterNode {
             return Ok(ClusterMultiResult::Independent(entries));
         }
         self.track(None, async {
-            let mut result = multi::merged(
-                &reads,
-                request,
-                || self.inner.multi.settings(),
-                retry,
-                permit,
-            )
-            .await?;
+            let mut result = multi::merged(&reads, request, retry, permit).await?;
             result.elapsed = start.elapsed();
             Ok(ClusterMultiResult::Merged(result))
         })

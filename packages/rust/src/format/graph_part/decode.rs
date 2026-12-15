@@ -132,7 +132,6 @@ fn decode_graphs_payload(
     Ok(GraphPart { field_name, graphs })
 }
 
-/// Reads a graph part payload with the checks of the reference reader, in its order.
 pub(crate) fn decode_graph_part(payload: &[u8]) -> Result<GraphPart> {
     decode_graphs_payload(
         payload,
@@ -142,7 +141,6 @@ pub(crate) fn decode_graph_part(payload: &[u8]) -> Result<GraphPart> {
     )
 }
 
-/// Reads the single-file graph payload that earlier releases wrote for a field.
 pub(crate) fn decode_earlier_graph_payload(payload: &[u8]) -> Result<GraphParts> {
     let decoded = decode_graphs_payload(
         payload,

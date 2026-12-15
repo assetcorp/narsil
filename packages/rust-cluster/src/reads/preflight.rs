@@ -4,11 +4,11 @@ use std::time::Instant;
 use narsil::{Map, PreflightResult, QueryParams, Value};
 
 use super::bm25::bm25_routing_for;
-use super::node_messaging::request;
+use super::node_messaging::encoded_request;
 use super::query_conversion::count_is_exact_for;
 use super::routable_allocation::routable_allocation;
 use super::scatter::{gather_from_every_partition, send_read_request};
-use super::{ReadDeps, rerun_on_newer_generation};
+use super::{PreparedEmbedding, ReadDeps, rerun_on_newer_generation};
 use crate::allocator::Table;
 use crate::error::ClusterResult;
 use crate::message::message_types;
@@ -44,14 +44,23 @@ pub(crate) async fn preflight_cluster(
     index_name: &str,
     params: &QueryParams,
     setting_name: &str,
+    embedded: Option<&PreparedEmbedding>,
 ) -> ClusterResult<PreflightResult> {
     let table = routable_allocation(deps, index_name).await?;
+    if let Some(embedding) = embedded {
+        embedding.check(&table)?;
+    }
+    let index_uuid: Arc<str> = match embedded {
+        Some(embedding) => Arc::from(embedding.index_uuid.as_str()),
+        None => Arc::from(super::query_uuid(deps, &table).await?),
+    };
     let start_time = Instant::now();
     let index: Arc<str> = Arc::from(index_name);
     let gathered = rerun_on_newer_generation(deps, index_name, || {
         let deps = Arc::clone(deps);
         let index = Arc::clone(&index);
         let table = &table;
+        let index_uuid = &index_uuid;
         async move {
             let routing = bm25_routing_for(&deps, setting_name, params).await?;
             let mut wire = routing.wire;
@@ -64,7 +73,15 @@ pub(crate) async fn preflight_cluster(
                 params.term.as_deref(),
             )
             .await?;
-            let wire_params = Arc::new(wire.to_value());
+            if let (Some(embedding), Some(clause)) = (embedded, wire.vector.as_mut()) {
+                clause.query.value = Some(embedding.vector.clone());
+                clause.query.text = None;
+            }
+            let mut fields = Map::with_capacity(3);
+            fields.insert("indexUuid", Value::from(index_uuid.as_ref()));
+            fields.insert("indexName", Value::from(&*index));
+            fields.insert("params", wire.to_value());
+            let payload = Arc::new(narsil::coordination::PartitionPayload::new(&fields)?);
             let scatter_deps = Arc::clone(&deps);
             let scatter_index = Arc::clone(&index);
             gather_from_every_partition(
@@ -74,22 +91,10 @@ pub(crate) async fn preflight_cluster(
                 move |group| {
                     let deps = Arc::clone(&scatter_deps);
                     let index = Arc::clone(&index);
-                    let wire_params = Arc::clone(&wire_params);
+                    let bytes = payload.for_partitions(&group.partition_ids);
                     async move {
-                        let mut payload = Map::with_capacity(3);
-                        payload.insert("indexName", Value::from(&*index));
-                        payload.insert(
-                            "partitionIds",
-                            Value::Array(
-                                group
-                                    .partition_ids
-                                    .iter()
-                                    .map(|id| Value::from(*id))
-                                    .collect(),
-                            ),
-                        );
-                        payload.insert("params", (*wire_params).clone());
-                        let message = request(&deps, message_types::QUERY_PREFLIGHT, &payload)?;
+                        let message =
+                            encoded_request(&deps, message_types::QUERY_PREFLIGHT, bytes)?;
                         send_read_request(
                             &deps,
                             &group.node_id,
@@ -104,7 +109,14 @@ pub(crate) async fn preflight_cluster(
                 false,
             )
             .await
-            .map_err(|failure| failure.error)
+            .map_err(|failure| {
+                if failure.error.code() == crate::error::codes::INDEX_NOT_FOUND {
+                    return failure
+                        .error
+                        .with_detail("indexUuid", Value::from(index_uuid.as_ref()));
+                }
+                failure.error
+            })
         }
     })
     .await?;

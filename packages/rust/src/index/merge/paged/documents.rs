@@ -11,15 +11,12 @@ use crate::format::paged_segment::encode_id_sample;
 use crate::format::paged_segment::sink::SectionSink;
 use crate::index::segment::SegmentData;
 
-/// The scratch files that the document walk of a paged merge writes stored documents and IDs to.
 pub(super) struct DocumentSinks {
     pub(super) documents: SectionSink,
     pub(super) ids: SectionSink,
     pub(super) id_offsets: SectionSink,
 }
 
-/// Copies the IDs and documents that the inputs keep, in merged ordinal order, removing every vector value that
-/// the schema declares, and returns the `documentBlocks` section that lists the compressed blocks.
 pub(super) fn write_documents(
     inputs: &[MergeInput<'_>],
     vector_paths: &HashSet<String>,
@@ -97,9 +94,6 @@ impl IdWalk<'_> {
     }
 }
 
-/// Writes the ordinals of the merged segment in ascending ID order, joining the ID order of every input, and
-/// returns the `idSample` section. Raises `PARTITION_CORRUPTED` where two kept documents share an ID or an input
-/// lists its IDs out of order.
 pub(super) fn write_id_order(
     inputs: &[MergeInput<'_>],
     document_count: u32,

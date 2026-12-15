@@ -73,6 +73,7 @@ function mapEmbedding(embedding: NonNullable<HttpIndexConfig['embedding']>): Emb
     throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, 'Field "embedding.fields" is required')
   }
   const mapped: EmbeddingFieldConfig = { fields: embedding.fields }
+  if (embedding.dimensions !== undefined) mapped.dimensions = embedding.dimensions
   if (embedding.adapter !== undefined) {
     if (typeof embedding.adapter !== 'string' || embedding.adapter.length === 0) {
       throw new NarsilError(

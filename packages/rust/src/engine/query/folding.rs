@@ -6,7 +6,6 @@ use crate::keyword::expansion::{ExpansionSources, FoldedWordRequest, PartialWord
 use crate::search::phrase::AnalysedPhrase;
 use crate::search::query::{FoldedQueryTerm, TermGroup};
 
-/// The folds and keys of a query's words, which folded matching widens in every partition of an index that folds.
 pub(crate) struct FoldedWords {
     pub(crate) language: u32,
     pub(crate) keys: Vec<(String, String)>,
@@ -17,8 +16,6 @@ pub(crate) struct FoldedWords {
     pub(crate) phrase_keys: Vec<Vec<String>>,
 }
 
-/// What [`plan_folding`] folds: the query's tokens with their positions, each token's word as written, the last
-/// word that a prefix search completes, the words that partial-word search looks for, and the query's phrases.
 pub(crate) struct FoldingInputs<'a> {
     pub(crate) tokens: &'a [(String, u32)],
     pub(crate) written: &'a HashMap<u32, String>,
@@ -29,8 +26,6 @@ pub(crate) struct FoldingInputs<'a> {
     pub(crate) prefix_length: u32,
 }
 
-/// Computes once per query the key of each term and each phrase word, and the fold of the words that a prefix
-/// search and a partial-word search widen.
 pub(crate) fn plan_folding(language: &Language, inputs: FoldingInputs<'_>) -> Result<FoldedWords> {
     let mut keys = Vec::with_capacity(inputs.tokens.len());
     for (token, position) in inputs.tokens {
@@ -66,8 +61,6 @@ pub(crate) fn plan_folding(language: &Language, inputs: FoldingInputs<'_>) -> Re
     })
 }
 
-/// The folded terms of one partition and, where the query holds phrases, its phrases with the variants of each
-/// position.
 pub(crate) struct ResolvedFolding {
     pub(crate) folded: Vec<FoldedQueryTerm>,
     pub(crate) phrases: Option<Vec<AnalysedPhrase>>,
@@ -104,8 +97,6 @@ fn phrase_request(token: &str, key: &str) -> FoldedWordRequest {
     }
 }
 
-/// Finds the variants and folded typo matches of each term in one partition, takes each variant out of its term's
-/// group, and gives each phrase position its variants.
 pub(crate) fn resolve_folding(
     sources: &ExpansionSources<'_>,
     folding: &FoldedWords,

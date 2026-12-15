@@ -57,8 +57,6 @@ pub(super) fn replace_documents(
 }
 
 impl PartitionCopies<'_> {
-    /// Deletes the partition's documents, its write-ahead log, its records, and its history, and saves the empty
-    /// copy, as a failed replica must before it syncs again from zero. Every other partition keeps serving.
     pub fn empty_partition(&self, index: &str, partition: u32) -> Result<()> {
         let writable = self.engine.writable_index(index)?;
         let state = writable.index();
@@ -80,17 +78,6 @@ impl PartitionCopies<'_> {
         Ok(())
     }
 
-    /// Reads the partition again from its checkpoint and its write-ahead log in place of what memory holds, as
-    /// the last copy of a partition must after it fails. A failure leaves the partition failed.
-    ///
-    /// The copy reads only this partition's segments and vectors from the checkpoint, and it reads them before it
-    /// takes the index's write lock, so that writes to the other partitions go on meanwhile. It holds the lock only
-    /// to replay the partition's log and put the partition in place. Where a checkpoint that committed meanwhile
-    /// moved the partition's position, it lets the lock go and reads the newer checkpoint, and it fails with
-    /// `PERSISTENCE_LOAD_FAILED` once checkpoints have moved the position during a bounded number of reads. Before
-    /// it decodes each vector file, and before it puts the partition's vectors into its documents, it checks that
-    /// the process has the memory free, and it fails with `PERSISTENCE_LOAD_FAILED` where the work would pass the
-    /// process's limit.
     pub fn reload_partition(&self, index: &str, partition: u32) -> Result<()> {
         let writable = self.engine.writable_index(index)?;
         let state = writable.index();
@@ -127,8 +114,6 @@ impl PartitionCopies<'_> {
         Ok(())
     }
 
-    /// Numbers the copy's next entry after `position`, as a primary does that the cluster promotes with a stored
-    /// commit point above the entries that its log recovered. A position at or below the copy's changes nothing.
     pub fn advance(&self, index: &str, partition: u32, position: CopyPosition) -> Result<()> {
         if position.seq_no > MAX_SAFE_INTEGER || position.primary_term > MAX_SAFE_INTEGER {
             return Err(NarsilError::new(

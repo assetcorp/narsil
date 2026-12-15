@@ -21,7 +21,6 @@ pub use super::cursor::query_binding::merged_binding;
 use super::fusion::{fixed_hybrid_depth, require_within_hybrid_depth, resolve_fusion};
 use super::vector::SearchPlan;
 use super::{IndexState, QueryRun, QueryScope, RunShape, require_within_result_window, spread};
-use crate::engine::index::guarded;
 use crate::engine::index_lifecycle::ReadingIndex;
 use crate::pattern::WorkMeter;
 use crate::{ErrorCode, Narsil, NarsilError, Result, validate_index_name};
@@ -146,12 +145,7 @@ impl Narsil {
         if space.trim().is_empty() {
             return Err(invalid("A vector space requires a non-empty identifier"));
         }
-        let state = self.inner.open_index(index)?;
-        if !state.schema.vector_paths.contains(field) {
-            return Err(bad_field());
-        }
-        guarded(&state.multi.spaces).insert(field.to_owned(), space.to_owned());
-        Ok(())
+        cluster::ClusterIndex(self.inner.open_index(index)?).register_vector_space(field, space)
     }
 
     pub fn multi_query(&self, request: &MultiQuery) -> Result<MultiResult> {
@@ -243,7 +237,7 @@ fn merged(
     let offset = merge.offset.unwrap_or_default();
     let limit = merge.limit.unwrap_or(DEFAULT_PAGE_SIZE);
     require_within_result_window(limit, offset)?;
-    let targets = prepare::prepare(control, scoped, merge)?;
+    let targets = prepare::prepare(control, scoped, merge, None, &Default::default())?;
     let ids = targets
         .iter()
         .map(|t| t.index.multi.identity())

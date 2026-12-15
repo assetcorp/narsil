@@ -18,14 +18,11 @@ use crate::format::metadata::IndexMetadata;
 use crate::synonyms::wire::synonym_rules_of;
 use crate::value::{MAX_SAFE_INTEGER, Map, Value};
 
-/// An index built from a restored configuration, outside the engine until the restore installs it, with the
-/// metadata facts that the configuration recorded about the analysis that built its terms.
 pub(crate) struct PreparedIndex {
     pub(crate) index: IndexState,
     pub(crate) recorded: IndexMetadata,
 }
 
-/// Returns the refusal of a snapshot archive's configuration.
 pub(crate) fn archive_rejection(message: &str) -> NarsilError {
     NarsilError::new(
         ErrorCode::CONFIG_INVALID,
@@ -33,7 +30,6 @@ pub(crate) fn archive_rejection(message: &str) -> NarsilError {
     )
 }
 
-/// Returns the refusal of a release 0.3 snapshot file.
 pub(crate) fn snapshot_rejection(message: &str) -> NarsilError {
     NarsilError::new(
         ErrorCode::DOC_VALIDATION_FAILED,
@@ -74,8 +70,6 @@ fn recorded_metadata(name: &str, language: &Language, payload: &Map) -> IndexMet
     recorded
 }
 
-/// Builds the index that a restored configuration describes, checking it in the order that every Narsil engine
-/// checks a restored configuration, and refusing each bad field through `reject`.
 pub(crate) fn prepare_restored_index(
     engine: &EngineInner,
     name: &str,

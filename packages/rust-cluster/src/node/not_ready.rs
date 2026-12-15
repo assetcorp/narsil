@@ -77,11 +77,6 @@ pub(crate) fn not_ready(node_id: &str) -> ClusterError {
     .with_detail("nodeId", Value::String(node_id.to_string()))
 }
 
-/// Returns the handler that a node listens with before it joins the cluster, which answers a `cluster.ping` with a
-/// `cluster.pong` and refuses every other message with `NODE_NOT_READY`.
-///
-/// A node opens its listener before it registers, so that a peer reaching it early receives a stated refusal in
-/// place of a connection failure that the peer would have to time out on.
 pub fn not_ready_handler(node_id: impl Into<String>) -> ListenHandler {
     let node_id: String = node_id.into();
     listen_handler(move |message: TransportMessage, respond: Respond| {

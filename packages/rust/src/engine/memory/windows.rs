@@ -57,8 +57,6 @@ fn memory_counters(bytes: usize) -> Option<ProcessMemoryCountersEx2> {
     (succeeded != 0).then_some(counters)
 }
 
-/// Returns the private working set of this process, which leaves out the pages that files back, and returns the
-/// whole working set on a Windows release that reports no private working set.
 pub(super) fn process_bytes() -> Option<u64> {
     let counters = memory_counters(std::mem::size_of::<ProcessMemoryCountersEx2>())
         .or_else(|| memory_counters(PROCESS_MEMORY_COUNTERS_BYTES))?;
@@ -69,13 +67,11 @@ pub(super) fn process_bytes() -> Option<u64> {
     u64::try_from(bytes).ok()
 }
 
-/// Returns the whole working set of this process, file-backed pages included.
 pub(super) fn resident_bytes() -> Option<u64> {
     let counters = memory_counters(PROCESS_MEMORY_COUNTERS_BYTES)?;
     u64::try_from(counters.working_set_size).ok()
 }
 
-/// Returns the machine's physical memory, which bounds a process on Windows.
 pub(super) fn limit_bytes(_process_bytes: u64) -> Option<u64> {
     let mut status = MemoryStatus {
         length: u32::try_from(std::mem::size_of::<MemoryStatus>()).ok()?,

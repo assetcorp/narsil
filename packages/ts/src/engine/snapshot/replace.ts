@@ -6,6 +6,7 @@ import {
   NarsilError,
   newSyncEpoch,
   oneSyncChangeAtATime,
+  validateEmbeddingConfig,
 } from '#platform/storage-host'
 import type { PagedSegmentAccess } from '../../core/partition/frozen'
 import type { PartitionManager } from '../../partitioning/manager'
@@ -242,6 +243,15 @@ export async function installRestoredIndex(
   if (restored.saved !== null) entry.savedBytes = restored.saved.bytes
   let replaced: IndexRegistryEntry | undefined
   try {
+    const name = entry.embeddingAdapterName
+    if (name !== null && entry.config.embedding) {
+      const current = deps.embeddingAdapters.get(name)
+      if (current && current !== entry.embeddingAdapter) {
+        validateEmbeddingConfig(entry.config.embedding, entry.config.schema, current)
+        entry.embeddingAdapter = current
+      }
+      deps.restoringBindings.set(indexName, entry)
+    }
     if (deps.indexRegistry.has(indexName)) await deps.abandonAnalysisChange(indexName)
     await deps.querySuggestions?.beforeInstall(entry, deps.indexRegistry.get(indexName))
     if (restored.staging !== null) await stageMetadata(indexName, restored.staging, entry)
@@ -252,6 +262,8 @@ export async function installRestoredIndex(
     if (deps.executor.getManager(indexName) === restored.detached.manager) await deps.executor.dropIndex(indexName)
     else await deps.executor.discardDetachedIndex(restored.detached)
     throw error
+  } finally {
+    if (deps.restoringBindings.get(indexName) === entry) deps.restoringBindings.delete(indexName)
   }
   await restored.staging?.removeRetired().catch(() => undefined)
   const durable = deps.durability?.manager

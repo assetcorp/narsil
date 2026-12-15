@@ -1,23 +1,25 @@
 import { createPatternWorkMeter } from '../../../core/pattern-index/work-meter'
 import type { EngineCore } from '../../../engine/core'
+import type { QueryEmbeddings } from '../../../engine/resolve-vector-text'
 import { now } from '../../../engine/validation'
 import { ErrorCodes, isNarsilError, NarsilError } from '../../../errors'
-import { mergeSearch, observeSearch } from '../../../multi-search'
+import { mergeSearch, multiQuery, observeSearch } from '../../../multi-search'
 import { admit, independent } from '../../../multi-search/independent'
 import { type Request, readRequest } from '../../../multi-search/request'
 import { type Target, withTargets } from '../../../multi-search/targets'
-import { createNarsil, type Narsil } from '../../../narsil'
 import { engineCoreOf, queryReadOptionsOf } from '../../../narsil/internals'
 import { queryBindingOf } from '../../../search/cursor-binding'
 import type { MergedSearch } from '../../../types/multi-search'
 import type { QueryResult } from '../../../types/results'
 import type { QueryParams } from '../../../types/search'
-import { getClusterIndexConfig, getIndexMetadata } from '../../cluster/index-metadata'
+import { readIndexMetadataSnapshot } from '../../cluster/index-metadata'
 import { MULTI_SEARCH_SPEC_VERSION, reachesVersion, sharesMajorVersion } from '../../cluster/version'
 import { collectActiveCandidates, queryKeyedSelector } from '../../query/selection'
 import type { ClusterNodeOperationDeps } from '../node-operations'
+import { currentQueryAllocation } from '../request-identity'
 import { routableAllocation } from '../routable-allocation'
 import { bm25RoutingFor } from './bm25'
+import { querySignal } from './embedding'
 import { type Exchange, exchange, type Source } from './multi-exchange'
 import { remoteRankings } from './multi-rank'
 
@@ -25,6 +27,8 @@ function notReady(): never {
   throw new NarsilError(ErrorCodes.MULTI_SEARCH_NOT_READY, 'A complete set of eligible search contexts is unavailable')
 }
 interface Placement {
+  serving: string
+  generation: number
   name: string
   identity: string
   core: EngineCore
@@ -39,6 +43,8 @@ async function answer(
   io: Exchange,
   start: number,
   retry: boolean,
+  embeddings: QueryEmbeddings,
+  identities: Map<string, string>,
 ) {
   const { coordinator, readDeps } = deps
   const nodes = await coordinator.listNodes()
@@ -49,7 +55,7 @@ async function answer(
   )
   const placement = new Map<string, Placement>()
   const opened: Source[] = []
-  let metadata: Narsil | undefined
+  const releases: Array<() => void> = []
   const options = readDeps.config.engine
   try {
     for (const { index, query } of request.searches) {
@@ -57,11 +63,23 @@ async function answer(
       const name = await deps.servingName(index)
       const allocation = await routableAllocation(coordinator, name)
       if (!allocation) {
+        if (identities.has(index)) notReady()
         if (!core.indexRegistry.has(name)) core.requireIndex(name)
         continue
       }
-      const record = await getIndexMetadata(coordinator, name)
-      if (!record?.indexUuid || allocation.assignments.size !== record.partitionCount) notReady()
+      const snapshot = await readIndexMetadataSnapshot(coordinator, name)
+      if (!snapshot) notReady()
+      const { record } = snapshot
+      const first = identities.get(index)
+      if (first !== undefined && first !== record.indexUuid) {
+        throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${index}" changed during multi-search`)
+      }
+      identities.set(index, record.indexUuid)
+      if (
+        allocation.assignments.size !== record.partitionCount ||
+        (allocation.indexUuid !== undefined && allocation.indexUuid !== record.indexUuid)
+      )
+        notReady()
       const copies = new Map<number, string>()
       const choose = queryKeyedSelector(queryBindingOf(query))
       for (const [partitionId, assignment] of allocation.assignments) {
@@ -81,29 +99,22 @@ async function answer(
             : chosen,
         )
       }
-      let owner = core
-      if (deps.engine.indexUuidOf(name) !== record.indexUuid) {
-        const schema = await coordinator.getSchema(name)
-        if (!schema) notReady()
-        metadata ??= await createNarsil({
-          workers: { enabled: false },
-          analysis: options?.analysis,
-          embedding: options?.embedding,
-          embeddingAdapters: options?.embeddingAdapters,
-        })
-        owner = engineCoreOf(metadata) ?? notReady()
-        if (!owner.indexRegistry.has(name))
-          await metadata.createIndex(name, await getClusterIndexConfig(coordinator, name, schema))
-      }
+      const remote =
+        deps.engine.indexUuidOf(name) === record.indexUuid
+          ? undefined
+          : await readDeps.placements.acquire(name, snapshot, core)
+      if (remote) releases.push(remote.release)
       placement.set(index, {
-        name,
+        name: remote?.name ?? name,
+        serving: name,
+        generation: snapshot.settings?.analysisGeneration ?? 0,
         identity: record.indexUuid,
-        core: owner,
+        core: remote?.core ?? core,
         partitionCount: record.partitionCount,
         copies,
       })
     }
-    if (!placement.size) return deps.engine.multiQuery(request)
+    if (!placement.size) return multiQuery(core, request, options?.vectorSpaces, signal)
     if (placement.size !== request.searches.length) notReady()
     const result = await withTargets(
       core,
@@ -115,7 +126,9 @@ async function answer(
         const keywords = targets.some(t => t.keyword)
         for (const target of targets) {
           const route = placement.get(target.index) ?? notReady()
-          const { wireParams, indexBm25 } = await bm25RoutingFor(readDeps, route.name, {
+          if (target.entry.indexUuid !== route.identity) notReady()
+          if (embeddings.size) await currentQueryAllocation(readDeps.config.coordinator, route.serving, route.identity)
+          const { wireParams, indexBm25 } = await bm25RoutingFor(readDeps, route.serving, {
             ...target.query,
             group:
               request.merge?.group && (target.keyword || !keywords)
@@ -129,13 +142,19 @@ async function answer(
                 : undefined,
           })
           target.indexBm25 = indexBm25
-          wireParams.analysisGeneration = await readDeps.analysisView.generationFor(route.name)
+          wireParams.analysisGeneration = route.generation
           wireParams.scoring = target.shared
             ? 'dfs'
             : (target.query.scoring ?? target.entry.config.defaultScoring ?? 'local')
           const selected: Source[] = []
           for (const [partitionId, node] of route.copies) {
-            const source = { indexName: route.name, indexUuid: route.identity, partitionId, node, params: wireParams }
+            const source = {
+              indexName: route.serving,
+              indexUuid: route.identity,
+              partitionId,
+              node,
+              params: wireParams,
+            }
             selected.push(source)
             opened.push(source)
           }
@@ -144,31 +163,37 @@ async function answer(
         return mergeSearch(core, request, targets, signal, start, remoteRankings(io, all))
       },
       placement,
+      embeddings,
     )
+    if (request.merge?.rerank)
+      for (const route of placement.values())
+        await currentQueryAllocation(readDeps.config.coordinator, route.serving, route.identity)
     await observeSearch(core, request, result)
     return result
   } finally {
     await Promise.allSettled(opened.filter(s => s.contextId).map(s => io.send(s, 'close', {})))
-    await metadata?.shutdown()
+    for (const release of releases) release()
   }
 }
 export async function clusterMultiQuery(
   deps: ClusterNodeOperationDeps,
   input: Request,
-  query: (index: string, params: QueryParams) => Promise<QueryResult>,
+  query: (index: string, params: QueryParams, cache: QueryEmbeddings, signal: AbortSignal) => Promise<QueryResult>,
 ) {
   const start = now()
   const request = readRequest(input)
   const core = engineCoreOf(deps.engine) ?? notReady()
   const options = queryReadOptionsOf(input.searches[0].query)
-  const external = options?.signal
-  const signal = external ? AbortSignal.any([external, core.abortController.signal]) : core.abortController.signal
-  if (request.mode !== 'merged') return admit(deps, () => independent(request, query, signal))
+  const signal = querySignal(deps.readDeps, input.searches[0].query)
+  const embeddings: QueryEmbeddings = new Map()
+  if (request.mode !== 'merged')
+    return admit(deps, () => independent(request, (index, params) => query(index, params, embeddings, signal), signal))
   return deps.trackOp(null, () =>
     admit(deps, async () => {
+      const identities = new Map<string, string>()
       const io = exchange(deps.readDeps, createPatternWorkMeter(core.patternWorkCap, undefined, signal), signal)
       try {
-        return await answer(deps, request, core, signal, io, start, false)
+        return await answer(deps, request, core, signal, io, start, false, embeddings, identities)
       } catch (error) {
         signal.throwIfAborted()
         if (
@@ -187,7 +212,7 @@ export async function clusterMultiQuery(
         if (error.code === ErrorCodes.ANALYSIS_GENERATION_MISSING)
           for (const { index } of request.searches)
             await deps.readDeps.analysisView.refresh(await deps.servingName(index))
-        return answer(deps, request, core, signal, io, start, true)
+        return answer(deps, request, core, signal, io, start, true, embeddings, identities)
       }
     }),
   )

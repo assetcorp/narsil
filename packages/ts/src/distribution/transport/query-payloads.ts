@@ -115,6 +115,7 @@ export interface PartitionSearchResult {
 
 export interface SearchPayload {
   indexName: string
+  indexUuid?: string
   partitionIds: number[]
   params: WireQueryParams
   globalStats: GlobalStatistics | null
@@ -238,6 +239,7 @@ export interface SuggestResultPayload {
 
 export interface PreflightPayload {
   indexName: string
+  indexUuid?: string
   partitionIds: number[]
   params: WireQueryParams
 }

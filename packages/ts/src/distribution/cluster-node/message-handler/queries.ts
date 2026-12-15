@@ -24,6 +24,7 @@ import type {
 import { QueryMessageTypes } from '../../transport/types'
 import { answerRefusalOf, refuseEncodeWithoutRoom } from '../memory/answer-room'
 import { wireParamsToLocal } from '../query-conversion'
+import { requireQueryCopy } from '../request-identity'
 import { documentOfSnapshot, heldBytesOf, keepAliveOf } from '../search-contexts'
 import type { DocumentSnapshot } from '../search-contexts/snapshots'
 import { refuseUnservedRead } from './read-refusal'
@@ -35,6 +36,7 @@ export async function handleSearch(
   deps: DataNodeHandlerDeps,
 ): Promise<void> {
   const payload = validateSearchPayload(decodeRequestPayload(message.payload, message.type))
+  const indexUuid = await requireQueryCopy(deps, payload.indexName, payload.indexUuid)
   await refuseUnservedRead(deps, payload.indexName, payload.partitionIds, 'query')
 
   const queryParams = wireParamsToLocal(payload.params, payload.facetShardSize)
@@ -60,6 +62,7 @@ export async function handleSearch(
       rescoreWindow,
       snapshots,
       payload.params.indexBm25 ?? undefined,
+      indexUuid,
     ),
   )
   const rankedDocument = (hit: { id: string; document?: unknown }): AnyDocument | undefined =>

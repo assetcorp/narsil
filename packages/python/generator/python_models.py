@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from generator.identifiers import python_identifier
 from generator.ir import AliasDef, Api, FieldDef, ModelDef
 from generator.python_types import Rendered, is_recursive, render_type, strongly_connected
-from generator.text import GENERATED_MODULE_DOCSTRING, docstring
 
 RESERVED_FIELD_NAMES = frozenset(name for name in dir(BaseModel) if not name.startswith("_"))
 TYPING_ORDER = ("Annotated", "Any", "Literal", "TypeAlias")
@@ -23,19 +22,16 @@ def field_lines(model_field: FieldDef, out: Rendered) -> list[str]:
         default = f' = Field(default=None, alias="{model_field.json_name}")' if aliased else " = None"
     if aliased:
         out.typing_names.add("Field")
-    return [f"    {attribute}: {annotation}{default}", *docstring([model_field.description], "    ")]
+    return [f"    {attribute}: {annotation}{default}"]
 
 
 def model_lines(model: ModelDef, out: Rendered) -> list[str]:
     base = "ScoredHitModel" if model.name == "Hit" else "ApiModel"
     lines = [f"class {model.name}({base}):"]
-    lines.extend(docstring([model.description], "    "))
     if model.fields:
-        if len(lines) > 1:
-            lines.append("")
         for model_field in model.fields:
             lines.extend(field_lines(model_field, out))
-    elif len(lines) == 1:
+    else:
         lines.append("    pass")
     return lines
 
@@ -49,7 +45,7 @@ def alias_lines(alias: AliasDef, out: Rendered, recursive: bool) -> list[str]:
     else:
         out.typing_names.add("TypeAlias")
         lines = [f"{alias.name}: TypeAlias = {value}"]
-    return lines + docstring([alias.description], "")
+    return lines
 
 
 def render_models(api: Api) -> dict[str, str]:
@@ -65,7 +61,7 @@ def render_models(api: Api) -> dict[str, str]:
                 body.extend(model_lines(definition, out))
             else:
                 body.extend(alias_lines(definition, out, recursive))
-    header = [GENERATED_MODULE_DOCSTRING, "", "from __future__ import annotations", ""]
+    header = ["from __future__ import annotations", ""]
     standard = sorted(name for name in out.typing_names if name in TYPING_ORDER)
     if standard:
         header.extend([f"from typing import {', '.join(standard)}", ""])

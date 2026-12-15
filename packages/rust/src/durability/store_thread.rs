@@ -5,8 +5,6 @@ use super::constants::DIRECTORY_IDENTITY_CHECK_INTERVAL_MS;
 use super::store_config::DurabilityMode;
 use super::store_inner::StoreInner;
 
-/// Flushes every log on the interval of the asynchronous durability mode and checks the directory's identity,
-/// until the store stops or fails.
 pub(crate) fn run_background(inner: Arc<StoreInner>) {
     let flushes = inner.config.mode == DurabilityMode::Async && inner.config.flush_interval_ms > 0;
     let flush_every = Duration::from_millis(inner.config.flush_interval_ms);

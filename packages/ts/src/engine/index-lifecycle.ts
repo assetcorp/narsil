@@ -24,7 +24,8 @@ import type { NarsilConfig } from '../types/config'
 import type { StoredQuerySuggestions } from '../types/internal'
 import type { IndexConfig } from '../types/schema'
 import { loadSchemaCodeFor } from '../workers/schema-code'
-import type { EngineCore, IndexRegistryEntry } from './core'
+import { loadedVectorCode } from '../workers/vector-code'
+import type { EngineCore } from './core'
 import { configurationWithinSizeLimit } from './snapshot/index-configuration'
 import { emitSyncChange } from './sync-notify'
 import { prepareConfiguredSynonyms, withoutSynonyms } from './synonym-sets'
@@ -85,6 +86,7 @@ export async function createEngineIndex(
   if (appliesCreationLimits) requireCreatableSchema(schema)
   const configured = schema === requestedConfig.schema ? requestedConfig : { ...requestedConfig, schema }
   const indexConfig = { ...withoutSynonyms(configured) }
+  if (indexConfig.embedding) indexConfig.embedding = { ...indexConfig.embedding }
   requirePatternSearchFor(schema)
   requirePartialWordSearchFor(schema)
   validatePatternValueLimit(indexConfig.patternValueLimit)
@@ -120,37 +122,27 @@ export async function createEngineIndex(
       )
     }
   }
+  if (indexConfig.required?.length) {
+    validateRequiredFieldsInSchema(indexConfig.required, indexConfig.schema)
+  }
   let resolvedEmbeddingAdapter: EmbeddingAdapter | null = null
   let embeddingAdapterName: string | null = null
   if (indexConfig.embedding) {
-    const configuredAdapter = indexConfig.embedding.adapter
-    const fields = indexConfig.embedding.fields
-    if (typeof configuredAdapter === 'string') {
-      embeddingAdapterName = configuredAdapter
-      const registered = core.embeddingAdapters.get(configuredAdapter)
-      if (registered !== undefined) {
-        resolvedEmbeddingAdapter = validateEmbeddingConfig(
-          { fields, adapter: registered },
-          indexConfig.schema,
-          config?.embedding,
-        )
-      } else if (adapterBinding === 'required') {
-        throw new NarsilError(
-          ErrorCodes.EMBEDDING_CONFIG_INVALID,
-          `Embedding adapter "${configuredAdapter}" is not registered on this engine`,
-          { adapter: configuredAdapter, available: [...core.embeddingAdapters.keys()] },
-        )
-      }
-    } else if (adapterBinding === 'required' || configuredAdapter !== undefined || config?.embedding !== undefined) {
-      resolvedEmbeddingAdapter = validateEmbeddingConfig(
-        { fields, adapter: configuredAdapter },
-        indexConfig.schema,
-        config?.embedding,
+    const { adapter } = indexConfig.embedding
+    if (typeof adapter === 'string') {
+      embeddingAdapterName = adapter
+      resolvedEmbeddingAdapter = core.embeddingAdapters.get(adapter) ?? null
+    } else {
+      resolvedEmbeddingAdapter = adapter ?? config?.embedding ?? null
+    }
+    if (typeof adapter === 'string' && !resolvedEmbeddingAdapter && adapterBinding === 'required') {
+      throw new NarsilError(
+        ErrorCodes.EMBEDDING_CONFIG_INVALID,
+        `Embedding adapter "${adapter}" is not registered on this engine`,
+        { adapter, available: [...core.embeddingAdapters.keys()] },
       )
     }
-  }
-  if (indexConfig.required && indexConfig.required.length > 0) {
-    validateRequiredFieldsInSchema(indexConfig.required, indexConfig.schema)
+    validateEmbeddingConfig(indexConfig.embedding, schema, resolvedEmbeddingAdapter, adapterBinding === 'required')
   }
   const language = getLanguage(indexConfig.language ?? 'english')
   const sizing = appliesCreationLimits ? configurationWithinSizeLimit(indexConfig, language) : null
@@ -158,6 +150,13 @@ export async function createEngineIndex(
   if (!isEmptySynonymSet(configured.synonyms)) await loadMessagePack()
   const synonyms = prepareConfiguredSynonyms(configured, language, appliesCreationLimits)
   await core.querySuggestionHooks?.beforeCreate(name)
+  if (embeddingAdapterName !== null && indexConfig.embedding) {
+    const current = core.embeddingAdapters.get(embeddingAdapterName)
+    if (current && current !== resolvedEmbeddingAdapter) {
+      validateEmbeddingConfig(indexConfig.embedding, schema, current)
+      resolvedEmbeddingAdapter = current
+    }
+  }
   core.executor.createIndex(name, indexConfig, language, false, synonyms?.lookup ?? null)
   core.indexRegistry.set(name, {
     config: indexConfig,
@@ -220,29 +219,8 @@ export async function dropEngineIndex(core: EngineCore, name: string): Promise<v
 
 export function registerEngineEmbeddingAdapter(core: EngineCore, name: string, adapter: EmbeddingAdapter): void {
   core.guardShutdown()
-  validateRegisteredAdapter(name, adapter)
-  const affected: IndexRegistryEntry[] = []
-  for (const [indexName, entry] of core.indexRegistry) {
-    if (entry.embeddingAdapterName !== name || !entry.config.embedding) continue
-    try {
-      validateEmbeddingConfig({ fields: entry.config.embedding.fields, adapter }, entry.config.schema, undefined)
-    } catch (err) {
-      if (err instanceof NarsilError) {
-        throw new NarsilError(
-          err.code,
-          `Cannot bind embedding adapter "${name}" to index "${indexName}": ${err.message}`,
-          {
-            indexName,
-            adapter: name,
-          },
-        )
-      }
-      throw err
-    }
-    affected.push(entry)
-  }
+  const range = validateRegisteredAdapter(name, adapter)
+  core.guardShutdown()
+  loadedVectorCode()?.checkBindings(core, name, range)
   core.embeddingAdapters.set(name, adapter)
-  for (const entry of affected) {
-    entry.embeddingAdapter = adapter
-  }
 }

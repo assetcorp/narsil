@@ -19,12 +19,9 @@ const MAX_TEXT_FIELDS: usize = 65_536;
 const RESERVED_ROOT_FIELD: &str = "id";
 const PROTOTYPE_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
-/// One field of a flattened schema: its dotted path and its parsed type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaField {
-    /// The dotted path of the field, such as `meta.author`.
     pub path: String,
-    /// The parsed type of the field.
     pub field_type: FieldType,
 }
 
@@ -131,7 +128,6 @@ fn require_text_field_count(count: usize) -> Result<()> {
     ]))
 }
 
-/// Checks a nested schema definition and returns it with every type name in canonical form.
 pub(crate) fn validate_schema(definition: &Value) -> Result<Map> {
     let Value::Object(map) = definition else {
         return Err(NarsilError::new(
@@ -157,7 +153,6 @@ pub(crate) fn validate_schema(definition: &Value) -> Result<Map> {
     Ok(canonical)
 }
 
-/// Raises `SCHEMA_INVALID_VECTOR_DIMENSION` for a vector field wider than a new index allows.
 pub(crate) fn require_creatable_schema(fields: &[SchemaField]) -> Result<()> {
     for field in fields {
         if field.field_type.base == BaseType::Vector
@@ -196,7 +191,6 @@ fn flatten_into(definition: &Map, prefix: &str, out: &mut Map) {
     }
 }
 
-/// Flattens a nested schema definition into a map of dotted paths to type names.
 pub(crate) fn flatten_schema(definition: &Map) -> Map {
     let mut out = Map::new();
     flatten_into(definition, "", &mut out);
@@ -216,7 +210,6 @@ fn insert_nested(level: &mut Map, path: &str, type_value: &Value) {
     }
 }
 
-/// Rebuilds the nested definition of a flat schema, the inverse of [`flatten_schema`].
 pub(crate) fn nest_schema(flat: &Map) -> Map {
     let mut root = Map::new();
     for (path, type_value) in flat.iter() {
@@ -225,7 +218,6 @@ pub(crate) fn nest_schema(flat: &Map) -> Map {
     root
 }
 
-/// Parses every field of a nested schema definition, in schema order.
 pub(crate) fn schema_fields(definition: &Map) -> Result<Vec<SchemaField>> {
     let flat = flatten_schema(definition);
     flat_schema_fields(&flat)
@@ -245,7 +237,6 @@ fn flat_schema_fields(flat: &Map) -> Result<Vec<SchemaField>> {
     Ok(fields)
 }
 
-/// Checks the field types of a stored flat schema, as every reader of a stored schema must.
 pub(crate) fn require_valid_field_types(flat: &Map) -> Result<()> {
     let fields = flat_schema_fields(flat)?;
     require_text_field_count(
@@ -256,7 +247,6 @@ pub(crate) fn require_valid_field_types(flat: &Map) -> Result<()> {
     )
 }
 
-/// Returns the paths of the `partial` fields in code point order.
 pub(crate) fn partial_field_paths(fields: &[SchemaField]) -> Vec<String> {
     let mut paths: Vec<String> = fields
         .iter()

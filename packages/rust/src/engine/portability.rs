@@ -8,37 +8,16 @@ use crate::error::{ErrorCode, NarsilError, Result};
 use crate::format::archive::{ArchiveSource, write_snapshot_archive};
 use crate::value::Value;
 
-/// What [`Narsil::snapshot_with`] adds to the archive beyond the checkpoint.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SnapshotOptions {
-    /// Set this to add the popular query history of the index, which holds raw searches, so that a restore on an
-    /// engine with the same key keeps the counts. Defaults to false, because a backup that holds history can keep
-    /// searches past their retention.
     pub query_history: bool,
 }
 
 impl Narsil {
-    /// Writes the snapshot archive of an index to `out`: a pax file holding the index's configuration and the
-    /// files of one checkpoint, which any implementation of the Narsil format can restore.
-    ///
-    /// Under the write-ahead log, the engine first writes a checkpoint, so the archive holds every write that the
-    /// engine acknowledged before the call, and it keeps that checkpoint's files until the archive is written.
-    /// Otherwise the engine builds the archive's files from the index in memory.
-    ///
-    /// Fails with `CONFIG_INVALID` where the index's tokenizer or stop words are code, with
-    /// `ANALYSIS_CHANGE_NOT_READY` where the index's analysis keeps changing while the engine writes, and with
-    /// `PERSISTENCE_SAVE_FAILED` where `out` refuses the bytes.
     pub fn snapshot(&self, index: &str, out: &mut dyn Write) -> Result<()> {
         self.snapshot_with(index, out, &SnapshotOptions::default())
     }
 
-    /// Writes the snapshot archive of an index to `out` as [`Narsil::snapshot`] does, adding what `options` asks
-    /// for after the checkpoint's files.
-    ///
-    /// With [`SnapshotOptions::query_history`] set, the archive carries every popular query history file of the
-    /// index, after the engine saves the counts of the day, so that a restore on an engine with the same key keeps
-    /// the counts. Fails as [`Narsil::snapshot`] does, and with `PERSISTENCE_LOAD_FAILED` where a history file
-    /// cannot be read.
     pub fn snapshot_with(
         &self,
         index: &str,

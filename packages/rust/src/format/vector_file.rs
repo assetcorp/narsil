@@ -21,7 +21,6 @@ const DISK_KEYS: usize = 10;
 const CODES_KEYS: usize = 3;
 const PREFIX: &str = "Invalid vector file payload: ";
 
-/// The quantised codes of a vector file: the bit width, the centroid, and one record for every vector.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct VectorCodes {
     pub(crate) bits: u8,
@@ -29,14 +28,12 @@ pub(crate) struct VectorCodes {
     pub(crate) records: Vec<u8>,
 }
 
-/// The columns that a disk field adds to each vector file, so that a reader can search the file in place.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DiskColumns {
     pub(crate) magnitudes: Vec<f64>,
     pub(crate) id_order: Vec<u32>,
 }
 
-/// The decoded payload of one vector file.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct VectorFile {
     pub(crate) field_name: String,
@@ -154,7 +151,6 @@ fn decode_disk_columns(fields: &Fields<'_>, count: usize) -> Result<Option<DiskC
     }))
 }
 
-/// Reads a vector file payload with the checks of the reference reader, in its order.
 pub(crate) fn decode_vector_file(payload: &[u8]) -> Result<VectorFile> {
     let raw = decode_value(payload)?;
     let Value::Object(map) = &raw else {
@@ -329,7 +325,6 @@ fn encode_disk_file(file: &VectorFile, disk: &DiskColumns) -> Result<(Vec<u8>, H
     Ok((builder.bytes, head_ref))
 }
 
-/// Writes a vector file payload, and for a disk field the head that lets a reader page its sections in.
 pub(crate) fn encode_vector_file(file: &VectorFile) -> Result<(Vec<u8>, Option<Head>)> {
     let count = file.doc_ids.len();
     let held_by_codes = file.codes.as_ref().is_none_or(|codes| {

@@ -56,9 +56,8 @@ function resolveEmbeddingAdapter(
   const name = metadata.embedding?.adapter ?? null
   if (!metadata.embedding) return { adapter: null, name }
   const candidate = name !== null ? (deps.embeddingAdapters.get(name) ?? null) : (deps.config?.embedding ?? null)
-  if (!candidate) return { adapter: null, name }
   try {
-    validateEmbeddingConfig({ fields: metadata.embedding.fields, adapter: candidate }, schema, undefined)
+    validateEmbeddingConfig(metadata.embedding, schema, candidate)
   } catch (err) {
     if (err instanceof NarsilError) {
       throw new NarsilError(err.code, `Recovery of index "${metadata.indexName}" failed: ${err.message}`, {
@@ -102,7 +101,7 @@ export async function createIndexFromMetadata(
   loadData: boolean,
 ): Promise<void> {
   const loadingSchemaCode = loadSchemaCodeFor(
-    loadData ? metadata.schema : null,
+    loadData || metadata.embedding?.adapter ? metadata.schema : null,
     metadata.tokenizer,
     metadata.pendingAnalysis?.tokenizer,
   )

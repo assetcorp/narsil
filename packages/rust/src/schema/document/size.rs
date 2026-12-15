@@ -42,7 +42,6 @@ fn upper_bound_bytes(value: &Value, budget: usize, depth: usize) -> usize {
     }
 }
 
-/// Raises `DOC_VALIDATION_FAILED` for a document that takes more than 16 MiB as MessagePack.
 pub(crate) fn require_document_within_size_limit(document: &Map) -> Result<()> {
     let mut total = LARGEST_HEADER_BYTES;
     for (key, entry) in document.iter() {

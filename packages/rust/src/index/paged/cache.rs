@@ -9,7 +9,6 @@ use crate::error::{ErrorCode, NarsilError, Result};
 use crate::ffi;
 use crate::index::constants::{LARGEST_CACHED_ENTRY_PARTS, THREAD_READ_CACHE_BYTES};
 
-/// What a thread's read cache holds for one paged segment file, each checked once as it entered the cache.
 #[derive(Clone)]
 pub(crate) enum Cached {
     Page(Arc<Vec<u8>>),
@@ -34,8 +33,6 @@ struct Entry {
     tick: u64,
 }
 
-/// A least recently used cache of pages and decoded lists, one for each thread that reads paged segments, so that
-/// one thread alone writes each cache and the bytes it holds stay below its capacity.
 struct ReadCache {
     capacity: usize,
     held: usize,
@@ -122,13 +119,10 @@ thread_local! {
     static CACHE: RefCell<ReadCache> = RefCell::new(ReadCache::with_capacity(THREAD_READ_CACHE_BYTES));
 }
 
-/// Holds the thread's read cache aside while a merge reads through a separate cache, and puts it back on drop.
 pub(crate) struct MergeCacheScope {
     held_aside: Option<ReadCache>,
 }
 
-/// Points this thread's paged reads at a fresh cache of `capacity` bytes until the returned scope drops, so that a
-/// merge reads every input through a cache of that size and leaves the cache that searches use as it was.
 pub(crate) fn merge_cache_scope(capacity: usize) -> MergeCacheScope {
     let held_aside = CACHE
         .try_with(|cache| {

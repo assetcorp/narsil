@@ -30,24 +30,17 @@ pub(crate) use replicated::{
     check_replicated_document,
 };
 
-/// Gives the ID of a document inserted without one, as the engine's ID generator says.
 pub(crate) type NextDocumentId<'a> = dyn Fn() -> Result<String> + 'a;
 
-/// One document of a batch that the engine refused, with the reason.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BatchFailure {
-    /// The ID of the refused document, or an empty string where the document gave none.
     pub doc_id: String,
-    /// Why the engine refused it.
     pub error: NarsilError,
 }
 
-/// What a batch write did: the IDs that it wrote, in order, and the documents that it refused.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BatchResult {
-    /// The IDs of the documents that the batch wrote.
     pub succeeded: Vec<String>,
-    /// The documents that the batch refused, each with its error.
     pub failed: Vec<BatchFailure>,
 }
 
@@ -74,8 +67,6 @@ pub(crate) fn require_matching_doc_id(doc_id: &str, document: &Map) -> Result<()
     }
 }
 
-/// Gives the ID that an insert stores the document under, which is the one that the call gives, then the `id` field
-/// of the document, then a generated one.
 pub(crate) fn insert_doc_id(
     doc_id: Option<&str>,
     document: &Map,
@@ -153,10 +144,6 @@ fn already_exists(id: &str, partition: usize) -> NarsilError {
     ])
 }
 
-/// Adds a document that passed every check before the partition, while the caller holds the write lock.
-///
-/// The vectors go in before the document, and come out again where the partition refuses it, so that a search
-/// sees the document whole or not at all.
 fn apply_insert(
     index: &IndexState,
     partitions: &[Arc<Partition>],
@@ -204,11 +191,6 @@ fn held_document(held: Option<&Map>) -> Result<&Map> {
     })
 }
 
-/// Inserts one document and returns its ID, after the checks that every Narsil engine applies in the same order.
-///
-/// The document stays in `held` until the write holds the index's write lock, so that a caller can run the write
-/// again where the lock refuses it, and the write embeds it again only where the index that it runs on has
-/// another embedding adapter.
 pub(crate) fn insert(
     index: &IndexState,
     memory: &MemoryGuard,
@@ -236,7 +218,6 @@ pub(crate) fn insert(
     Ok(id)
 }
 
-/// Replaces a stored document, putting its old vectors back where the partition refuses the new document.
 fn apply_update(
     index: &IndexState,
     partitions: &[Arc<Partition>],
@@ -301,7 +282,6 @@ fn replace_document(
     })
 }
 
-/// Runs the checks of an update that come before the write lock, embedding the text of the document on the way.
 fn prepare_update(index: &IndexState, doc_id: &str, held: &mut HeldWrite) -> Result<()> {
     validate_doc_id(doc_id)?;
     let document = held_document(held.document())?;
@@ -311,8 +291,6 @@ fn prepare_update(index: &IndexState, doc_id: &str, held: &mut HeldWrite) -> Res
     require_document_within_size_limit(held_document(held.prepared())?)
 }
 
-/// Replaces the document stored under `doc_id` with the document in `held`, which stays there until the write
-/// holds the index's write lock, as [`insert`] keeps its document.
 pub(crate) fn update(
     index: &IndexState,
     memory: &MemoryGuard,
@@ -361,7 +339,6 @@ pub(crate) fn apply_remove(
     removed
 }
 
-/// Removes the document stored under `doc_id`.
 pub(crate) fn remove(index: &IndexState, doc_id: &str) -> Result<()> {
     validate_doc_id(doc_id)?;
     let appended = {

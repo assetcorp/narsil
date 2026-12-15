@@ -184,10 +184,6 @@ class TypesenseDriver:
         return {"index_size_bytes": None, "raw": response.json()}
 
     def build_identity(self) -> dict | None:
-        """Typesense's debug endpoint reports its version but no git build hash, so
-        the recorded image digest carries the commit-level identity. A failure
-        degrades to None."""
-
         try:
             response = self._client.get("/debug")
             if not response.is_success:

@@ -154,8 +154,6 @@ fn export_positions(checkpoint: &ArchiveCheckpoint) -> Option<ExportPositions> {
     Some(ExportPositions { epoch, positions })
 }
 
-/// Writes a document export of `checkpoint`: the header line that carries `configuration`, then one line for
-/// each document that the checkpoint holds, with its vectors, partition by partition in segment order.
 pub(crate) fn write_document_export(
     configuration: &Map,
     checkpoint: &ArchiveCheckpoint,

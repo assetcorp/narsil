@@ -13,7 +13,6 @@ use crate::keyword::tokens::PackedTokens;
 use crate::util::unwind::guarded;
 use core::{CoreStopWords, TokenParts};
 
-/// A language that the native core analyses, with its stop words and the revision of its analysis.
 #[derive(Clone)]
 pub struct Language {
     index: u32,
@@ -47,9 +46,6 @@ fn every_language() -> &'static Vec<Language> {
 }
 
 impl Language {
-    /// Returns the language that an index names as its `language`, such as `english`.
-    ///
-    /// Raises `LANGUAGE_NOT_SUPPORTED` for a name that the native core holds no module for.
     pub fn named(name: &str) -> Result<Language> {
         core::language_index(name)
             .and_then(|index| every_language().get(index as usize))
@@ -65,23 +61,18 @@ impl Language {
         .with_details([("language", crate::value::Value::from(name))])
     }
 
-    /// Returns every language that the native core analyses, in the core's order.
     pub fn all() -> Vec<Language> {
         every_language().clone()
     }
 
-    /// Returns the name that an index configuration sets as its `language`.
     pub fn name(&self) -> &'static str {
         self.name
     }
 
-    /// Returns the fingerprint of this language's analysis, which an index records so that it can tell when its
-    /// terms came from an earlier analysis.
     pub fn revision(&self) -> &'static str {
         self.revision
     }
 
-    /// Returns the words that this language drops before it indexes or searches text.
     pub fn stop_words(&self) -> &HashSet<String> {
         &self.stop_words
     }
@@ -90,12 +81,10 @@ impl Language {
         self.index
     }
 
-    /// Returns whether the language's module sets folding, which an index folds by where it sets no `fold_marks`.
     pub(crate) fn folds(&self) -> bool {
         core::language_folds(self.index)
     }
 
-    /// Returns the fold of `spelling` under this language, or its key where `stem` is set.
     pub(crate) fn fold_spelling(&self, spelling: &str, stem: bool) -> Result<String> {
         core::fold_spelling(self.index, spelling, stem)
     }
@@ -103,7 +92,6 @@ impl Language {
 
 pub(crate) use core::with_core_analyser;
 
-/// What to do with each token while text is analysed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TokenOptions {
     pub(crate) stem: bool,

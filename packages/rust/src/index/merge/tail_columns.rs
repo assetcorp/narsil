@@ -14,7 +14,6 @@ use crate::pattern::text::append_case_fold;
 use crate::schema::CompiledSchema;
 use crate::value::Value;
 
-/// The field columns of one merge input in that input's order, borrowed from a frozen segment or built from a tail.
 pub(crate) struct InputColumns<'a> {
     pub(crate) numeric: Cow<'a, [ValueColumn]>,
     pub(crate) sizes: Cow<'a, [ValueColumn]>,
@@ -26,8 +25,6 @@ pub(crate) struct InputColumns<'a> {
 
 type PatternRun = [u32; PATTERN_RUN_CODE_POINTS];
 
-/// Builds the pattern index of one field of a tail: the ordinals that hold a value, ascending, and each run of
-/// the case fold of any value once, in code point order, with the ascending ordinals that hold it.
 pub(crate) fn tail_pattern_column(path: &str, values: &[(u32, Value)]) -> Result<PatternColumn> {
     let mut documents: Vec<u32> = Vec::new();
     let mut ordinals_by_run: BTreeMap<PatternRun, Vec<u32>> = BTreeMap::new();
@@ -82,9 +79,6 @@ pub(crate) fn tail_pattern_column(path: &str, values: &[(u32, Value)]) -> Result
     Ok(column)
 }
 
-/// Ranks each column path of a tail by the first live document that holds a value in it and then by schema order,
-/// which is the order that the reference writer meets each column in when it builds a segment from the live
-/// documents. A path that no live document holds gets no rank.
 fn first_met_ranks<'t>(
     entry: &SegmentEntry,
     tail: &'t TailSegment,
@@ -215,8 +209,6 @@ fn tail_columns<'a>(
     })
 }
 
-/// Returns the field columns of `entry` in the order that the reference writer would hold them: a frozen segment's
-/// as stored, and a tail's in the order that its documents first met each column.
 pub(crate) fn input_columns<'a>(
     entry: &'a SegmentEntry,
     schema: &CompiledSchema,

@@ -70,11 +70,6 @@ func dispatchSafely(handlers model.EventHandlers, event model.Event) (handled bo
 	return handlers.Dispatch(event)
 }
 
-// On adds the listeners in handlers and returns a function that removes them
-// again. Listeners run on the goroutine that raised the event, after the
-// change that the event reports; a panic in a listener is recovered and
-// dropped, so a listener can never fail an engine call. Calling the returned
-// function more than once is safe.
 func (n *Narsil) On(handlers EventHandlers) func() {
 	return n.events.add(handlers)
 }

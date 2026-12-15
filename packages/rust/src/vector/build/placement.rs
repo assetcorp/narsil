@@ -203,14 +203,6 @@ fn tombstone_retired(writer: &Writer, graph: &GraphTables, ordinals: &[u32]) -> 
     Ok(())
 }
 
-/// Places `ordinals` in the plan's graph with the writer lock free, so that inserts and removals go on while the
-/// core walks the graph, and returns false where the field dropped or replaced that graph meanwhile.
-///
-/// The plan's graph is private to the build until the build publishes it, so searches never read a graph that a
-/// placement is changing. A store that a write copies in that time lacks the codes that the placement wrote into
-/// the old one, so the placement takes the codes again from the current store before anything reads the graph. A
-/// vector that a write removes or replaces meanwhile keeps its vector and code until the placement ends, and then
-/// leaves the graph as a tombstone.
 pub(crate) fn place_batch(
     shared: &Shared,
     plan: &mut Plan,

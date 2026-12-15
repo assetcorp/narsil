@@ -138,7 +138,6 @@ fn encode_disk_part(part: &GraphPart) -> Result<(Vec<u8>, Head)> {
     Ok((builder.bytes, head_ref))
 }
 
-/// Writes a graph part payload, and for a disk field the head that lets a reader page its lists in.
 pub(crate) fn encode_graph_part(part: &GraphPart, disk: bool) -> Result<(Vec<u8>, Option<Head>)> {
     for graph in &part.graphs {
         node_offsets(graph)?;

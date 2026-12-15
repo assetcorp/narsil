@@ -5,7 +5,6 @@ use crate::value::{Map, Value, decode_value, encode_value};
 const INDEX_CONFIGURATION_ENVELOPE_VERSION: u8 = 5;
 pub(crate) const MAX_INDEX_CONFIGURATION_BYTES: usize = 16_777_216;
 
-/// Checks that a decoded index configuration holds a schema and a language, as every reader of one must.
 pub(crate) fn require_configuration_shape(raw: &Value, what: &str) -> Result<Map> {
     let Value::Object(configuration) = raw else {
         return Err(NarsilError::new(

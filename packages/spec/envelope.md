@@ -518,8 +518,9 @@ VectorFieldMeta {
 }
 
 EmbeddingMeta {
-  adapter: string  (optional; the name the adapter was registered under)
-  fields:  Map<string, string or List<string>>
+  adapter:    string  (optional; the name the adapter was registered under)
+  fields:     Map<string, string or List<string>>
+  dimensions: uint32  (optional; the index's embedding length, absent when the index leaves it unset)
 }
 
 PartitionLimits {
@@ -595,6 +596,8 @@ PendingAnalysis {
 `vector_fields` lists every vector field with its configuration, so the engine knows which vector index files to load without scanning the storage keys. A reader must reject a `quantization` or `storage` value outside its set with `CONFIG_INVALID`, in this payload and in the [index configuration payload](#index-configuration-payload).
 
 The `embedding` block records the index's automatic embedding configuration: the field mappings defined in [Embedding Configuration](adapters.md#embedding-configuration), and the name the embedding adapter was registered under. The block is additive, so a reader that skips it treats the index as having no automatic embedding, which is exactly how every metadata payload written before the block existed behaves. The `adapter` name appears only when the index was created with a named adapter, because an adapter instance holds live resources and cannot be serialised. Recovery uses the name to rebind the adapter from the engine's registry; see [Index Metadata](durability.md#index-metadata).
+
+The `dimensions` field of the `embedding` block, and of `EmbeddingSnapshotConfig` in the [index configuration payload](#index-configuration-payload), records the index's embedding length that [Embedding Configuration](adapters.md#embedding-configuration) defines. A writer includes it whenever the index's configuration sets it, including when it equals the adapter's full length, and leaves it absent when the configuration leaves it unset. A reader that finds it absent uses the adapter's full length, which is how every payload written before the field existed behaves. Recovery, a restore, and a cluster node that loads the index from its metadata check the recorded length against the adapter that they bind, as [Shorter Vectors](adapters.md#shorter-vectors) requires, and raise `EMBEDDING_DIMENSION_MISMATCH` when it lies outside the adapter's range or differs from a mapped vector field. The field is additive, so neither the envelope format version nor the engine's format version changes.
 
 The `surface_forms_enabled` field records whether the index collects surface forms, as described in [Surface Forms](#surface-forms). A writer always includes it, and a reader treats an absent field as off, matching every metadata payload written before the field existed. Recovery reads the value so that the index keeps its setting after a restart.
 
@@ -679,8 +682,9 @@ VectorSnapshotPromotion {
 }
 
 EmbeddingSnapshotConfig {
-  adapter: string                                (optional; the name the adapter was registered under)
-  fields:  Map<string, string or List<string>>
+  adapter:    string                                (optional; the name the adapter was registered under)
+  fields:     Map<string, string or List<string>>
+  dimensions: uint32                                (optional; the index's embedding length, absent when the index leaves it unset)
 }
 ```
 

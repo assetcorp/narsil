@@ -83,6 +83,14 @@ pub(crate) async fn send_read_request<T>(
     }
     let decoded = decoded_answer(&answer)?;
     if answer_is_refusal(&answer, &decoded) {
+        if message.message_type == crate::message::message_types::QUERY_PREFLIGHT
+            && decoded.get("code").and_then(narsil::Value::as_str)
+                == Some(crate::error::codes::INDEX_NOT_FOUND)
+        {
+            return Err(Failure::refused_index(
+                decoded.get("message").and_then(narsil::Value::as_str),
+            ));
+        }
         return Err(read_rejection_of(&decoded, target_node_id, index_name));
     }
     Ok(validate(decoded)?)

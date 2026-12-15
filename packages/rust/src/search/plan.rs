@@ -43,7 +43,6 @@ pub(crate) fn request_pool<'a>(entry: &'a SegmentEntry, builder: &'a RequestBuil
     })
 }
 
-/// Returns the names of the segment's fields, in the order that its postings number them.
 pub(crate) fn field_names(entry: &SegmentEntry) -> &[String] {
     match &entry.data {
         SegmentData::Frozen(segment) => segment.field_names(),
@@ -67,7 +66,6 @@ fn field_pair(query: &KeywordQuery<'_>, name: &str) -> (f64, f64) {
     )
 }
 
-/// Returns the per-field numbers of the segment's field table for one query.
 pub(crate) fn field_scoring<'a>(
     entry: &'a SegmentEntry,
     query: &KeywordQuery<'_>,
@@ -211,7 +209,6 @@ fn plan_group(
     Ok(())
 }
 
-/// Fills `builder` with the slots of one segment's request, in the order that every Narsil implementation uses.
 pub(crate) fn plan_segment(
     entry: &SegmentEntry,
     query: &KeywordQuery<'_>,

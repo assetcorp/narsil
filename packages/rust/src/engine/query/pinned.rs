@@ -41,7 +41,6 @@ impl PinAccess {
 
 const MAX_PLACED_ENTRIES: usize = i32::MAX as usize;
 
-/// One entry of a list after pin placement: a place in the ranked list, or the index of a pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Placed {
     Ranked(usize),
@@ -65,8 +64,6 @@ fn too_many() -> NarsilError {
     )
 }
 
-/// Places `pins` into a ranked list of document IDs on the native core, returning the order of the placed list
-/// and, for each pin, whether the ranked list held its document.
 pub(crate) fn place_pins<'a>(
     ranked_ids: impl Iterator<Item = &'a str>,
     count: usize,
@@ -75,8 +72,6 @@ pub(crate) fn place_pins<'a>(
     place_pins_within(ranked_ids, count, pins, None)
 }
 
-/// Places `pins` as [`place_pins`] does, leaving out each pin whose position lies at or past `depth`, where a
-/// cluster coordinator merged a ranking that it cannot know the end of.
 pub(crate) fn place_pins_within<'a>(
     ranked_ids: impl Iterator<Item = &'a str>,
     count: usize,

@@ -6,7 +6,6 @@ use crate::index::segment::SegmentData;
 use crate::util::bytes::offset_entry;
 use crate::value::{Map, Value, decode_document, encode_document};
 
-/// The IDs and stored documents of a merged segment, in ordinal order, with the ordinals in ascending ID order.
 pub(crate) struct DocumentTable {
     pub(crate) ids: Vec<u8>,
     pub(crate) id_offsets: Vec<u32>,
@@ -86,8 +85,6 @@ pub(super) fn append_document(
     Ok(())
 }
 
-/// Copies the IDs and documents that the inputs keep, removing every vector value that the schema declares, and
-/// raises `PARTITION_CORRUPTED` where two kept documents share an ID.
 pub(crate) fn merge_documents(
     inputs: &[MergeInput<'_>],
     document_count: u32,

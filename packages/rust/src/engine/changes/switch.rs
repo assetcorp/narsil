@@ -7,17 +7,12 @@ use crate::engine::layout::TextLayout;
 use crate::engine::sync::{release_sync, renew_sync_epoch};
 use crate::format::metadata::IndexMetadata;
 
-/// The partitions and settings that replace those of an index once a change has built them, with the change that
-/// the index's metadata records for them.
 pub(crate) struct LayoutSwitch<'a> {
     pub(crate) layout: TextLayout,
     pub(crate) config: Arc<IndexConfig>,
     pub(crate) record: &'a dyn Fn(&mut IndexMetadata),
 }
 
-/// Replaces the partitions and settings of `index` while the caller holds its write lock. A durable index then
-/// commits a checkpoint of the new partitions with the new metadata, and goes back to its old partitions and
-/// settings where that checkpoint fails, so that a restart finds the old or the new state whole.
 pub(crate) fn switch_layout(
     index: &IndexState,
     switch: LayoutSwitch<'_>,

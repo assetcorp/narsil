@@ -8,22 +8,12 @@ from narsil._errors import NarsilError
 from narsil._protocols import BinaryReader, BinaryWriter
 
 Destination = str | PathLike[str] | BinaryWriter | None
-"""This type tells a snapshot or an export where its bytes go. With ``None``, the call returns the bytes; with a
-path, the engine writes them to that file; and with a binary file or any other object that has a ``write`` method,
-the engine passes them to that method. When ``write`` returns a count smaller than the bytes that it received,
-the engine passes the rest in the next call, and when it returns anything other than ``None`` or a count from 1 to
-that size, the call raises ``NarsilError`` with the code ``PERSISTENCE_SAVE_FAILED``."""
 
 Source = bytes | bytearray | memoryview | str | PathLike[str] | BinaryReader
-"""This type gives a restore or an import its bytes, as the bytes themselves, a path to a file, or a binary file
-or any other object whose ``read(size)`` method returns bytes."""
 
 Document = dict[str, Any]
-"""A stored document maps its field names to strings, numbers, booleans, lists, nested dicts, and ``None``."""
 
 Settings = Mapping[str, Any]
-"""This type holds a configuration or a set of query parameters, keyed by the field names of the Narsil
-specification."""
 
 EventKind = Literal[
     "write",

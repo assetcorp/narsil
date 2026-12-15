@@ -16,20 +16,6 @@ DEFAULT_WARMUP_SECONDS = 1.0
 
 @dataclass(frozen=True)
 class ThroughputConfig:
-    """Sustained queries-per-second under concurrent load, measured alongside the
-    serial single-query latency. `concurrency` is one or more worker counts to
-    drive in turn, so a single level gives one throughput number and a list sweeps
-    the saturation curve. The level used is recorded with every result. Throughput
-    runs at the same matched-recall operating point as the latency comparison
-    because both reuse the same per-query workload.
-
-    `client_processes` splits that offered concurrency across operating-system
-    processes. One process saturates near a single core, so a threads-only client
-    caps every engine at one core divided by its per-request cost; raising this
-    lifts the cap and costs the engine that much CPU when the two share a host.
-    Left unset it resolves to every core that the harness process may use when the
-    engine serves from another machine, and to half of them when the two share one."""
-
     enabled: bool
     concurrency: tuple[int, ...]
     duration_seconds: float
@@ -64,11 +50,6 @@ def _throughput_levels(section: dict) -> tuple[int, ...]:
 
 
 def _throughput_client_processes(section: dict) -> int:
-    """How many processes drive the load. An explicit setting wins, the environment
-    overrides it for a one-off run, and the fallback gives the load every usable core
-    when the engine serves from another machine, and leaves half of them to the
-    engine on a run where the two share those cores."""
-
     configured = section.get("client_processes")
     override = os.environ.get("BENCH_THROUGHPUT_CLIENT_PROCESSES")
     if override and override.strip():

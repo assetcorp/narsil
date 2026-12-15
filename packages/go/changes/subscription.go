@@ -14,12 +14,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Subprotocol is the WebSocket subprotocol of the change feed.
 const Subprotocol = "narsil.changes.v1"
 
-// DefaultMaxMessageBytes is the longest feed message that a subscription reads unless
-// Options.MaxMessageBytes says otherwise. It covers a batch of 1 MiB of changes with one update whose
-// document and previous document each fill the server's default request body limit of 16 MiB.
 const DefaultMaxMessageBytes = 48 << 20
 
 const (
@@ -28,33 +24,14 @@ const (
 	tokenPunctuation          = "!#$%&'*+-.^_`|~"
 )
 
-// Options sets where a subscription starts, which changes it receives, and how it proves the caller's
-// access.
 type Options struct {
-	// Epoch is the epoch that Positions belong to. Set both, or leave both unset to start at the index's
-	// current heads.
-	Epoch string
-	// Positions holds one saved position for each partition.
-	Positions []Position
-	// Filter keeps only the changes whose document before or after the write matches it, in the syntax
-	// of a query's filters. The index needs previousDocument on.
-	Filter *narsil.FilterExpression
-	// Credential is offered as a second WebSocket subprotocol after narsil.changes.v1, where the server's
-	// onRequest hook reads it from the Sec-WebSocket-Protocol header. It must hold only the characters
-	// of an HTTP token. The upgrade also carries Config.Headers and Config.APIKey of the client.
-	Credential string
-	// MaxMessageBytes is the longest feed message that the subscription reads, DefaultMaxMessageBytes
-	// when zero. A longer message ends the subscription with CLIENT_INVALID_RESPONSE.
+	Epoch           string
+	Positions       []Position
+	Filter          *narsil.FilterExpression
+	Credential      string
 	MaxMessageBytes int64
 }
 
-// Subscription is one connection to the change feed of an index, which returns its events one at a
-// time through Next or All.
-//
-// The server stops sending once the changes that the caller has not acknowledged pass the window in
-// Subscribed.WindowBytes, so call Ack with each position once the caller has saved it. Next takes one
-// goroutine at a time, while Ack and Close are safe from any goroutine, including from inside a loop
-// over All.
 type Subscription struct {
 	conn       *websocket.Conn
 	ctx        context.Context
@@ -70,14 +47,6 @@ type Subscription struct {
 	failure    error
 }
 
-// Follow opens the change feed of an index on the next address of client and sends the subscription.
-// ctx bounds the whole subscription: cancelling it closes the connection, and Next then returns
-// CLIENT_REQUEST_ABORTED.
-//
-// It fails with CHANGES_INVALID_POSITIONS when only one of Epoch and Positions is set, with
-// CONFIG_INVALID for a credential outside the characters of an HTTP token, and with the code of the
-// server's error envelope, such as FORBIDDEN from an onRequest hook, when the server refuses the
-// upgrade.
 func Follow(ctx context.Context, client *narsil.Client, index string, options Options) (*Subscription, error) {
 	subscribe, err := subscribeMessage(options)
 	if err != nil {

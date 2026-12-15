@@ -35,10 +35,7 @@ export function reconstructSchemaFromMetadata(metadata: IndexMetadata): IndexCon
     },
   }
   if (metadata.embedding) {
-    config.embedding =
-      metadata.embedding.adapter !== undefined
-        ? { adapter: metadata.embedding.adapter, fields: metadata.embedding.fields }
-        : { fields: metadata.embedding.fields }
+    config.embedding = { ...metadata.embedding }
   }
   if (metadata.surfaceForms !== undefined) {
     config.surfaceForms = metadata.surfaceForms

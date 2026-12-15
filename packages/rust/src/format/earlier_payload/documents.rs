@@ -8,14 +8,9 @@ const PREFIX: &str = "Invalid partition payload: ";
 const TOP_LEVEL_DEPTH: usize = 1;
 const MIN_ENTRY_BYTES: usize = 2;
 
-/// The stored documents of one version 2 partition payload, as engine 0.3.0 wrote it, with the flat schema
-/// that the payload carries.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct V2Documents {
-    /// The flat schema of the payload, which maps each dotted field path to its type name.
     pub(crate) schema: Map,
-    /// Each document ID with its stored fields, in the order that the reference reader walks them, with every
-    /// vector field value removed.
     pub(crate) documents: Vec<(String, Map)>,
 }
 
@@ -136,13 +131,6 @@ fn stored_fields(id: &str, document: Value) -> Result<Map> {
     ))
 }
 
-/// Reads the schema and the stored documents of a version 2 partition payload, which engine 0.3.0 wrote into
-/// every segment file and snapshot, and removes each vector field value from the stored documents.
-///
-/// The reader walks the payload without building the inverted index or the field indexes, so its time grows
-/// with the size of the payload alone. It raises `SCHEMA_INVALID_TYPE` for a schema that names an unknown type,
-/// and `PERSISTENCE_LOAD_FAILED` for a payload that is not a map, a schema or a document list that is not a
-/// map, or a document without a map of fields.
 pub(crate) fn decode_v2_documents(bytes: &[u8]) -> Result<V2Documents> {
     let mut decoder = Decoder::new(bytes);
     if !starts_map(decoder.peek()?) {

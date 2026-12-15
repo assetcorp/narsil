@@ -20,7 +20,6 @@ pub(crate) const MAX_HISTORY_FILE_BYTES: u64 = 16_777_216;
 const MAX_PAX_HEADER_BYTES: u64 = 65_536;
 const HEADER_CHECKSUM_OFFSET: usize = 14;
 
-/// Receives the parts of a snapshot archive in the order that the archive holds them.
 pub(crate) trait ArchiveSink {
     fn config(&mut self, bytes: Vec<u8>) -> Result<()>;
     fn manifest(
@@ -216,7 +215,6 @@ fn listed_problem(name: &str, listed: &[String], seen: &[String]) -> String {
     format!("the archive holds the entry \"{name}\" {why}")
 }
 
-/// Reads a snapshot archive with the checks of the reference reader, handing each part to `sink` as it arrives.
 pub(crate) fn read_snapshot_archive(
     reader: &mut dyn Read,
     sink: &mut dyn ArchiveSink,
@@ -335,7 +333,6 @@ fn write_entry(out: &mut dyn Write, name: &str, bytes: &[u8]) -> Result<()> {
         .map_err(write_failure)
 }
 
-/// What a snapshot archive holds: the configuration, the manifest, and the history files after the listed files.
 pub(crate) struct ArchiveSource<'a> {
     pub(crate) config: &'a [u8],
     pub(crate) manifest_bytes: &'a [u8],
@@ -344,7 +341,6 @@ pub(crate) struct ArchiveSource<'a> {
     pub(crate) history: &'a dyn Fn() -> Result<Option<Vec<u8>>>,
 }
 
-/// Writes a snapshot archive, asking `copy_file` to write the bytes of each listed file in manifest order.
 pub(crate) fn write_snapshot_archive(
     out: &mut dyn Write,
     source: &ArchiveSource<'_>,

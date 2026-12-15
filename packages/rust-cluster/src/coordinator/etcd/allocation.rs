@@ -16,12 +16,6 @@ const GET_ALLOCATION: &str = "getAllocation";
 const PUT_ALLOCATION: &str = "putAllocation";
 
 impl EtcdCoordinator {
-    /// Returns the allocation table of `index_name`, or `None` where etcd holds none.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the stored table cannot be read, and with `COORDINATOR_UNAVAILABLE` where
-    /// etcd cannot be reached.
     pub async fn allocation(&self, index_name: &str) -> ClusterResult<Option<AllocationTable>> {
         self.timed(GET_ALLOCATION, async {
             self.inner.ensure_open()?;
@@ -38,12 +32,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Writes the allocation table of `index_name` with no condition.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the request would pass `max_request_bytes`, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn put_allocation(
         &self,
         index_name: &str,
@@ -64,15 +52,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Writes the allocation table of `index_name` only while `writer_node_id` holds the controller lease, while
-    /// the stored table's version equals `expected_version`, or while no table exists where it is `None`, and,
-    /// where `replica` is given, only while that replica's registration holds the start time that it names.
-    /// Returns whether etcd took the write.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the request would pass `max_request_bytes` or the stored table cannot be
-    /// read, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn put_allocation_guarded(
         &self,
         index_name: &str,
@@ -155,11 +134,6 @@ impl EtcdCoordinator {
         Ok(response.succeeded())
     }
 
-    /// Deletes the allocation table of `index_name`.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn delete_allocation(&self, index_name: &str) -> ClusterResult<()> {
         self.timed("deleteAllocation", async {
             self.inner.ensure_open()?;
@@ -171,11 +145,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Returns the name of every index with a stored allocation table, in code point order.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn list_allocations(&self) -> ClusterResult<Vec<String>> {
         self.timed("listAllocations", async {
             self.inner.ensure_open()?;
@@ -198,13 +167,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Calls `handler` with every allocation table that etcd stores from now on, until the returned handle stops
-    /// the watch.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown or where 64 watches already run, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn watch_allocation<F>(&self, handler: F) -> ClusterResult<WatchHandle>
     where
         F: Fn(AllocationTable) + Send + Sync + 'static,
@@ -224,12 +186,6 @@ impl EtcdCoordinator {
         watch_prefix(&self.inner, prefix, handlers).await
     }
 
-    /// Returns the state of one partition, which is `Unassigned` where etcd stores none.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the stored state is unknown, and with `COORDINATOR_UNAVAILABLE` where etcd
-    /// cannot be reached.
     pub async fn partition_state(
         &self,
         index_name: &str,
@@ -247,11 +203,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Stores the state of one partition.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn put_partition_state(
         &self,
         index_name: &str,

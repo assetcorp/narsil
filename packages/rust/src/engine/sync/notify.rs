@@ -15,21 +15,16 @@ fn recorded_metadata(engine: &EngineInner, name: &str) -> Option<IndexMetadata> 
     }
 }
 
-/// Returns the epoch that the feeds of the index called `name` follow, or `None` while neither device sync nor
-/// change capture is on, reading a closed index's metadata file without opening the index.
 pub(crate) fn feed_epoch(engine: &EngineInner, name: &str) -> Option<String> {
     sync_epoch_of(&recorded_metadata(engine, name)?).map(str::to_string)
 }
 
-/// Raises the settings event of the index called `name` where device sync is on for it.
 pub(crate) fn announce_sync_settings(engine: &EngineInner, name: &str) {
     if recorded_metadata(engine, name).is_some_and(|metadata| sync_is_on(&metadata)) {
         engine.events.feed_changed(name, FeedChange::Settings);
     }
 }
 
-/// Runs `change` on the index called `name`, then raises the epoch event where the change gave the index a new
-/// epoch, so that every feed of the index learns of it without waiting for its next read.
 pub(crate) fn announcing_epoch<T>(
     engine: &EngineInner,
     name: &str,

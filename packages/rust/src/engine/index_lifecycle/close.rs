@@ -48,11 +48,6 @@ fn record_log_heads(index: &IndexState, closed: &ClosedIndex) {
     }
 }
 
-/// Closes `index` once the caller holds its change slot and its name's turn: waits for the writes on it, writes
-/// its checkpoint under its write lock, and only then takes it out of the engine, so that a failed checkpoint
-/// leaves it open with every write in place.
-///
-/// An `automatic` close gives way where a write runs on the index, and reports whether it closed the index.
 fn close_held(
     engine: &EngineInner,
     durable: &Durable,
@@ -81,10 +76,9 @@ fn close_held(
     closed.saved_bytes = index.log().map(|log| log.saved_size().bytes);
     record_log_heads(index, &closed);
     let released = durable.release_logs(&index.name);
-    engine.lifecycle.record_closed(
-        &index.name,
-        ClosedEntry::new(closed, residency.reopen_count()),
-    );
+    engine
+        .lifecycle
+        .record_closed(&index.name, ClosedEntry::from_open(closed, index));
     engine.indexes_mut().remove(&index.name);
     index.retire();
     engine.lifecycle.changed.notify_all();
@@ -93,11 +87,6 @@ fn close_held(
     released.map(|()| true)
 }
 
-/// Closes the index called `name` and reports whether it is closed afterwards.
-///
-/// An explicit close waits for the rebuild and the writes that run on the index, and for any create, drop, or
-/// restore of the name. An `automatic` close, which the idle timeout and the open limits start, gives way to each
-/// of them and reports `false`.
 pub(crate) fn close_index(engine: &EngineInner, name: &str, automatic: bool) -> Result<bool> {
     engine.guard_shutdown()?;
     loop {

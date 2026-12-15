@@ -15,7 +15,7 @@ use crate::error::{ClusterError, ClusterResult, codes};
 use crate::message::{TransportMessage, message_types};
 use crate::reads::ReadDeps;
 use crate::reads::node_messaging::{
-    SendFailureContext, answer_is_refusal, decoded_answer, remote_error_details, request,
+    SendFailureContext, answer_is_refusal, decoded_answer, encoded_request, remote_error_details,
     send_to_node,
 };
 
@@ -43,6 +43,9 @@ fn query_rejection_of(answer: &TransportMessage, decoded: &Map) -> Option<Failur
     let message = decoded.get("message").and_then(Value::as_str);
     if let Some(refusal) = generation_refusal_of(code, message, &details) {
         return Some(refusal);
+    }
+    if code == Some(codes::INDEX_NOT_FOUND) {
+        return Some(Failure::refused_index(message));
     }
     if code != Some(codes::TOO_MANY_REQUESTS) {
         return node_rejection_of(code, message, &Map::new());
@@ -123,6 +126,7 @@ pub(crate) fn text_list<'a>(items: impl IntoIterator<Item = &'a String>) -> Valu
 }
 
 pub(crate) struct SearchFanOut<'a> {
+    pub(crate) index_uuid: &'a str,
     pub(crate) index_name: &'a str,
     pub(crate) params: Value,
     pub(crate) global_stats: Option<Value>,
@@ -149,7 +153,8 @@ pub(crate) async fn fan_out_search(
     routing: &PartitionRouting,
     config: &DistributedQueryConfig,
 ) -> ClusterResult<Vec<NodeQueryOutcome>> {
-    let mut base = Map::with_capacity(6);
+    let mut base = Map::with_capacity(7);
+    base.insert("indexUuid", Value::from(search.index_uuid));
     base.insert("indexName", Value::from(search.index_name));
     base.insert("params", search.params);
     base.insert("globalStats", search.global_stats.unwrap_or(Value::Null));
@@ -160,17 +165,16 @@ pub(crate) async fn fan_out_search(
     if let Some(keep_alive_ms) = search.keep_alive_ms {
         base.insert("keepAliveMs", Value::from(keep_alive_ms));
     }
-    let base = Arc::new(base);
+    let base = Arc::new(narsil::coordination::PartitionPayload::new(&base)?);
     let index: Arc<str> = Arc::from(search.index_name);
     let timeout_ms = config.partition_timeout_ms;
     let attempt_deps = Arc::clone(deps);
     let attempt: Attempt<SearchAnswer> = Arc::new(move |node_id, partition_ids| {
         let deps = Arc::clone(&attempt_deps);
         let index = Arc::clone(&index);
-        let mut payload = (*base).clone();
-        payload.insert("partitionIds", partition_list(&partition_ids));
+        let payload = base.for_partitions(&partition_ids);
         Box::pin(async move {
-            let message = request(&deps, message_types::QUERY_SEARCH, &payload)?;
+            let message = encoded_request(&deps, message_types::QUERY_SEARCH, payload)?;
             let late_deps = Arc::clone(&deps);
             let late_node = node_id.clone();
             let on_late: LateAnswer<SearchAnswer> = Box::new(move |late: SearchAnswer| {
@@ -205,12 +209,9 @@ pub(crate) async fn fan_out_search(
     });
     let rejection = outcomes
         .iter()
-        .find_map(|outcome| {
-            outcome
-                .error
-                .as_ref()
-                .filter(|failure| failure.node_rejection)
-        })
+        .filter_map(|outcome| outcome.error.as_ref())
+        .filter(|failure| failure.node_rejection)
+        .min_by_key(|failure| failure.error.code() != codes::INDEX_NOT_FOUND)
         .or(memory_refusal.filter(|_| !config.allow_partial_results || every_partition_failed))
         .map(|failure| failure.error.clone());
     let outcomes: Vec<NodeQueryOutcome> = outcomes
@@ -224,6 +225,9 @@ pub(crate) async fn fan_out_search(
         .collect();
     if let Some(error) = rejection {
         release_search_contexts(deps, search.index_name, &opened_contexts_of(&outcomes));
+        if error.code() == codes::INDEX_NOT_FOUND {
+            return Err(error.with_detail("indexUuid", Value::from(search.index_uuid)));
+        }
         return Err(error);
     }
     Ok(outcomes)

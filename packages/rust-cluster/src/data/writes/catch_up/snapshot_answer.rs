@@ -21,7 +21,6 @@ use crate::payload::snapshot::{
 use crate::payload::sync::SyncRequest;
 use crate::transport::Respond;
 
-/// How many snapshots this primary builds for each replica and index, and streams for each index, at once.
 #[derive(Default)]
 pub(in crate::data::writes) struct SnapshotSlots {
     per_source: HashMap<(String, String), usize>,
@@ -234,9 +233,6 @@ impl PrimaryWrites {
         Ok(())
     }
 
-    /// Answers a sync request whose gap the log no longer covers: builds the partition's archive in a spool file,
-    /// streams it as `replication.snapshot_start`, `replication.snapshot_chunk`, and `replication.snapshot_end`,
-    /// then sends the entries that the log holds after the archive's position.
     pub(super) async fn send_snapshot(
         &self,
         message: &TransportMessage,

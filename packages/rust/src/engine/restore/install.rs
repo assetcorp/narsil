@@ -24,15 +24,12 @@ use crate::format::metadata::IndexMetadata;
 use crate::index::constants::ARRAY_POSITION_GAP;
 use crate::schema::BaseType;
 
-/// Where a restore keeps the files that it reads from its source until the index takes them: the engine's store,
-/// under a staging name, or memory for an engine that keeps no files.
 pub(super) enum Staging<'d> {
     Stored(RestoreStaging<'d>),
     Memory(AdapterStore),
 }
 
 impl<'d> Staging<'d> {
-    /// Opens the staging of a restore of `index_name`.
     pub(super) fn begin(engine: &'d EngineInner, index_name: &str) -> Result<Staging<'d>> {
         match &engine.durable {
             Some(durable) => Ok(Staging::Stored(durable.begin_restore(index_name)?)),
@@ -49,7 +46,6 @@ impl<'d> Staging<'d> {
         }
     }
 
-    /// Returns the staged files as a source that a restore validates and loads its checkpoint from.
     pub(super) fn source(&self) -> StagedSource<'_> {
         match self {
             Staging::Stored(staging) => StagedSource::Directory(staging),
@@ -57,7 +53,6 @@ impl<'d> Staging<'d> {
         }
     }
 
-    /// Removes every file that the restore staged and did not commit.
     pub(super) fn discard(&self) {
         if let Staging::Stored(staging) = self {
             let _ = staging.discard();
@@ -73,8 +68,6 @@ fn holds_string_list_field(index: &IndexState) -> bool {
         .any(|field| field.field_type.base == BaseType::StringList)
 }
 
-/// Reports whether the restored terms came from another analysis than the index's language module and settings
-/// produce now, which a search reports until the index rebuilds its terms.
 fn restored_analysis_stale(index: &IndexState, recorded: &IndexMetadata) -> bool {
     let language = index.analyser().language().clone();
     if recorded.analysis_revision.as_deref() != Some(language.revision()) {
@@ -85,9 +78,6 @@ fn restored_analysis_stale(index: &IndexState, recorded: &IndexMetadata) -> bool
         && holds_string_list_field(index)
 }
 
-/// Returns the bytes of the staged checkpoint that the restored index holds in memory: every file that the
-/// manifest lists, except that a paged segment of an index whose text stays on disk counts only the sections that
-/// the index reads whole.
 fn bytes_held_in_memory(
     source: &StagedSource<'_>,
     index: &IndexState,
@@ -110,7 +100,6 @@ fn bytes_held_in_memory(
     Ok(bytes)
 }
 
-/// Loads the staged checkpoint into the prepared index, then puts the index in the engine as [`activate`] does.
 pub(super) fn install(
     engine: &EngineInner,
     prepared: PreparedIndex,
@@ -137,13 +126,6 @@ fn missing_manifest(name: &str) -> NarsilError {
     )
 }
 
-/// Puts a restored index in the engine under its name, replacing the index that held the name before, whose
-/// files the files that `staging` holds replace in the same step.
-///
-/// The old index keeps serving until the swap, and its write lock is held across the swap so that no write lands
-/// in a log that the restored index then owns. A rebuild of the old index stops first, and a read that reaches
-/// the old index while the store moves the files waits, then reads the restored index. A failure before the store
-/// commits the swap leaves the old index and its files as they were.
 pub(super) fn activate(
     engine: &EngineInner,
     index: IndexState,
@@ -173,6 +155,7 @@ pub(super) fn activate(
     index.set_analysis_stale(restored_analysis_stale(&index, recorded));
     index.record_analysis_generation(recorded.analysis_generation.unwrap_or(0));
     let index = Arc::new(index);
+    crate::engine::registration::check_publication(engine, &index)?;
     let changes = previous
         .as_ref()
         .and_then(|old| old.changes.hold_for_restore());

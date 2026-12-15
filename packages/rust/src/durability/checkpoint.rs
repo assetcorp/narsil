@@ -109,7 +109,6 @@ impl CheckpointWriter<'_> {
         self.files.prior()
     }
 
-    /// Returns the log of each partition of the index that the checkpoint covers.
     pub(crate) fn logs(&self) -> Result<Vec<Arc<PartitionLog>>> {
         self.inner.logs_of(self.files.index_name())
     }
@@ -132,7 +131,6 @@ impl CheckpointWriter<'_> {
         self.inner.guard(outcome)
     }
 
-    /// Returns the path that `key` takes in the store's directory, creating the directory that holds it.
     pub(crate) fn path_of(&self, key: &str) -> Result<std::path::PathBuf> {
         self.inner
             .directory

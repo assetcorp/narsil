@@ -17,9 +17,6 @@ use super::envelope_sink::{EnvelopeSink, packed_file_ref};
 use super::file_errors::require_valid_key;
 use super::sync_files::read_published;
 
-/// The step that a checkpoint commit takes once its manifest is durable and before it removes the files that the
-/// manifest no longer lists: the index moves onto the files that the checkpoint wrote and returns the paths of the
-/// earlier files that it still reads, which the commit keeps until a later checkpoint.
 pub(crate) type ManifestCommitted<'a> = dyn FnMut() -> HashSet<PathBuf> + 'a;
 
 pub(crate) fn snapshot_bundle_key(index_name: &str) -> String {

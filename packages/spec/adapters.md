@@ -373,6 +373,7 @@ EmbeddingAdapter {
   async embed(input: string, purpose: 'document' or 'query', cancel: CancelToken or absent) -> List<float32>
   async embedBatch(inputs: List<string>, purpose: 'document' or 'query', cancel: CancelToken or absent) -> List<List<float32>>   (optional)
   dimensions: uint32   (read-only)
+  minDimensions: uint32   (read-only, optional)
   async shutdown() -> nothing   (optional)
 }
 ```
@@ -395,9 +396,15 @@ EmbeddingAdapter {
 
 ### dimensions, a read-only property
 
-- Reports the dimensionality of the vectors this adapter produces.
-- Narsil checks it against the schema's vector field dimensions when the index is created, and a mismatch raises `EMBEDDING_DIMENSION_MISMATCH`.
+- Reports the dimensionality of the vectors this adapter produces, which is the full length of every vector that it returns.
+- Narsil checks the index's embedding length against it when the index is created, restored, or rebound; see [Shorter Vectors](#shorter-vectors).
 - It must be a positive integer, and it must stay constant for the adapter's lifetime.
+
+### minDimensions, an optional read-only property
+
+- Reports the shortest vector that an index may ask this adapter for. An adapter whose model was trained to keep its meaning in the first values of each vector, such as a Matryoshka model, sets it below `dimensions`.
+- It must be a whole number from 1 to `dimensions`, and it must stay constant for the adapter's lifetime. Narsil raises `EMBEDDING_CONFIG_INVALID` when an adapter reports any other value.
+- When the adapter omits it, it equals `dimensions`, so an index can ask that adapter only for its full length.
 
 ### shutdown(), optional
 
@@ -435,13 +442,44 @@ The index level overrides that default:
 
 The index-level `adapter` is optional whenever an instance-level adapter is set.
 
+The index level may also set `dimensions`, the length of every vector that the adapter fills for this index:
+
+```json
+{
+  "schema": {
+    "title": "string",
+    "titleVec": "vector[256]"
+  },
+  "embedding": {
+    "adapter": "a registered adapter whose dimensions is 1024 and whose minDimensions is 32",
+    "fields": { "titleVec": "title" },
+    "dimensions": 256
+  }
+}
+```
+
+- `dimensions` is optional, and it defaults to the adapter's `dimensions`.
+- It must be a whole number, and Narsil raises `EMBEDDING_CONFIG_INVALID` for any other value, such as a fraction, a negative number, zero, or a string.
+- It must lie from the adapter's `minDimensions` to its `dimensions`, and every vector field under `fields` must declare exactly that length in the schema. Narsil checks both when the index is created, when it is restored, and when its adapter is rebound, and raises `EMBEDDING_DIMENSION_MISMATCH` when either fails.
+
+### Shorter Vectors
+
+When an index's embedding length N is below its adapter's `dimensions`, Narsil shortens every vector that the adapter returns for that index, for a single document, for each document of a batch, and for the `text` of a vector query:
+
+1. Narsil checks the whole returned vector first. It must hold exactly `dimensions` values, or Narsil raises `EMBEDDING_DIMENSION_MISMATCH`, as it does for a response of the wrong length at the full length. Every value must be finite, or Narsil raises `EMBEDDING_FAILED`.
+2. Narsil adds the squares of the first N values in order, in 64-bit floating point.
+3. When that sum is zero, Narsil raises `EMBEDDING_FAILED`, because a vector of zeros has no direction to compare.
+4. Narsil divides each of the first N values by the square root of the sum in 64-bit floating point, rounds each result to a 32-bit float, and keeps those N values as the vector.
+
+Every engine follows these steps in this order, so the same adapter output gives the same stored and queried vector in every engine and in cluster mode. A vector at the adapter's full length passes through unchanged, and a vector that the caller supplies, whether on a document or as a query `value`, is never shortened.
+
 ### Named Adapter Registration
 
 The engine keeps a registry of embedding adapters under names the caller chooses. An adapter enters the registry through the engine configuration, as a map of name to instance, or later through `registerEmbeddingAdapter(name, adapter)`. An index-level `adapter` given as a string resolves against that registry when the index is created, and an unknown name raises `EMBEDDING_CONFIG_INVALID` listing the names that are registered.
 
 Names exist for durability. An adapter instance holds live resources, such as an API client or an inference session, and cannot be serialised, so an index created with a bare instance loses its binding across a restart. An index created with a registered name persists that name in its metadata, and recovery rebinds the adapter from the registry; see [Index Metadata](durability.md#index-metadata). A server, and any deployment that persists indexes, should register adapters by name, and a bare instance suits short-lived in-process use.
 
-Registering a name that is already taken replaces the binding and rebinds every index referencing it. Rebinding first validates the new adapter's dimensions against every mapped vector field of every affected index, and a mismatch raises `EMBEDDING_DIMENSION_MISMATCH` naming the offending index, leaving no index rebound and the registry entry unchanged. That is what makes credential rotation safe: register a fresh adapter under the same name and every index follows it.
+Registering a name that is already taken replaces the binding and rebinds every index referencing it. Rebinding first validates the new adapter against every affected index, checking that the index's embedding length lies from the adapter's `minDimensions` to its `dimensions` and matches every mapped vector field, and a mismatch raises `EMBEDDING_DIMENSION_MISMATCH` naming the offending index, leaving no index rebound and the registry entry unchanged. That is what makes credential rotation safe: register a fresh adapter under the same name and every index follows it.
 
 ### Field Mapping Rules
 
@@ -462,8 +500,8 @@ Inserting a document into an index that configures embeddings runs this sequence
    2. A document missing the vector field has its source field values collected.
    3. A missing or empty source field is skipped. When every source field for a mapping is missing or empty, Narsil raises `EMBEDDING_NO_SOURCE`.
    4. The source values that are present are joined with newlines and passed to the adapter with `purpose` set to `document`.
-   5. The returned vector is assigned to the vector field on the document.
-3. Schema validation runs. A vector the adapter produced skips the schema's vector validation, because the adapter is trusted internal infrastructure and its dimensions were checked when the index was created.
+   5. The returned vector is shortened to the index's embedding length when that length is below the adapter's `dimensions`, as [Shorter Vectors](#shorter-vectors) describes, and assigned to the vector field on the document.
+3. Schema validation runs. A vector the adapter produced skips the schema's vector validation, because the adapter is trusted internal infrastructure and its length was checked when the index was created.
 4. The document is indexed.
 
 For a batch insert, an adapter that provides `embedBatch` receives all the texts of one mapped vector field in a single call, one call per field. An adapter without it falls back to concurrent `embed` calls.
@@ -485,7 +523,7 @@ Vector query parameters accept either a raw vector or text to embed:
 ```
 
 - `value` is a raw vector of 32-bit floats.
-- `text` is a string Narsil embeds through the index's adapter with `purpose` set to `query`.
+- `text` is a string Narsil embeds through the index's adapter with `purpose` set to `query`, and shortens to the index's embedding length as [Shorter Vectors](#shorter-vectors) describes.
 - `value` and `text` are mutually exclusive, and supplying both is an error.
 - Supplying `text` against an index with no embedding adapter raises `EMBEDDING_CONFIG_INVALID`.
 
@@ -513,10 +551,10 @@ An index can declare fields that every document must carry:
 
 | Code | Raised when | Kind |
 |------|-------------|------|
-| `EMBEDDING_FAILED` | The adapter threw while embedding, whether from a network error, a model failure, or exhausted memory | runtime |
-| `EMBEDDING_DIMENSION_MISMATCH` | The adapter's dimensions differ from the schema's vector dimensions at index creation | configuration |
+| `EMBEDDING_FAILED` | The adapter threw while embedding, whether from a network error, a model failure, or exhausted memory; it returned a value that is infinite or NaN; or, for an index whose embedding length is below the adapter's `dimensions`, the values that Narsil keeps are all zero | runtime |
+| `EMBEDDING_DIMENSION_MISMATCH` | The adapter returned a vector whose length differs from its `dimensions`, or the index's embedding length lies outside the adapter's `minDimensions` to `dimensions` or differs from a mapped vector field's length at index creation, restore, or rebind | configuration |
 | `EMBEDDING_NO_SOURCE` | Every mapped source field is missing or empty and no vector was supplied | runtime |
-| `EMBEDDING_CONFIG_INVALID` | A field mapping references a field that does not exist or holds the wrong type | configuration |
+| `EMBEDDING_CONFIG_INVALID` | A field mapping references a field that does not exist or holds the wrong type, the index's `dimensions` is not a whole number, or an adapter reports a `minDimensions` that is not a whole number from 1 to its `dimensions` | configuration |
 | `DOC_MISSING_REQUIRED_FIELD` | A document omits a field named in the `required` list | validation |
 
 ### Built-in Embedding Adapters

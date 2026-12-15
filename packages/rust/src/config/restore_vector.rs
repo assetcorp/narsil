@@ -103,6 +103,19 @@ pub(crate) fn restored_vector_promotion(
     })
 }
 
+pub(crate) fn embedding_dimensions(raw: &Map) -> Result<Option<u32>> {
+    match raw.get("dimensions") {
+        None => Ok(None),
+        Some(Value::Number(n)) if n.fract() == 0. && (1.0..=u32::MAX as f64).contains(n) => {
+            Ok(Some(*n as u32))
+        }
+        _ => Err(NarsilError::new(
+            ErrorCode::EMBEDDING_CONFIG_INVALID,
+            "Embedding dimensions must be a positive whole number",
+        )),
+    }
+}
+
 pub(crate) fn restored_embedding(raw: &Value, reject: Rejection<'_>) -> Result<EmbeddingConfig> {
     let raw = object(raw, "embedding must be an object", reject)?;
     let adapter = match raw.get("adapter") {
@@ -123,6 +136,7 @@ pub(crate) fn restored_embedding(raw: &Value, reject: Rejection<'_>) -> Result<E
         mapped.push((target.clone(), sources));
     }
     Ok(EmbeddingConfig {
+        dimensions: embedding_dimensions(raw)?,
         fields: mapped,
         adapter,
     })

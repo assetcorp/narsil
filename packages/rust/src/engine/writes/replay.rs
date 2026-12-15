@@ -7,15 +7,11 @@ use crate::error::Result;
 use crate::index::segment::SegmentEntry;
 use crate::value::Map;
 
-/// Applies an `INDEX` record of the write-ahead log: the document replaces any copy that the index holds, without
-/// the checks that the write passed before the log took it.
 pub(crate) fn replay_index(index: &IndexState, id: &str, document: Map) -> Result<()> {
     let routed = index.route(id, index.partitions().len());
     place_document(index, routed, id, document)
 }
 
-/// Adds a stored document to the partition at `partition_at`, where an earlier release's checkpoint holds it,
-/// replacing any copy that the index holds.
 pub(crate) fn place_document(
     index: &IndexState,
     partition_at: usize,
@@ -44,7 +40,6 @@ pub(crate) fn place_document(
     placed
 }
 
-/// Applies a `DELETE` record of the write-ahead log, which removes nothing where the index holds no such document.
 pub(crate) fn replay_delete(index: &IndexState, id: &str) -> Result<()> {
     let partitions = index.partitions();
     if index.locate(&partitions, id)?.is_some() {

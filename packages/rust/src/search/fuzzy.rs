@@ -5,8 +5,6 @@ fn fuzzy_prefix(term: &str, prefix_length: u32) -> &str {
     }
 }
 
-/// Reports whether an index term stands for `term` under a typo tolerance: it equals `term`, or it starts with
-/// the first `prefix_length` characters of `term` and lies within `tolerance` edits of it.
 pub(crate) fn fuzzy_term_matches(
     term: &str,
     candidate: &str,

@@ -18,8 +18,6 @@ use crate::util::text::javascript_trim;
 use crate::value::Value;
 use crate::vector::search::VectorSearchOptions;
 
-/// The hits that a query ranked, best first, with the number of documents that matched and whether that number is
-/// exact.
 pub(crate) struct RankedHits {
     pub(crate) hits: Vec<KeywordHit>,
     pub(crate) total_matched: u64,
@@ -42,7 +40,6 @@ impl RankedHits {
     }
 }
 
-/// Which search a query runs, read from its mode, its term, and its vector as every Narsil engine reads them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SearchPlan {
     Text,
@@ -50,7 +47,6 @@ pub(crate) enum SearchPlan {
     Hybrid,
 }
 
-/// Returns true where a query gives a term that holds more than white space.
 pub(crate) fn has_term(params: &QueryParams) -> bool {
     params
         .term
@@ -67,7 +63,6 @@ fn mode_name(mode: Option<SearchMode>) -> &'static str {
     }
 }
 
-/// Returns the search that a query runs, and raises `SEARCH_INVALID_MODE` for a hybrid query that carries a sort.
 pub(crate) fn plan_search(params: &QueryParams) -> Result<SearchPlan> {
     let term = has_term(params);
     let vector = params
@@ -97,8 +92,6 @@ pub(crate) fn plan_search(params: &QueryParams) -> Result<SearchPlan> {
     })
 }
 
-/// Raises `SEARCH_INVALID_MODE` for a vector or hybrid query without a vector clause, and `SEARCH_INVALID_FIELD`
-/// for one whose field holds no vector index.
 pub(crate) fn require_vector_searchable(
     index: &IndexState,
     params: &QueryParams,
@@ -156,8 +149,6 @@ pub(crate) fn window_details(
     ]
 }
 
-/// Returns how many vectors a page of a vector search fetches: one past the page, so that the engine knows whether
-/// another page follows.
 pub(crate) fn vector_fetch_depth(
     limit: usize,
     offset: usize,
@@ -176,7 +167,6 @@ pub(crate) fn vector_fetch_depth(
     Ok((reach + 1).min(RESULT_WINDOW))
 }
 
-/// The vector hits of one search, with whether they hold every vector that passed the search.
 pub(crate) struct VectorLeg {
     pub(crate) hits: Vec<KeywordHit>,
     pub(crate) matched: u64,
@@ -194,9 +184,6 @@ pub(crate) struct VectorLegRequest<'a> {
     pub(crate) stop: &'a SearchStop,
 }
 
-/// Searches the vector field of a clause that holds a value, keeping only the hits whose document the query's
-/// partition snapshots hold, so that every hit carries the text and the vector of one write. Where `matching` lists
-/// the IDs that a filter accepts, the search admits those documents alone.
 pub(crate) fn vector_leg(index: &IndexState, request: &VectorLegRequest<'_>) -> Result<VectorLeg> {
     let VectorLegRequest {
         clause,
@@ -242,8 +229,6 @@ pub(crate) fn vector_leg(index: &IndexState, request: &VectorLegRequest<'_>) -> 
     })
 }
 
-/// Returns the query's snapshot of every partition where the search carries a filter, which a filtered vector
-/// search reads its matches from, and no snapshot otherwise.
 fn filter_snapshots(snapshots: &QuerySnapshots, scope: &QueryScope) -> Vec<Arc<PartitionSnapshot>> {
     if !scope.lists_matches() {
         return Vec::new();
@@ -251,8 +236,6 @@ fn filter_snapshots(snapshots: &QuerySnapshots, scope: &QueryScope) -> Vec<Arc<P
     snapshots.partitions.clone()
 }
 
-/// Runs `search` on the IDs that the filter of `scope` accepts in the query's partition snapshots, which are `None`
-/// without a filter, and returns `None` without running it where the filter accepts no live document.
 pub(crate) fn within_filter<T>(
     snapshots: &QuerySnapshots,
     scope: &QueryScope,
@@ -266,20 +249,16 @@ pub(crate) fn within_filter<T>(
     search(&matched).map(Some)
 }
 
-/// Returns the vector clause of a query with the vector that it searches for, where the query gives one.
 pub(crate) fn clause_with_vector(params: &QueryParams) -> Option<(&VectorQuery, &[f32])> {
     let clause = params.vector.as_ref()?;
     Some((clause, clause.value.as_deref()?))
 }
 
-/// Returns the IDs that `ids` holds, borrowed, in the form that a vector search takes.
 pub(crate) fn id_slices<'a>(ids: &'a Option<Vec<Cow<'_, str>>>) -> Option<Vec<&'a str>> {
     ids.as_ref()
         .map(|ids| ids.iter().map(|id| id.as_ref()).collect())
 }
 
-/// Refuses a vector clause whose `oversample` or `efSearch` lies outside its range, before any part of a vector or
-/// hybrid search runs, so that the same query fails whatever the index holds.
 pub(crate) fn require_usable_vector_options(clause: Option<&VectorQuery>) -> Result<()> {
     let Some(clause) = clause else {
         return Ok(());
@@ -292,8 +271,6 @@ pub(crate) fn require_usable_vector_options(clause: Option<&VectorQuery>) -> Res
     .validate(0)
 }
 
-/// Runs a vector-only query to the depth that its page needs, past the `cursor_depth` results that earlier pages
-/// returned.
 pub(crate) fn vector_hits(run: &QueryRun<'_>, cursor_depth: usize) -> Result<RankedHits> {
     let (index, params, scope) = (run.index, run.params, run.scope);
     require_usable_vector_options(params.vector.as_ref())?;

@@ -1,4 +1,7 @@
 mod groups;
+mod index;
+pub use super::super::embedded::{ClusterEmbedding, QueryEmbeddings};
+pub use index::ClusterIndex;
 mod partition;
 pub use groups::PartitionGroup;
 mod plan;

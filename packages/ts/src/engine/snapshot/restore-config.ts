@@ -60,6 +60,7 @@ export type ConfigFieldSource = Pick<
 export type ConfigFieldRejection = (message: string) => never
 
 export interface RestoredEmbedding {
+  dimensions?: number
   fields: Record<string, string | string[]>
   adapter?: string
 }
@@ -223,7 +224,10 @@ export function restoredEmbedding(
   if (!isPlainObject(raw)) {
     reject('embedding must be an object')
   }
-  const { fields, adapter } = raw as { fields?: unknown; adapter?: unknown }
+  const { fields, adapter, dimensions } = raw as Record<string, unknown>
+  if (dimensions !== undefined && (typeof dimensions !== 'number' || !Number.isInteger(dimensions) || dimensions < 1)) {
+    throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, 'Embedding dimensions must be a positive integer')
+  }
   if (adapter !== undefined && typeof adapter !== 'string') {
     reject('embedding adapter must be a name')
   }
@@ -239,6 +243,7 @@ export function restoredEmbedding(
   }
   return {
     fields: fields as Record<string, string | string[]>,
+    ...(typeof dimensions === 'number' ? { dimensions } : {}),
     ...(adapter !== undefined ? { adapter: adapter as string } : {}),
   }
 }

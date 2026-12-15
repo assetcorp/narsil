@@ -7,7 +7,6 @@ pub(crate) const FIELD_AVERAGE_LENGTHS: usize = 1;
 pub(crate) const FIELD_K1: usize = 2;
 pub(crate) const FIELD_B: usize = 3;
 
-/// One row of postings that a request carries itself, because the segment's pool does not hold it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Row {
     pub(crate) document: u32,
@@ -15,7 +14,6 @@ pub(crate) struct Row {
     pub(crate) frequency: f64,
 }
 
-/// The slots, lists, and rows of one native keyword request, which a planner fills in query term order.
 #[derive(Default)]
 pub(crate) struct RequestBuilder {
     pub(crate) slots: Vec<u32>,
@@ -116,8 +114,6 @@ impl RequestBuilder {
         self.labels.push(label);
     }
 
-    /// Adds the postings of one term, with the document frequency that its score uses, copying a tail's postings
-    /// and a paged segment's postings, which it reads from the segment's file, into the request's pool.
     pub(crate) fn term_list(
         &mut self,
         list: TermList<'_>,
@@ -161,8 +157,6 @@ impl RequestBuilder {
         Ok(())
     }
 
-    /// Adds rows that a search combined itself, such as a group token's postings merged with its synonyms', which
-    /// the core reads as rows in no particular document order.
     pub(crate) fn row_list(&mut self, rows: &[Row], first: f64, second: f64, label: &str) {
         self.push_rows(rows, false, first, second, label.to_string());
     }

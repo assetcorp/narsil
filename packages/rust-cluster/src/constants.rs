@@ -42,7 +42,6 @@ pub const INDEX_METADATA_KEY_PREFIX: &str = "_narsil/index/";
 pub const INDEX_METADATA_KEY_SUFFIX: &str = "/config";
 pub const LEASE_RENEWALS_PER_TTL: u32 = 3;
 
-/// The version of the cluster specification that this crate speaks, which a node writes into its registration.
 pub const SPEC_VERSION: &str = "1.7";
 pub const MULTI_SEARCH_SPEC_VERSION: &str = "1.7";
 pub const MAX_MULTI_CONTEXTS: usize = 4096;

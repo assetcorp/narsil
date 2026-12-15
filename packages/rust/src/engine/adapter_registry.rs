@@ -1,26 +1,24 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::rerank_settings::RerankSettings;
-use crate::adapters::{EmbeddingAdapter, RerankAdapter};
+use super::vectors::embedding::CheckedAdapter;
+use crate::adapters::RerankAdapter;
 use crate::util::registered::RegisteredByName;
 
-/// The embedding adapters of an engine, keyed by the name that an index configuration gives, in the order that
-/// each name was first registered.
-pub(crate) type EmbeddingAdapters = RegisteredByName<Arc<dyn EmbeddingAdapter>>;
+pub(crate) type EmbeddingAdapters = RegisteredByName<CheckedAdapter>;
 
-type RerankAdapters = BTreeMap<String, Arc<dyn RerankAdapter>>;
+type RerankAdapters = RegisteredByName<Arc<dyn RerankAdapter>>;
 
-/// The adapters that an engine holds by name, which every index of the engine shares.
 #[derive(Default)]
 pub(crate) struct AdapterRegistry {
     embedding: RwLock<EmbeddingAdapters>,
+    pub(super) requirements: Mutex<HashMap<String, super::registration::Requirements>>,
     rerank: RwLock<RerankAdapters>,
     rerank_settings: RerankSettings,
 }
 
 impl AdapterRegistry {
-    /// Returns an empty registry whose rerank calls follow `rerank_settings`.
     pub(crate) fn with_rerank(rerank_settings: RerankSettings) -> AdapterRegistry {
         AdapterRegistry {
             rerank_settings,
@@ -28,7 +26,6 @@ impl AdapterRegistry {
         }
     }
 
-    /// Returns how long a rerank call may take and the most hits that one query may rerank.
     pub(crate) fn rerank_settings(&self) -> RerankSettings {
         self.rerank_settings
     }
@@ -45,8 +42,7 @@ impl AdapterRegistry {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Returns the embedding adapter registered under `name` as it stands now.
-    pub(crate) fn embedding_adapter(&self, name: &str) -> Option<Arc<dyn EmbeddingAdapter>> {
+    pub(crate) fn embedding_adapter(&self, name: &str) -> Option<CheckedAdapter> {
         self.embedding().get(name).cloned()
     }
 

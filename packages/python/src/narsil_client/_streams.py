@@ -13,12 +13,6 @@ STREAM_CHUNK_BYTES = 64 * 1024
 
 
 class ResponseStream:
-    """The body of a snapshot or a document export, which the client reads as it arrives.
-
-    Iterate over it to receive the body in chunks of bytes, and use it as a context manager so that the
-    connection closes even when you stop early. The client never holds the whole body in memory.
-    """
-
     def __init__(self, response: httpx.Response, deadline: Deadline, url: str, guard: StallGuard | None = None) -> None:
         self._response = response
         self._deadline = deadline
@@ -27,7 +21,6 @@ class ResponseStream:
 
     @property
     def headers(self) -> httpx.Headers:
-        """The server sent these headers with the body."""
         return self._response.headers
 
     def __iter__(self) -> Iterator[bytes]:
@@ -41,7 +34,6 @@ class ResponseStream:
             self.close()
 
     def close(self) -> None:
-        """Closes the connection, which discards the rest of the body."""
         if self._guard is not None:
             self._guard.stop()
         self._response.close()
@@ -59,13 +51,6 @@ class ResponseStream:
 
 
 class AsyncResponseStream:
-    """The body of a snapshot or a document export, which the async client reads as it arrives.
-
-    Iterate over it with `async for` to receive the body in chunks of bytes, and use it as an async context
-    manager so that the connection closes even when you stop early. The client never holds the whole body in
-    memory.
-    """
-
     def __init__(self, response: httpx.Response, deadline: Deadline, url: str) -> None:
         self._response = response
         self._deadline = deadline
@@ -73,7 +58,6 @@ class AsyncResponseStream:
 
     @property
     def headers(self) -> httpx.Headers:
-        """The server sent these headers with the body."""
         return self._response.headers
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
@@ -88,7 +72,6 @@ class AsyncResponseStream:
                 await self._response.aclose()
 
     async def aclose(self) -> None:
-        """Closes the connection, which discards the rest of the body."""
         with anyio.CancelScope(shield=True):
             await self._response.aclose()
 

@@ -1,41 +1,41 @@
-/// The values that an engine holds under names, in the order that each name was first registered, where a second
-/// registration under a name replaces its value in place, as a JavaScript `Map` keeps them.
+use std::collections::HashMap;
+use std::sync::Arc;
+
 pub(crate) struct RegisteredByName<T> {
-    entries: Vec<(String, T)>,
+    entries: HashMap<Arc<str>, T>,
+    order: Vec<Arc<str>>,
 }
 
 impl<T> Default for RegisteredByName<T> {
-    fn default() -> RegisteredByName<T> {
-        RegisteredByName {
-            entries: Vec::new(),
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: Vec::new(),
         }
     }
 }
 
 impl<T> RegisteredByName<T> {
-    /// Holds `value` under `name`, keeping the place of a name that the registry already holds.
-    pub(crate) fn insert(&mut self, name: &str, value: T) {
-        match self.entries.iter_mut().find(|(held, _)| held == name) {
-            Some(entry) => entry.1 = value,
-            None => self.entries.push((name.to_string(), value)),
+    pub(crate) fn insert(&mut self, name: &str, value: T) -> Option<T> {
+        if let Some(entry) = self.entries.get_mut(name) {
+            Some(std::mem::replace(entry, value))
+        } else {
+            let key = Arc::<str>::from(name);
+            self.order.push(key.clone());
+            self.entries.insert(key, value)
         }
     }
 
-    /// Returns the value held under `name`, if any.
     pub(crate) fn get(&self, name: &str) -> Option<&T> {
-        self.entries
-            .iter()
-            .find(|(held, _)| held == name)
-            .map(|(_, value)| value)
+        self.entries.get(name)
     }
 
-    /// Returns every registered name in the order of its first registration.
     pub(crate) fn names(&self) -> Vec<&str> {
-        self.entries.iter().map(|(name, _)| name.as_str()).collect()
+        self.order.iter().map(AsRef::as_ref).collect()
     }
 
-    /// Drops every value that the registry holds.
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.order.clear();
     }
 }

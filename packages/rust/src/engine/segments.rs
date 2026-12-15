@@ -13,8 +13,6 @@ use crate::index::partition::PartitionSnapshot;
 use crate::index::segment::{SegmentData, SegmentEntry};
 use crate::schema::CompiledSchema;
 
-/// Opens a frozen segment on the bytes that `payload` encodes to, so that every payload passes the decoder's checks
-/// before a search reads it.
 fn reopened(payload: &KeywordSegment) -> Result<FrozenSegment> {
     let bytes = encode_keyword_segment(payload)?;
     Ok(FrozenSegment::new(decode_keyword_segment(&bytes)?))
@@ -34,7 +32,6 @@ impl Narsil {
         Ok(())
     }
 
-    /// Replaces every tail segment of every partition of `index` with a frozen segment of its live documents.
     #[doc(hidden)]
     pub fn freeze_tail_segments(&self, index: &str) -> Result<()> {
         self.rewrite_each_partition(index, |snapshot, schema| {
@@ -49,7 +46,6 @@ impl Narsil {
         })
     }
 
-    /// Replaces the segments of every partition of `index` with one frozen segment of their live documents.
     #[doc(hidden)]
     pub fn merge_partition_segments(&self, index: &str) -> Result<()> {
         self.rewrite_each_partition(index, |snapshot, schema| {
@@ -63,8 +59,6 @@ impl Narsil {
         })
     }
 
-    /// Returns, for each partition of `index`, the keyword segment file of each of its segments, oldest first,
-    /// holding that segment's live documents.
     #[doc(hidden)]
     pub fn keyword_segment_files(&self, index: &str) -> Result<Vec<Vec<Vec<u8>>>> {
         let state = self.inner.open_index(index)?;

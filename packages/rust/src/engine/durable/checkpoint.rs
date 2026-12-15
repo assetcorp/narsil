@@ -22,8 +22,6 @@ use crate::index::partition::{Partition, PartitionSnapshot};
 use crate::index::segment::{SegmentData, SegmentEntry};
 use crate::schema::flatten_schema;
 
-/// What a checkpoint changes in one partition once it commits: each written segment, and whether the written
-/// segments replace every segment of the partition.
 struct PartitionSwap {
     saved: Vec<SavedSegment>,
     replaces_every_segment: bool,
@@ -176,8 +174,6 @@ fn apply_swap(partition: &Partition, swap: PartitionSwap) {
     });
 }
 
-/// What one checkpoint wrote: the manifest and metadata to commit, and the in-memory changes that apply once the
-/// commit succeeds.
 pub(super) struct BuiltCheckpoint {
     pub(super) manifest: SegmentManifest,
     pub(super) metadata: IndexMetadata,
@@ -187,8 +183,6 @@ pub(super) struct BuiltCheckpoint {
 }
 
 impl BuiltCheckpoint {
-    /// Points each paged segment that the checkpoint wrote at its committed file in `backing`, once the commit
-    /// succeeds, so that the index keeps only the segment's resident sections in memory.
     pub(super) fn read_paged_from(&mut self, backing: &Backing) {
         for swap in &mut self.swaps {
             for saved in &mut swap.saved {
@@ -204,9 +198,6 @@ impl BuiltCheckpoint {
         }
     }
 
-    /// Moves each vector field of `index` onto the files that the checkpoint wrote into `backing`, once the
-    /// manifest that lists them is durable, and returns the paths of the earlier vector files that a field still
-    /// reads.
     pub(super) fn adopt_vectors(&self, backing: &Backing, index: &IndexState) -> HashSet<PathBuf> {
         for field in &self.written_fields {
             field.adopt(backing);
@@ -214,8 +205,6 @@ impl BuiltCheckpoint {
         vector_files_still_read(index)
     }
 
-    /// Replaces each written segment's in-memory form with the frozen form that the checkpoint wrote, once the
-    /// store of the index holds the files.
     pub(super) fn apply(self, partitions: &[Arc<Partition>]) {
         for (partition, swap) in partitions.iter().zip(self.swaps) {
             apply_swap(partition, swap);
@@ -223,7 +212,6 @@ impl BuiltCheckpoint {
     }
 }
 
-/// The inputs of one checkpoint beside the index and the target that receives its files.
 pub(super) struct CheckpointPlan<'a> {
     pub(super) applied: &'a BTreeMap<u32, u64>,
     pub(super) metadata: IndexMetadata,
@@ -231,8 +219,6 @@ pub(super) struct CheckpointPlan<'a> {
     pub(super) upgraded: Option<&'a SegmentManifest>,
 }
 
-/// Writes every file of a checkpoint of `index` into `writer` and returns the manifest that lists them, leaving
-/// the index as it stands, while the caller holds the index's write lock.
 pub(super) fn build_checkpoint(
     writer: &mut CheckpointTarget<'_>,
     index: &IndexState,
@@ -306,13 +292,6 @@ pub(super) fn build_checkpoint(
     })
 }
 
-/// Writes a checkpoint of `index` and commits its manifest, so that recovery starts from it and replays only the
-/// log records that follow it.
-///
-/// An `upgraded` manifest stands in for the previous one while the checkpoint replaces an earlier release's
-/// layout: every partition then goes into one new segment, and the checkpoint keeps the vector files it lists.
-/// The checkpoint holds the index's write lock from start to commit, so that the files it writes and the log
-/// position it records describe the same moment.
 pub(crate) fn write_checkpoint(
     index: &IndexState,
     log: &IndexLog,
@@ -322,7 +301,6 @@ pub(crate) fn write_checkpoint(
     write_checkpoint_locked(index, log, upgraded)
 }
 
-/// Writes a checkpoint of `index` while the caller holds the index's write lock.
 pub(super) fn write_checkpoint_locked(
     index: &IndexState,
     log: &IndexLog,

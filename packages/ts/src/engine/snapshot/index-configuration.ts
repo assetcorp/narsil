@@ -88,6 +88,7 @@ export function configurationPayloadOf(
       ? {
           embedding: {
             fields: config.embedding.fields,
+            ...(config.embedding.dimensions !== undefined ? { dimensions: config.embedding.dimensions } : {}),
             ...(adapterName !== null ? { adapter: adapterName } : {}),
           },
         }

@@ -65,14 +65,7 @@ function configOfHeader(line: ExportLine | undefined): IndexConfig {
     schema: nestedSchemaOf(configuration.schema),
     language: configuration.language,
     ...fields,
-    ...(embedding === undefined
-      ? {}
-      : {
-          embedding: {
-            fields: embedding.fields,
-            ...(embedding.adapter === undefined ? {} : { adapter: embedding.adapter }),
-          },
-        }),
+    ...(embedding !== undefined ? { embedding } : {}),
   }
 }
 

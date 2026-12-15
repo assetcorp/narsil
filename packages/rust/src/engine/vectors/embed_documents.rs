@@ -1,8 +1,10 @@
-use crate::adapters::{EmbeddingAdapter, EmbeddingPurpose};
+use crate::adapters::{EmbeddingPurpose, PartialBatch};
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::{Map, Value};
 
-use super::embedding::{EmbeddingBinding, call_adapter, require_usable_embedding};
+use super::embedding::{
+    CheckedAdapter, EmbeddingBinding, call_adapter, require_usable_embedding, shorten,
+};
 use super::paths::{set_value_at, value_at};
 
 fn kind_of(value: &Value) -> &'static str {
@@ -72,11 +74,9 @@ fn embedding_failed(target: &str) -> impl FnOnce(&str) -> String + '_ {
     move |message| format!("Embedding failed for field \"{target}\": {message}")
 }
 
-/// Fills each embedded vector field that `document` lacks with the vector that the adapter returns for its source
-/// text, as a single write does before it checks the document.
 pub(crate) fn embed_document(
     binding: &EmbeddingBinding,
-    adapter: &dyn EmbeddingAdapter,
+    adapter: &CheckedAdapter,
     document: &mut Map,
 ) -> Result<()> {
     for (target, sources) in &binding.fields {
@@ -84,32 +84,60 @@ pub(crate) fn embed_document(
             continue;
         }
         let text = source_text(document, sources, target, None)?;
-        let vector = call_adapter(|| adapter.embed(&text, EmbeddingPurpose::Document))
+        let mut vector = call_adapter(|| adapter.model.embed(&text, EmbeddingPurpose::Document))
             .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
-        require_usable_embedding(&vector, adapter.dimensions(), Some(target))?;
+        require_usable_embedding(&vector, adapter.range.full, Some(target))?;
+        shorten(&mut vector, binding.dimensions)?;
         set_value_at(document, target, as_value(&vector));
     }
     Ok(())
 }
 
-fn is_source_error(error: &NarsilError) -> bool {
-    matches!(
-        error.code(),
-        ErrorCode::EMBEDDING_NO_SOURCE | ErrorCode::DOC_VALIDATION_FAILED
-    )
+fn batch_for_field(
+    adapter: &CheckedAdapter,
+    texts: &[String],
+    target: &str,
+) -> Result<PartialBatch> {
+    let mut errors = Vec::new();
+    let vectors = call_adapter(|| {
+        adapter
+            .model
+            .embed_batch(texts, EmbeddingPurpose::Document)
+            .or_else(|error| {
+                let batch = error.downcast::<PartialBatch>()?;
+                errors = batch.failures;
+                Ok(batch.vectors)
+            })
+    })
+    .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
+    if vectors.len() != texts.len() {
+        return Err(NarsilError::new(
+            ErrorCode::EMBEDDING_FAILED,
+            format!(
+                "Adapter returned {} vectors for {} inputs on field \"{target}\"",
+                vectors.len(),
+                texts.len()
+            ),
+        )
+        .with_details([
+            ("field", Value::from(target)),
+            ("expected", Value::from(texts.len())),
+            ("actual", Value::from(vectors.len())),
+        ]));
+    }
+    Ok(PartialBatch {
+        vectors,
+        failures: errors,
+    })
 }
 
-/// Fills the embedded vector fields of every document of a batch that `skip` leaves in, with one adapter call per
-/// field.
-///
-/// Returns the documents that failed alone, by position, in the order that they failed. An error from the adapter
-/// itself fails every document of the call, which the caller reports for each one.
 pub(crate) fn embed_documents(
     binding: &EmbeddingBinding,
-    adapter: &dyn EmbeddingAdapter,
+    adapter: &CheckedAdapter,
     documents: &mut [Map],
     skip: &[bool],
-) -> Result<Vec<(usize, NarsilError)>> {
+    lasting: &mut Vec<(usize, NarsilError)>,
+) -> Vec<(usize, NarsilError)> {
     let mut failed: Vec<(usize, NarsilError)> = Vec::new();
     let mut refused: Vec<bool> = (0..documents.len())
         .map(|at| skip.get(at).copied().unwrap_or(false))
@@ -126,41 +154,41 @@ pub(crate) fn embed_documents(
                     positions.push(at);
                     texts.push(text);
                 }
-                Err(error) if is_source_error(&error) => {
+                Err(error) => {
                     refused[at] = true;
                     failed.push((at, error));
                 }
-                Err(error) => return Err(error),
             }
         }
         if texts.is_empty() {
             continue;
         }
-        let vectors = call_adapter(|| adapter.embed_batch(&texts, EmbeddingPurpose::Document))
-            .map_err(|failure| failure.into_error(embedding_failed(target), Some(target)))?;
-        if vectors.len() != texts.len() {
-            return Err(NarsilError::new(
-                ErrorCode::EMBEDDING_FAILED,
-                format!(
-                    "Adapter returned {} vectors for {} inputs on field \"{target}\"",
-                    vectors.len(),
-                    texts.len()
-                ),
-            )
-            .with_details([
-                ("field", Value::from(target.as_str())),
-                ("expected", Value::from(texts.len())),
-                ("actual", Value::from(vectors.len())),
-            ]));
-        }
-        for vector in &vectors {
-            require_usable_embedding(vector, adapter.dimensions(), Some(target))?;
-        }
-        for (at, vector) in positions.into_iter().zip(&vectors) {
-            if let Some(document) = documents.get_mut(at) {
-                set_value_at(document, target, as_value(vector));
+        let PartialBatch { vectors, failures } = match batch_for_field(adapter, &texts, target) {
+            Ok(batch) => batch,
+            Err(error) => {
+                for at in positions {
+                    refused[at] = true;
+                    lasting.push((at, error.clone()));
+                }
+                continue;
+            }
+        };
+        let mut errors = failures.into_iter().peekable();
+        for (row, (at, mut vector)) in positions.into_iter().zip(vectors).enumerate() {
+            let checked = match errors.next_if(|(position, _)| *position == row) {
+                Some((_, error)) => Err(super::embedding::AdapterFailure::of(error)
+                    .into_error(embedding_failed(target), Some(target))),
+                None => require_usable_embedding(&vector, adapter.range.full, Some(target))
+                    .and_then(|()| shorten(&mut vector, binding.dimensions)),
+            };
+            match checked {
+                Ok(()) => set_value_at(&mut documents[at], target, as_value(&vector)),
+                Err(error) => {
+                    refused[at] = true;
+                    failed.push((at, error));
+                }
             }
         }
     }
-    Ok(failed)
+    failed
 }

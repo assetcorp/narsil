@@ -6,11 +6,6 @@ use super::durable::switch::{SwitchFailure, checkpoint_switch};
 use super::index::IndexState;
 use crate::error::Result;
 
-/// Finishes a change whose `target` holds the terms that `index` has, under `generation`. Where `target` gives
-/// the `fold_marks` setting that the index has, it clears any change that the metadata file of `index` records.
-/// Otherwise it records the change in that file before it switches the setting, so that a crash before the switch
-/// commits leaves a change that recovery finishes, and it clears the record where the switch fails before its
-/// commit. Reports whether the setting changed.
 pub(super) fn change_held_terms(
     index: &IndexState,
     target: &AnalysisTarget,
@@ -31,11 +26,6 @@ pub(super) fn change_held_terms(
     }
 }
 
-/// Gives `index` the `fold_marks` setting of `target` with no rebuild, because folded matching changes no stored
-/// token. A durable index commits a checkpoint that records the setting and `generation`, because recovery reads
-/// the generation of the saved terms from the checkpoint, and it keeps its old setting where that checkpoint
-/// fails. Each search reads the setting with the partitions that it searches, so it matches under the old
-/// setting or the new one throughout.
 pub(super) fn switch_fold_marks(
     index: &IndexState,
     target: &AnalysisTarget,

@@ -14,7 +14,6 @@ pub(crate) const VECTOR_GRAPH_PART_VECTORS: usize = 16_384;
 const GRAPH_PREFIX: &str = "Invalid vector graph payload: ";
 const PART_PREFIX: &str = "Invalid vector graph part payload: ";
 
-/// One HNSW graph over a run of numbered vectors: a level per vector and, for every node, a list per layer.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct NumberedGraph {
     pub(crate) entry_point: Option<u32>,
@@ -28,14 +27,12 @@ pub(crate) struct NumberedGraph {
     pub(crate) calibrated_mean_length: Option<f64>,
 }
 
-/// The decoded payload of one graph part file.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct GraphPart {
     pub(crate) field_name: String,
     pub(crate) graphs: Vec<NumberedGraph>,
 }
 
-/// The graphs of one field, each split into parts of `part_size` vectors.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct GraphParts {
     pub(crate) field_name: String,

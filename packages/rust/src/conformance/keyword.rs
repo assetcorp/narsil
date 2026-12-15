@@ -168,7 +168,6 @@ fn partial_from_form(value: Option<&Value>) -> Result<Option<PartialWords>> {
     }))
 }
 
-/// Builds a keyword segment from the JSON form of its payload.
 pub(super) fn segment_from_form(payload: &Map) -> Result<KeywordSegment> {
     let (ids, id_offsets) = texts_from_form(payload.get("ids"), "ids")?;
     let (documents, document_offsets) = packed_from_form(payload.get("documents"), "documents")?;

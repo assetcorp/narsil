@@ -8,7 +8,6 @@ use crate::format::index_configuration::MAX_INDEX_CONFIGURATION_BYTES;
 use crate::index::constants::ARRAY_POSITION_GAP;
 use crate::value::{Map, Value, encode_value};
 
-/// The facts beside the configuration that an index records in its stored configuration payload.
 pub(crate) struct PayloadFacts<'a> {
     pub(crate) language: &'a str,
     pub(crate) adapter_name: Option<&'a str>,
@@ -124,15 +123,15 @@ fn embedding_payload(embedding: &EmbeddingConfig, adapter_name: Option<&str>) ->
     }
     let mut payload = Map::new();
     payload.insert("fields", Value::Object(fields));
+    if let Some(length) = embedding.dimensions {
+        payload.insert("dimensions", Value::from(length));
+    }
     if let Some(name) = adapter_name {
         payload.insert("adapter", Value::String(name.to_string()));
     }
     payload
 }
 
-/// Refuses with `CONFIG_INVALID` a configuration whose stored form under `language` takes more MessagePack bytes
-/// than an index configuration may, so that the header of a document export stays within the line length that a
-/// reader accepts.
 pub(crate) fn require_configuration_within_size_limit(
     config: &IndexConfig,
     language: &Language,
@@ -169,7 +168,6 @@ pub(crate) fn require_configuration_within_size_limit(
     ]))
 }
 
-/// Writes the stored form of an index configuration, with the keys in the order that every Narsil engine writes them.
 pub(crate) fn configuration_payload(config: &IndexConfig, facts: &PayloadFacts<'_>) -> Map {
     let mut payload = Map::new();
     payload.insert("schema", config.schema.clone());

@@ -153,17 +153,6 @@ fn prune(records: &mut Vec<TaskRecord>, max_retained: usize) -> Vec<String> {
     evicted
 }
 
-/// A [`TaskStore`] that writes every task record through a [`PersistenceAdapter`], so that a restarted server
-/// still reports the tasks that it accepted before the restart, as the TypeScript server's `PersistenceTaskStore`
-/// does.
-///
-/// The store writes each record as one JSON file under its ID, through the adapter's `save`, so a filesystem
-/// adapter replaces each file atomically. It reads every record once, on the first call, and answers every later
-/// read from memory, so one server must own the adapter's keys. Writes reach the adapter in the order of the
-/// calls. The first read deletes every key that holds no readable record and skips a key that the adapter fails to
-/// load. The store holds at most 1,000 records by default and drops the oldest finished records first, deleting
-/// their keys, which bounds both the memory and the storage that task records take, and it ignores the
-/// time-to-live of each write.
 pub struct PersistenceTaskStore {
     adapter: Arc<dyn PersistenceAdapter>,
     max_retained: usize,
@@ -173,13 +162,10 @@ pub struct PersistenceTaskStore {
 }
 
 impl PersistenceTaskStore {
-    /// Returns a store over `adapter`, which it owns alone and whose every key that holds no task record it
-    /// deletes, holding at most 1,000 records.
     pub fn new(adapter: Arc<dyn PersistenceAdapter>) -> PersistenceTaskStore {
         PersistenceTaskStore::with_max_retained(adapter, DEFAULT_MAX_RETAINED_TASKS)
     }
 
-    /// Returns a store over `adapter` that holds at most `max_retained` records once their tasks finish.
     pub fn with_max_retained(
         adapter: Arc<dyn PersistenceAdapter>,
         max_retained: usize,

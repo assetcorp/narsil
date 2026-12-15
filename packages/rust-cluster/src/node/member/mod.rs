@@ -75,6 +75,7 @@ impl NodeInner {
     pub(super) fn new(
         config: ClusterNodeConfig,
         rerank: Arc<RerankHost>,
+        multi: super::multi::MultiSearch,
         this: Weak<NodeInner>,
     ) -> NodeInner {
         let ClusterNodeConfig {
@@ -87,7 +88,8 @@ impl NodeInner {
             in_flight_write_fraction,
             query,
             backups,
-            rerank: rerank_config,
+            rerank: _,
+            embedding_adapters: _,
             query_suggestions,
             on_error,
         } = config;
@@ -147,7 +149,6 @@ impl NodeInner {
             store.clone(),
             on_error.clone(),
         );
-        let multi = super::multi::MultiSearch::new(data.as_ref(), rerank_config);
         let data = data.map(|settings| {
             DataRole::new(
                 registration.node_id.clone(),

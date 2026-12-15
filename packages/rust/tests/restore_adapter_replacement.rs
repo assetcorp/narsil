@@ -18,6 +18,7 @@ fn config(adapter: &str) -> IndexConfig {
         schema: parse_json(r#"{"title":"string","embedding":"vector[2]"}"#).unwrap(),
         text_storage: Some(Storage::Disk),
         embedding: Some(EmbeddingConfig {
+            dimensions: None,
             fields: vec![("embedding".into(), vec!["title".into()])],
             adapter: Some(AdapterSetting::Named(adapter.into())),
         }),

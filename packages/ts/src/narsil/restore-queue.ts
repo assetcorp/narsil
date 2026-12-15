@@ -60,6 +60,7 @@ function restoreDepsOf(core: EngineCore, host: RestoreHost, engine: Narsil, inde
     durability: core.durability,
     filesystemDurability: core.filesystemDurability,
     embeddingAdapters: core.embeddingAdapters,
+    restoringBindings: core.restoringBindings,
     markAnalysisStale: core.analysisRebuild.markStale,
     clearAnalysisStale: core.analysisRebuild.clearStale,
     abandonAnalysisRebuild: async indexName => {

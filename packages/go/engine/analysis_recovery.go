@@ -285,12 +285,6 @@ func (n *Narsil) runStaleRebuild(entry *indexEntry, run *staleRebuild) error {
 	return nil
 }
 
-// RebuildAnalysis rebuilds the terms of the index called indexName and
-// returns once they answer queries. For an index whose terms an earlier
-// analysis revision produced, the engine rebuilds them under the current
-// settings and records the current revision. For an index whose analysis
-// change a restart interrupted, the engine runs that change again. An index
-// with current terms and no pending change returns at once.
 func (n *Narsil) RebuildAnalysis(ctx context.Context, indexName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

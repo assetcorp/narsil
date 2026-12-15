@@ -17,23 +17,14 @@ use crate::engine::index::IndexState;
 use crate::error::Result;
 use crate::pattern::SearchLimits;
 
-/// What [`Narsil::preflight`] returns: how many documents a query matches, without a single hit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreflightResult {
-    /// The number of documents that the query matches.
     pub count: u64,
-    /// Whether `count` is exact; a vector or hybrid count that the search could not finish exactly is a number at
-    /// or below the true total.
     pub count_exact: bool,
-    /// The time that the count took.
     pub elapsed: Duration,
-    /// Whether the index's terms came from an older analysis than its language produces now, so that the count can
-    /// differ from what a rebuilt index would return.
     pub analysis_stale: bool,
 }
 
-/// Returns a copy of `params` without the options that shape the output alone, so that a count keeps no more than
-/// one hit, while a `min_score` floor and a `term_match` policy still narrow the matches that it counts.
 fn counting_params(params: &QueryParams) -> QueryParams {
     QueryParams {
         limit: Some(0),
@@ -126,14 +117,6 @@ fn preflight_count(
 }
 
 impl Narsil {
-    /// Returns how many documents a query matches without building a single hit, which keeps a result-count badge
-    /// cheap.
-    ///
-    /// A full-text count reads no stored document and keeps no more than one hit, and a `min_score` floor or a
-    /// `term_match` policy still narrows what it counts. A vector or hybrid count runs its search to the first 1,000
-    /// results, so `count_exact` comes back false where more documents can match. The engine
-    /// ignores every option that shapes the output alone, such as `limit`, `sort`, and `highlight`, and fails with
-    /// the codes that [`Narsil::query`] raises for a query that it cannot run.
     pub fn preflight(&self, index: &str, params: &QueryParams) -> Result<PreflightResult> {
         let started = Instant::now();
         self.inner.read_index_prepared(
@@ -153,9 +136,6 @@ impl Narsil {
         )
     }
 
-    /// Returns the count of [`Narsil::preflight`] from the partitions of the index that `confinement` lists, scored
-    /// under the BM25 setting that it supplies, the way a cluster data node answers the partitions that a
-    /// coordinator routed to it.
     #[doc(hidden)]
     pub fn preflight_partitions(
         &self,
@@ -167,7 +147,10 @@ impl Narsil {
         self.inner.read_index_prepared(
             index,
             None,
-            |current, earlier| resolve_vector_text(current, params, earlier),
+            |current, earlier| {
+                confinement.require_index(current)?;
+                resolve_vector_text(current, params, earlier)
+            },
             |current, embedded| {
                 preflight_count(
                     current,
@@ -181,9 +164,6 @@ impl Narsil {
         )
     }
 
-    /// Returns the BM25 statistics of the partitions of the index that `confinement` lists for a query of `terms`,
-    /// counting every token that the query reaches under `expansion` and every one of `tokens` as given, which a
-    /// cluster coordinator sums across every data node before it scores a DFS query.
     #[doc(hidden)]
     pub fn query_stats_partitions(
         &self,

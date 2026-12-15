@@ -28,40 +28,25 @@ use projection::listed_document;
 use seek::{PartitionPage, SegmentMatcher, partition_candidates};
 use sorted::{ListingPage, SortedRequest, sorted_listing};
 
-/// Everything that [`Narsil::list_documents`] accepts. Leave `cursor` out for the first page, then pass back the
-/// cursor of each result until it comes back `None`.
 #[derive(Debug, Clone, Default)]
 pub struct ListParams {
-    /// The cursor of the previous page, which continues where that page stopped.
     pub cursor: Option<String>,
-    /// The number of documents on the page, 10 by default; the engine raises 0 to 1 and refuses more than 10,000.
     pub limit: Option<usize>,
-    /// A filter expression that narrows the listing to the documents it accepts, in the same shape as a query's.
     pub filters: Option<Value>,
-    /// Which parts of each stored document come back, the whole document by default.
     pub document: Option<DocumentProjection>,
 }
 
-/// One document of a listing page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListedDocument {
-    /// The ID of the document.
     pub id: String,
-    /// The stored document, cut down to what the listing's projection keeps.
     pub document: Map,
 }
 
-/// One page of [`Narsil::list_documents`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListResult {
-    /// The documents of the page, in ascending code point order of their IDs, or in the order of the sort that
-    /// [`Narsil::list_documents_sorted`] takes.
     pub documents: Vec<ListedDocument>,
-    /// The cursor that reaches the next page, or `None` once the listing has reached its last document.
     pub cursor: Option<String>,
-    /// The number of documents that the listing covers, which a filter narrows.
     pub total: u64,
-    /// The time that the engine spent building the page.
     pub elapsed: Duration,
 }
 
@@ -189,29 +174,12 @@ fn listed_page(
 }
 
 impl Narsil {
-    /// Returns one page of the index's stored documents in ascending code point order of their IDs, without
-    /// searching, which is how a caller pages through a whole index.
-    ///
-    /// A document that stays in the index for the whole listing comes back exactly once. The engine skips a
-    /// document that a write removes part-way through, and returns one inserted part-way through once its ID sorts
-    /// after the cursor. The cursor holds no engine state, so it stays valid after a restart, and it matches the
-    /// cursor that every other Narsil engine hands out for the same page. Set `document` to drop a vector field,
-    /// because the engine otherwise reads each listed document's vectors back out of the index.
-    ///
-    /// Fails with `SEARCH_RESULT_WINDOW_EXCEEDED` for a `limit` above 10,000, with `SEARCH_INVALID_FILTER` or
-    /// `SEARCH_INVALID_FIELD` for a filter that breaks a rule, with `SEARCH_WORK_CAP_EXCEEDED` where the filter's
-    /// pattern tests pass the engine's `pattern_work_cap`, with `SEARCH_INVALID_CURSOR` for a cursor that is
-    /// malformed or that a listing with other filters produced, with `INDEX_NOT_FOUND` where the engine holds no
-    /// index called `index`, and with `INSTANCE_SHUT_DOWN` once the engine shuts down, even part-way through the
-    /// filter's pattern tests.
     pub fn list_documents(&self, index: &str, params: &ListParams) -> Result<ListResult> {
         self.inner.read_index(index, |current| {
             listed_page(current, params, &[], &self.inner.search_limits, None)
         })
     }
 
-    /// Returns one page of [`Narsil::list_documents_sorted`] from the partitions of the index that `partition_ids`
-    /// lists, the way a cluster data node answers the partitions that a coordinator routed to it.
     #[doc(hidden)]
     pub fn list_partitions(
         &self,
@@ -231,18 +199,6 @@ impl Narsil {
         })
     }
 
-    /// Returns one page of the index's stored documents in the order of `sort`, without searching, breaking each
-    /// tie on document ID in ascending code point order. An empty `sort` lists in ID order, as
-    /// [`Narsil::list_documents`] does.
-    ///
-    /// The engine reads the sort value of every document that the listing covers to build each page, so a sorted
-    /// listing costs more than the ID order on a large index. The cursor carries the sort key and the sort of the
-    /// page, and it matches the cursor that every other Narsil engine hands out for the same page.
-    ///
-    /// Fails as [`Narsil::list_documents`] does, and with `SEARCH_INVALID_FIELD` for a sort of more than 8 fields,
-    /// for a field name longer than the cursor allows, and for a field that the engine cannot sort by, which is a
-    /// text field whose type leaves out `sortable`, a geopoint, or a vector. Fails with `SEARCH_INVALID_CURSOR` for a
-    /// cursor that a listing with another sort produced.
     pub fn list_documents_sorted(
         &self,
         index: &str,

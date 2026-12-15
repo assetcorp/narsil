@@ -1,16 +1,19 @@
-import { codeLoader } from '../workers/code-loader'
-import { optionalCodeHost } from './optional-code-host'
-import type * as ResolveVectorText from './resolve-vector-text'
+import type { QueryParams } from '../types/search'
+import type { EngineCore } from './core'
+import { loadEmbedCode } from './embed-code'
+import type { EmbeddedQuery, QueryEmbeddings } from './resolve-vector-text'
 
-export type ResolveVectorTextCode = typeof ResolveVectorText
+export { loadEmbedCode as loadResolveVectorText }
 
-const resolveVectorText = codeLoader<ResolveVectorTextCode>(
-  () =>
-    import('./resolve-vector-text').then(code => {
-      code.bindResolveVectorTextHost(optionalCodeHost())
-      return code
-    }),
-  'vector text',
-)
-
-export const loadResolveVectorText = resolveVectorText.load
+export async function embeddedFor(
+  core: EngineCore,
+  indexName: string,
+  params: QueryParams,
+  signal: AbortSignal,
+  earlier: EmbeddedQuery | null,
+  cache?: QueryEmbeddings,
+): Promise<EmbeddedQuery | null> {
+  if (params.vector?.text === undefined) return null
+  const { embedQueryWithAdapterOf } = await loadEmbedCode()
+  return embedQueryWithAdapterOf(indexName, params, core.requireIndex(indexName), signal, earlier, cache)
+}

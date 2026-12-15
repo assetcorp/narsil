@@ -257,17 +257,13 @@ func (n *Narsil) entryFromStored(name string, stored storedIndex) (*indexEntry, 
 		return nil, err
 	}
 	parsed = parsed.InFieldOrder(stored.schemaOrder)
-	embedder, embeddingName, err := n.resolveEmbedding(config, parsed, false)
-	if err != nil {
-		return nil, err
-	}
 	partitions := stored.partitions
 	if partitions <= 0 {
 		partitions = partitionCountOf(config)
 	}
 	analysis := stored.analysis
 	entry, err := n.buildEntry(buildRequest{name: name, config: config, parsed: parsed, partitions: partitions,
-		createdAt: stored.createdAt, stored: &analysis, embedder: embedder, embeddingName: embeddingName, sync: stored.sync})
+		createdAt: stored.createdAt, stored: &analysis, sync: stored.sync})
 	if err == nil {
 		entry.suggestions.set(stored.suggestions)
 	}

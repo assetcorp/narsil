@@ -9,17 +9,9 @@ type chunk struct {
 	text string
 }
 
-func typeLead(name, description, fallback string) string {
-	if description == "" {
-		return docComment("", name+" "+fallback, "")
-	}
-	return docComment("", name+":", description)
-}
-
 func (p *planner) renderModel(def *definition) chunk {
 	name := exportedName(def.name)
 	var out strings.Builder
-	out.WriteString(typeLead(name, def.description, "is a JSON object that the API sends or takes."))
 	fmt.Fprintf(&out, "type %s struct {\n", name)
 	seen := map[string]string{}
 	for _, field := range def.fields {
@@ -29,13 +21,6 @@ func (p *planner) renderModel(def *definition) chunk {
 		}
 		seen[fieldName] = field.jsonName
 		shape := p.fieldShape(field.typ, field.required, def.name+pascalWords(field.jsonName))
-		description := field.description
-		if literal := stringChoices(field.typ); literal != nil {
-			description = strings.TrimSpace(description + " " + oneOfText(literal.literals))
-		}
-		if description != "" {
-			out.WriteString(docComment("\t", "", description))
-		}
 		fmt.Fprintf(&out, "\t%s %s `json:%s`\n", fieldName, shape.goType, quoteGo(field.jsonName+shape.tag))
 	}
 	out.WriteString("}\n")
@@ -45,19 +30,8 @@ func (p *planner) renderModel(def *definition) chunk {
 	return chunk{text: out.String()}
 }
 
-func stringChoices(t *typeRef) *typeRef {
-	if t.kind == kindNullable {
-		t = t.item
-	}
-	if t.kind == kindLiteral && literalKind(t) == "string" && len(t.literals) > 1 {
-		return t
-	}
-	return nil
-}
-
 func renderStringType(plan *stringPlan) chunk {
 	var out strings.Builder
-	out.WriteString(typeLead(plan.name, plan.description, "is a string that the API reads."))
 	fmt.Fprintf(&out, "type %s string\n", plan.name)
 	if len(plan.values) == 0 {
 		return chunk{text: out.String()}
@@ -86,7 +60,6 @@ func (p *planner) renderAlias(def *definition) chunk {
 		return chunk{}
 	}
 	var out strings.Builder
-	out.WriteString(typeLead(name, def.description, "is a value that the API sends or takes."))
 	if def.alias.kind == kindRef || def.alias.kind == kindAny {
 		fmt.Fprintf(&out, "type %s = %s\n", name, kind)
 	} else {
@@ -109,11 +82,6 @@ func quotedList(values []string) string {
 
 func renderUnion(plan *unionPlan) chunk {
 	var out strings.Builder
-	out.WriteString(typeLead(plan.name, plan.description, "holds one of several forms."))
-	if plan.description != "" {
-		out.WriteString("//\n")
-	}
-	out.WriteString("// Set exactly one field. A value with no field set, or with two, fails to encode.\n")
 	fmt.Fprintf(&out, "type %s struct {\n", plan.name)
 	var fields []string
 	for _, v := range plan.variants {
@@ -125,10 +93,8 @@ func renderUnion(plan *unionPlan) chunk {
 		fields = append(fields, "u."+v.field)
 	}
 	out.WriteString("}\n\n")
-	out.WriteString("// MarshalJSON writes the one field that is set, and fails when none or several are set.\n")
 	fmt.Fprintf(&out, "func (u %s) MarshalJSON() ([]byte, error) {\n", plan.name)
 	fmt.Fprintf(&out, "\treturn marshalUnion(%s, %s)\n}\n\n", quoteGo(plan.name), strings.Join(fields, ", "))
-	out.WriteString("// UnmarshalJSON sets the field whose form matches the JSON, and fails when no form matches.\n")
 	fmt.Fprintf(&out, "func (u *%s) UnmarshalJSON(data []byte) error {\n", plan.name)
 	fmt.Fprintf(&out, "\t*u = %s{}\n\tswitch jsonKindOf(data) {\n", plan.name)
 	var objects []variant

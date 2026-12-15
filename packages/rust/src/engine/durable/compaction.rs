@@ -15,14 +15,11 @@ use crate::index::partition::Partition;
 use crate::index::segment::SegmentEntry;
 use std::sync::Arc;
 
-/// One segment that a checkpoint lists for a partition, with the in-memory segment that holds its documents, or
-/// `None` for a segment that carries tombstones alone.
 pub(super) struct Listed<'s> {
     pub(super) reference: SegmentRef,
     pub(super) source: Option<&'s SegmentEntry>,
 }
 
-/// A run of adjacent segments that a checkpoint merged into one, which replaces them in memory once it commits.
 pub(super) struct WindowMerge {
     pub(super) replaced: Vec<u64>,
     pub(super) saved: Option<SavedSegment>,
@@ -96,10 +93,6 @@ fn most_balanced_fitting_window(
     best.map(|(window, _)| window)
 }
 
-/// Chooses the run of adjacent segments that a checkpoint merges once a partition lists more than `threshold`:
-/// the longest run, up to the excess plus one, whose merged file stays within the size limits, and among runs
-/// of that length the one whose largest segment holds the smallest share of the run's bytes, then the one with
-/// the fewest bytes.
 pub(super) fn choose_window(
     listed: &[Listed<'_>],
     threshold: usize,
@@ -114,8 +107,6 @@ pub(super) fn choose_window(
         .find_map(|length| most_balanced_fitting_window(listed, length, paged))
 }
 
-/// Returns the IDs that the files of `earlier` hold and that the index no longer holds anywhere, which a later
-/// segment of the partition must list as tombstones so that a reader drops them.
 pub(super) fn removed_ids(
     index: &IndexState,
     partitions: &[Arc<Partition>],
@@ -133,11 +124,6 @@ pub(super) fn removed_ids(
     Ok(removed)
 }
 
-/// Merges the segments of `window` into one new segment `id` and puts its manifest entry in their place.
-///
-/// The merged segment carries a tombstone for every document that a segment before the window held and the index
-/// no longer holds, because a reader applies a segment's tombstones only to the segments before it, and the
-/// segments that carried those tombstones are among the merged ones.
 pub(super) fn merge_window(
     segments: &mut SegmentWriter<'_, '_>,
     index: &IndexState,

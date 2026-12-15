@@ -1,13 +1,17 @@
-import { ErrorCodes, MAX_CALLS_ACROSS_INDEX_CHANGES, NarsilError } from '#platform/resolve-vector-text-host'
-
-export { bindResolveVectorTextHost } from '#platform/resolve-vector-text-host'
+import { ErrorCodes, MAX_CALLS_ACROSS_INDEX_CHANGES, NarsilError } from '#platform/embed-host'
 
 import type { EmbeddingAdapter } from '../types/adapters'
 import type { QueryParams, VectorQueryConfig } from '../types/search'
+import { embeddingPrefix, validateVector } from './embedding-vector'
 import type { IndexRegistryEntry } from './registry-entry'
 
+export type QueryEmbeddings = Map<EmbeddingAdapter, Map<string, Promise<Float32Array>>>
+
+type Binding = Pick<IndexRegistryEntry, 'embeddingAdapter' | 'embeddingAdapterName' | 'config'>
+
 export interface EmbeddedQuery {
-  adapter: EmbeddingAdapter | null
+  matches(entry: Binding): boolean
+  cache: QueryEmbeddings
   params: QueryParams
   embeddings: number
 }
@@ -15,11 +19,14 @@ export interface EmbeddedQuery {
 export async function embedQueryWithAdapterOf(
   indexName: string,
   params: QueryParams,
-  entry: Pick<IndexRegistryEntry, 'embeddingAdapter' | 'embeddingAdapterName'>,
+  entry: Binding,
   signal: AbortSignal,
   earlier: EmbeddedQuery | null,
+  cache: QueryEmbeddings = earlier?.cache ?? new Map(),
 ): Promise<EmbeddedQuery> {
-  if (earlier !== null && earlier.adapter === entry.embeddingAdapter) return earlier
+  const dimensions = entry.config.embedding?.dimensions
+  const adapter = entry.embeddingAdapter
+  if (earlier?.matches(entry)) return earlier
   const embeddings = earlier?.embeddings ?? 0
   if (embeddings >= MAX_CALLS_ACROSS_INDEX_CHANGES) {
     throw new NarsilError(
@@ -29,8 +36,9 @@ export async function embedQueryWithAdapterOf(
     )
   }
   return {
-    adapter: entry.embeddingAdapter,
-    params: await resolveVectorText(params, entry.embeddingAdapter, signal, entry.embeddingAdapterName),
+    matches: next => adapter === next.embeddingAdapter && dimensions === next.config.embedding?.dimensions,
+    cache,
+    params: await resolveVectorText(params, adapter, signal, entry.embeddingAdapterName, dimensions, cache),
     embeddings: embeddings + 1,
   }
 }
@@ -40,12 +48,11 @@ export async function resolveVectorText(
   embeddingAdapter: EmbeddingAdapter | null,
   signal: AbortSignal,
   embeddingAdapterName?: string | null,
+  dimensions?: number,
+  cache?: QueryEmbeddings,
 ): Promise<QueryParams> {
-  if (!params.vector) return params
-  if (params.vector.text === undefined && params.vector.value === undefined) return params
-  if (params.vector.value !== undefined && params.vector.text === undefined) return params
-
-  if (params.vector.text !== undefined && params.vector.value !== undefined) {
+  if (params.vector?.text === undefined) return params
+  if (params.vector.value !== undefined) {
     throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, "Vector query cannot have both 'text' and 'value'")
   }
 
@@ -68,9 +75,27 @@ export async function resolveVectorText(
   if (params.vector.text.length === 0) {
     throw new NarsilError(ErrorCodes.DOC_VALIDATION_FAILED, "Vector query 'text' must not be empty")
   }
+  const { text, field } = params.vector
+  let values = cache?.get(embeddingAdapter)
+  if (cache && !values) {
+    values = new Map()
+    cache.set(embeddingAdapter, values)
+  }
+  let pending = values?.get(text)
+  if (!pending) {
+    pending = embedText(embeddingAdapter, text, field, signal)
+    values?.set(text, pending)
+  }
+  const value = embeddingPrefix(await pending, dimensions, field)
+  const resolved: VectorQueryConfig = { ...params.vector, value: Array.from(value) }
+  delete resolved.text
+  return { ...params, vector: resolved }
+}
+
+async function embedText(adapter: EmbeddingAdapter, text: string, field: string, signal: AbortSignal) {
   let raw: unknown
   try {
-    raw = await embeddingAdapter.embed(params.vector.text, 'query', signal)
+    raw = await adapter.embed(text, 'query', signal)
   } catch (err) {
     if (err instanceof NarsilError) throw err
     const message = err instanceof Error ? err.message : String(err)
@@ -78,28 +103,5 @@ export async function resolveVectorText(
       cause: message,
     })
   }
-  if (!(raw instanceof Float32Array)) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_FAILED,
-      `Adapter returned ${typeof raw} for query embedding, expected Float32Array`,
-    )
-  }
-  if (raw.length !== embeddingAdapter.dimensions) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
-      `Adapter returned ${raw.length}-dimensional vector for query, expected ${embeddingAdapter.dimensions}`,
-      { expected: embeddingAdapter.dimensions, actual: raw.length },
-    )
-  }
-  for (let index = 0; index < raw.length; index++) {
-    if (Number.isFinite(raw[index])) continue
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_FAILED,
-      `Adapter returned vector with ${raw[index]} at index ${index} for query embedding`,
-      { index },
-    )
-  }
-  const resolved: VectorQueryConfig = { ...params.vector, value: Array.from(raw) }
-  delete resolved.text
-  return { ...params, vector: resolved }
+  return validateVector(raw, field, adapter.dimensions).slice()
 }

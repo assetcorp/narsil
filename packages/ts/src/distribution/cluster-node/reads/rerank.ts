@@ -34,6 +34,8 @@ export async function rerankClusterQuery<T>(
   firstStage: (params: QueryParams) => Promise<QueryResult<T>>,
   readDocuments: ReadDocuments,
   host: ClusterRerankHost,
+  outside: (work: () => Promise<number[]>) => Promise<number[]>,
+  signal: AbortSignal,
 ): Promise<QueryResult<T>> {
   const startTime = host.now()
   const core = host.engineCoreOf(deps.engine)
@@ -60,7 +62,7 @@ export async function rerankClusterQuery<T>(
     async storedPins(docIds) {
       return new Set((await readDocuments(docIds, TEXT_READ)).keys())
     },
-    score: (adapter, query, documents) => rerankOnHost(core, adapter, query, documents),
+    score: (adapter, query, documents) => outside(() => rerankOnHost(core, adapter, query, documents, signal)),
     async fillDocuments(hits, groups, projection) {
       const grouped = (groups ?? []).flatMap(group => group.hits)
       if (projection.kind === 'none') {

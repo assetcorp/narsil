@@ -12,7 +12,6 @@ use crate::format::paged_segment::{
 use crate::util::bytes::{le_u32 as u32_at, le_values, u32_list};
 use crate::value::{Decoder, Map, Value};
 
-/// Returns the JSON form of the `blockSummaries` section: one entry per posting block.
 pub(super) fn block_summaries_form(bytes: &[u8]) -> Result<Value> {
     if !bytes.len().is_multiple_of(BLOCK_SUMMARY_BYTES) {
         return Err(form_error(format!(
@@ -51,8 +50,6 @@ fn u16s(bytes: &[u8]) -> impl Iterator<Item = u16> + '_ {
     le_values(bytes, u16::from_le_bytes)
 }
 
-/// Puts the postings of every token into `forms` as the `postingDocuments`, `postingFrequencies`, and
-/// `postingFields` lists of a keyword segment payload.
 pub(super) fn posting_forms(sections: &Sections<'_>, forms: &mut Map) -> Result<()> {
     let offsets = sections.u32s("postingOffsets")?;
     let postings = sections.named("postings")?;
@@ -104,7 +101,6 @@ fn inflated(compressed: &[u8], raw_length: u32, block: usize) -> Result<Vec<u8>>
     Ok(raw)
 }
 
-/// Returns every stored document of a paged segment, in ordinal order, from its compressed document blocks.
 pub(super) fn documents_form(sections: &Sections<'_>) -> Result<Value> {
     let blocks = sections.named("documentBlocks")?;
     let compressed = sections.named("documents")?;

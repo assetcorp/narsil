@@ -5,18 +5,12 @@ use std::time::{Duration, Instant};
 use super::EtcdCoordinator;
 use crate::constants::COORDINATOR_REQUEST_BUCKET_BOUNDS_SECONDS;
 
-/// How long the calls of one coordinator operation took, which `/metrics` reports as a histogram.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoordinatorRequestFigure {
-    /// The operation, under the name that a TypeScript coordinator gives the same call, such as `getAllocation`.
     pub operation: String,
-    /// The upper bound of each bucket, in seconds.
     pub bucket_bounds_seconds: Vec<f64>,
-    /// The number of calls that took at most the bound at the same position.
     pub bucket_counts: Vec<u64>,
-    /// The number of calls.
     pub count: u64,
-    /// The seconds that every call took, added together.
     pub sum_seconds: f64,
 }
 
@@ -92,9 +86,6 @@ impl EtcdCoordinator {
         }
     }
 
-    /// Returns how long this coordinator's calls took, one histogram for each operation, ordered by the operation's
-    /// name. Each call of a coordinator method counts once, however many requests it sent to etcd, and a watch
-    /// counts in no histogram.
     pub fn request_figures(&self) -> Vec<CoordinatorRequestFigure> {
         self.inner.pool.timing.figures()
     }

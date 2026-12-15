@@ -14,7 +14,6 @@ use crate::search::keyword::KeywordHit;
 use crate::search::rankings::id_ranks;
 use crate::value::Value;
 
-/// The fusion settings of a hybrid query once the engine has checked them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Fusion {
     pub(crate) strategy: HybridStrategy,
@@ -26,7 +25,6 @@ fn config_invalid(message: String) -> NarsilError {
     NarsilError::new(ErrorCode::CONFIG_INVALID, message)
 }
 
-/// Checks a hybrid query's strategy, rank constant, and weight, filling each one that it leaves out.
 pub(crate) fn resolve_fusion(hybrid: Option<&HybridConfig>) -> Result<Fusion> {
     let k = match hybrid.and_then(|config| config.k) {
         None => DEFAULT_RANK_CONSTANT,
@@ -61,8 +59,6 @@ pub(crate) fn resolve_fusion(hybrid: Option<&HybridConfig>) -> Result<Fusion> {
     })
 }
 
-/// Returns the fixed depth of a hybrid query, or `None` where it pages by depth, raising `CONFIG_INVALID` for a
-/// depth outside the range.
 pub(crate) fn fixed_hybrid_depth(hybrid: Option<&HybridConfig>) -> Result<Option<usize>> {
     match hybrid.and_then(|config| config.depth) {
         None => Ok(None),
@@ -74,8 +70,6 @@ pub(crate) fn fixed_hybrid_depth(hybrid: Option<&HybridConfig>) -> Result<Option
     }
 }
 
-/// Raises `SEARCH_RESULT_WINDOW_EXCEEDED` for a page of a fixed-depth hybrid query that starts at its depth or past
-/// it.
 pub(crate) fn require_within_hybrid_depth(
     cursor_depth: usize,
     offset: usize,
@@ -153,8 +147,6 @@ fn leg_of(keys: &[u32], scores: &[f64]) -> ffi::narsil_fusion_leg {
     }
 }
 
-/// Fuses a text ranking and a vector ranking on the native core, by reciprocal rank or by a weighted sum of
-/// normalised scores, best first and then by document ID in code point order.
 pub(crate) fn fuse(
     fusion: Fusion,
     text: &[KeywordHit],

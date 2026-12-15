@@ -366,11 +366,6 @@
       "browser": "./src/narsil/restore-queue-host.browser.ts",
       "default": "./src/narsil/restore-queue-host.ts"
     },
-    "#platform/resolve-vector-text-host": {
-      "react-native": "./src/engine/resolve-vector-text-host.ts",
-      "browser": "./src/engine/resolve-vector-text-host.browser.ts",
-      "default": "./src/engine/resolve-vector-text-host.ts"
-    },
     "#platform/suggestion-store-host": {
       "react-native": "./src/query-suggestions/store-host.ts",
       "browser": "./src/query-suggestions/store-host.browser.ts",

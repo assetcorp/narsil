@@ -8,6 +8,7 @@ use crate::error::{ClusterError, ClusterResult, codes};
 pub(crate) struct StoredIndex {
     pub(crate) index_uuid: String,
     pub(crate) config: IndexConfig,
+    pub(crate) settings: Option<Value>,
     pub(crate) generation: u64,
     pub(crate) partition_count: usize,
 }
@@ -125,6 +126,7 @@ pub(crate) async fn stored_index(
             return Ok(Some(StoredIndex {
                 index_uuid,
                 config,
+                settings: stored.take().and_then(|(_, settings)| settings),
                 generation,
                 partition_count,
             }));
@@ -139,6 +141,7 @@ pub(crate) async fn stored_index(
             return Ok(Some(StoredIndex {
                 index_uuid,
                 config,
+                settings: stored.take().and_then(|(_, settings)| settings),
                 generation,
                 partition_count,
             }));

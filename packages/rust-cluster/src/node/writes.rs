@@ -8,22 +8,15 @@ use crate::memory::estimate_document_bytes;
 use crate::payload::forward::ForwardKind;
 use crate::routing::ClientWrite;
 
-/// The outcome of a batch write: the id of every document that the cluster wrote, and every refused document with
-/// its error, each list in the order of the batch.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WriteBatchResult {
-    /// The ids of the documents that every in-sync copy of their partition took.
     pub succeeded: Vec<String>,
-    /// The documents that the cluster refused, or whose outcome it could not learn.
     pub failed: Vec<WriteBatchFailure>,
 }
 
-/// One document of a batch write that the cluster refused, or whose outcome it could not learn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WriteBatchFailure {
-    /// The id of the document.
     pub document_id: String,
-    /// Why the write failed, with the code that a TypeScript node gives for the same failure.
     pub error: ClusterError,
 }
 
@@ -195,21 +188,6 @@ impl ClusterNode {
         Ok(result)
     }
 
-    /// Adds one document to a cluster index, routing it to the primary of the partition that its id hashes to, and
-    /// returns the id that the cluster stores it under.
-    ///
-    /// The id is `document_id` where the caller gives one, else the non-empty string in the `id` field of the
-    /// document, else a new UUID version 7. The node routes the write from the allocation table that it holds, and it reads
-    /// the table again only before it retries a write that a primary change refused, as `transport.md` defines.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` before the node joins, with `DOC_VALIDATION_FAILED` where the id is empty,
-    /// holds more than 512 UTF-16 code units or a null byte, or differs from the `id` field of the document, with
-    /// `INDEX_ORPHANED` where this node keeps an orphaned copy under that name, with `INDEX_NOT_FOUND` where the
-    /// cluster holds no such index, with `QUERY_ROUTING_FAILED` where the cluster has yet to allocate it, with
-    /// `REPLICATION_OUTCOME_UNKNOWN` where the write may or may not have taken effect, and with the primary's refusal
-    /// otherwise.
     pub async fn insert(
         &self,
         index_name: &str,
@@ -225,22 +203,6 @@ impl ClusterNode {
         Ok(document_id)
     }
 
-    /// Adds many documents to a cluster index, routing each to the primary of its partition, and reports each
-    /// document's outcome in the order of `documents`.
-    ///
-    /// Each document takes the non-empty string in its `id` field as its id, or a new UUID version 7. The node sends
-    /// the documents of each partition to that partition's primary in separate messages, at most 1,000
-    /// documents and about 8 MiB of documents to a message, so a primary of several partitions receives at least
-    /// one message for each of them. The node retries each refused document separately, and each partition's
-    /// documents wait at most 30 seconds from their first attempt.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` before the node joins, with `INDEX_ORPHANED` where this node keeps an orphaned
-    /// copy under that name, with `INDEX_NOT_FOUND` where the cluster holds no such index, and with
-    /// `QUERY_ROUTING_FAILED` where the cluster has yet to allocate it. The result lists every other failure against
-    /// its document in [`WriteBatchResult::failed`], which holds `QUERY_ROUTING_FAILED` for the documents of a partition whose
-    /// index the node finds gone when it routes them again after a primary change.
     pub async fn insert_batch(
         &self,
         index_name: &str,
@@ -258,12 +220,6 @@ impl ClusterNode {
         self.write_all(index_name, prepared).await
     }
 
-    /// Replaces a stored document with `document`, which the primary replicates whole to every in-sync copy.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::insert`] does, and with the primary's `DOC_NOT_FOUND` where the index holds no such
-    /// document.
     pub async fn update(
         &self,
         index_name: &str,
@@ -274,12 +230,6 @@ impl ClusterNode {
         self.write_one(index_name, write).await
     }
 
-    /// Replaces many stored documents, each with the whole document paired with its id, and reports each one's
-    /// outcome in the order of `updates`.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::insert_batch`] does.
     pub async fn update_batch(
         &self,
         index_name: &str,
@@ -295,21 +245,11 @@ impl ClusterNode {
         self.write_all(index_name, prepared).await
     }
 
-    /// Removes one document from a cluster index.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::update`] does.
     pub async fn remove(&self, index_name: &str, document_id: &str) -> ClusterResult<()> {
         let write = remove_write(document_id.to_string())?;
         self.write_one(index_name, write).await
     }
 
-    /// Removes many documents from a cluster index and reports each one's outcome in the order of `document_ids`.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::insert_batch`] does.
     pub async fn remove_batch(
         &self,
         index_name: &str,

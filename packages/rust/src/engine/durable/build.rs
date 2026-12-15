@@ -43,7 +43,7 @@ fn set_or_remove(details: &mut Map, key: &str, value: Option<&str>) {
     }
 }
 
-fn embedding_failure(metadata: &IndexMetadata, error: NarsilError) -> NarsilError {
+pub(super) fn embedding_failure(metadata: &IndexMetadata, error: NarsilError) -> NarsilError {
     let adapter = metadata
         .embedding
         .as_ref()
@@ -90,8 +90,6 @@ fn stored_synonyms(metadata: &IndexMetadata, analyser: &Analyser) -> Result<Syno
     prepare_synonyms(Some(&rules), analyser, false, STORED_SYNONYMS_SOURCE)
 }
 
-/// Builds an empty index from the metadata that a durable engine stored, checking it in the order that every
-/// Narsil engine checks a stored index.
 pub(crate) fn recovered_index(
     engine: &EngineInner,
     metadata: &IndexMetadata,

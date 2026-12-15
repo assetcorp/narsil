@@ -43,6 +43,7 @@ impl NodeInner {
             local: local_reads,
             memory: self.memory(),
             rerank: Arc::clone(&self.rerank),
+            placement: self.multi.settings.clone(),
             query: self.query,
             on_error: self.on_error.clone(),
         })

@@ -155,9 +155,6 @@ class MeilisearchDriver:
         return {"index_size_bytes": None, "raw": response.json()}
 
     def build_identity(self) -> dict | None:
-        """Meilisearch's version endpoint reports the package version plus the git
-        commit and its date. A failure degrades to None."""
-
         try:
             response = self._client.get("/version")
             if not response.is_success:

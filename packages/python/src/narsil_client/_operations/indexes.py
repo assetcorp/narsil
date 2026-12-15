@@ -1,5 +1,3 @@
-"""Generated from packages/ts/openapi.json by packages/python/generator. Do not edit."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -21,8 +19,6 @@ from narsil_client.models import (
 
 
 class IndexesOperations(SyncOperationsBase):
-    """These methods call the Indexes routes of a Narsil server."""
-
     def list_indexes(
         self,
         *,
@@ -30,20 +26,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexListResponse:
-        """List every index.
-
-        `GET /indexes`
-
-        Args:
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexListResponse,
             self._transport.json(
@@ -66,22 +48,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexCreatedResponse:
-        """Create an index.
-
-        `POST /indexes`
-
-        Args:
-            body: The body of `POST /indexes`, which is CreateIndexRequest with the settings
-                of HttpIndexBody.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 201: The server created the resource.
-        """
         return cast(
             IndexCreatedResponse,
             self._transport.json(
@@ -106,21 +72,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexDroppedResponse:
-        """Drop an index.
-
-        `DELETE /indexes/{name}`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexDroppedResponse,
             self._transport.json(
@@ -143,21 +94,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexStats:
-        """Report the statistics of an index.
-
-        `GET /indexes/{name}/stats`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexStats,
             self._transport.json(
@@ -180,21 +116,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexPartitionsResponse:
-        """Report the statistics of each partition of an index.
-
-        `GET /indexes/{name}/partitions`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexPartitionsResponse,
             self._transport.json(
@@ -217,21 +138,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexClearedResponse:
-        """Remove every document and keep the index.
-
-        `POST /indexes/{name}/_clear`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexClearedResponse,
             self._transport.json(
@@ -254,21 +160,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexStateResponse:
-        """Load an index into memory.
-
-        `POST /indexes/{name}/_open`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexStateResponse,
             self._transport.json(
@@ -291,21 +182,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> IndexStateResponse:
-        """Release the memory of an index.
-
-        `POST /indexes/{name}/_close`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             IndexStateResponse,
             self._transport.json(
@@ -328,21 +204,6 @@ class IndexesOperations(SyncOperationsBase):
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = None,
     ) -> DocumentCountResponse:
-        """Count the documents in an index.
-
-        `GET /indexes/{name}/count`
-
-        Args:
-            name: The name of the index.
-            timeout_ms: The client waits this many milliseconds for each try of this request, in place of the
-                client's setting, and 0 waits for as long as the server takes.
-            headers: The client adds these headers to this request, replacing any of the same name.
-            max_response_bytes: The client stops reading the answer past this many bytes, in place of the
-                client's setting, and 0 reads whatever the server sends.
-
-        Returns:
-            HTTP 200: The server answered the request.
-        """
         return cast(
             DocumentCountResponse,
             self._transport.json(

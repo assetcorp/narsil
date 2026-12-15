@@ -4,137 +4,110 @@ import type { EmbeddingFieldConfig, SchemaDefinition } from '../types/schema'
 import { flattenSchema, isSingleStringFieldType } from './validator'
 import { vectorDimensionOf } from './validator/shared'
 
+function invalidEmbedding(message: string, details?: Record<string, unknown>): never {
+  throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, message, details)
+}
+
+function positiveInteger(value: number): boolean {
+  return Number.isInteger(value) && value > 0
+}
+
 export function validateEmbeddingConfig(
   embeddingConfig: EmbeddingFieldConfig,
   schema: SchemaDefinition,
-  instanceAdapter: EmbeddingAdapter | undefined,
-): EmbeddingAdapter {
-  const fieldEntries = Object.keys(embeddingConfig.fields)
-  if (fieldEntries.length === 0) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      'Embedding config must define at least one field mapping',
-    )
+  adapter: EmbeddingAdapter | null,
+  required = false,
+): void {
+  const { fields, dimensions: requested } = embeddingConfig
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length === 0) {
+    invalidEmbedding('Embedding config must define at least one field mapping')
   }
 
-  if (typeof embeddingConfig.adapter === 'string') {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      `Embedding adapter "${embeddingConfig.adapter}" must be resolved against the engine registry before validation`,
-      { adapter: embeddingConfig.adapter },
-    )
+  if (required && !adapter) {
+    invalidEmbedding('Embedding config requires an adapter (set on the index or the instance)')
   }
-
-  const resolvedAdapter = embeddingConfig.adapter ?? instanceAdapter
-  if (!resolvedAdapter) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      'Embedding config requires an adapter (set on the index or the instance)',
-    )
+  if (requested !== undefined && !positiveInteger(requested)) {
+    invalidEmbedding('Embedding dimensions must be a positive integer')
   }
-
-  if (
-    typeof resolvedAdapter.dimensions !== 'number' ||
-    !Number.isInteger(resolvedAdapter.dimensions) ||
-    resolvedAdapter.dimensions <= 0
-  ) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      `Adapter dimensions must be a positive integer, got ${resolvedAdapter.dimensions}`,
-    )
-  }
-
-  const flatFields = flattenSchema(schema)
-
-  for (const [targetField, sourceFields] of Object.entries(embeddingConfig.fields)) {
-    const targetType = flatFields[targetField]
-    if (targetType === undefined) {
-      throw new NarsilError(
-        ErrorCodes.EMBEDDING_CONFIG_INVALID,
-        `Embedding target field "${targetField}" does not exist in the schema`,
-        { field: targetField },
-      )
-    }
-
-    const schemaDimension = vectorDimensionOf(targetType)
-    if (schemaDimension === null) {
-      throw new NarsilError(
-        ErrorCodes.EMBEDDING_CONFIG_INVALID,
-        `Embedding target field "${targetField}" must be a vector type, got "${targetType}"`,
-        { field: targetField, type: targetType },
-      )
-    }
-
-    if (schemaDimension !== resolvedAdapter.dimensions) {
+  let dimensions = requested
+  if (adapter) {
+    const { dimensions: maximum, minDimensions: minimum = maximum } = validateAdapterDimensions(adapter)
+    if (requested !== undefined && (requested < minimum || requested > maximum)) {
       throw new NarsilError(
         ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
-        `Embedding target field "${targetField}" has dimension ${schemaDimension} but the adapter produces ${resolvedAdapter.dimensions}-dimensional vectors`,
-        { field: targetField, expected: schemaDimension, actual: resolvedAdapter.dimensions },
+        `Embedding length ${requested} is outside ${minimum} to ${maximum}`,
+        { minimum, maximum, requested },
+      )
+    }
+    dimensions ??= maximum
+  }
+  const flatFields = flattenSchema(schema)
+
+  for (const [targetField, sourceFields] of Object.entries(fields)) {
+    const targetType = flatFields[targetField]
+    const schemaDimension = targetType === undefined ? null : vectorDimensionOf(targetType)
+    if (schemaDimension === null) {
+      invalidEmbedding(`The schema must define "${targetField}" as a vector field`, {
+        field: targetField,
+        type: targetType,
+      })
+    }
+
+    dimensions ??= schemaDimension
+    if (schemaDimension !== dimensions) {
+      throw new NarsilError(
+        ErrorCodes.EMBEDDING_DIMENSION_MISMATCH,
+        `Field "${targetField}" expects ${schemaDimension} dimensions but the index uses ${dimensions}`,
+        { field: targetField, expected: schemaDimension, actual: dimensions },
       )
     }
 
     const sources = Array.isArray(sourceFields) ? sourceFields : [sourceFields]
     if (sources.length === 0) {
-      throw new NarsilError(
-        ErrorCodes.EMBEDDING_CONFIG_INVALID,
-        `Embedding target field "${targetField}" must have at least one source field`,
-        { field: targetField },
-      )
+      invalidEmbedding(`"${targetField}" needs a source field`, {
+        field: targetField,
+      })
     }
     for (const source of sources) {
-      const sourceType = flatFields[source]
-      if (sourceType === undefined) {
-        throw new NarsilError(
-          ErrorCodes.EMBEDDING_CONFIG_INVALID,
-          `Embedding source field "${source}" does not exist in the schema`,
-          { field: source, targetField },
-        )
-      }
-      if (!isSingleStringFieldType(sourceType)) {
-        throw new NarsilError(
-          ErrorCodes.EMBEDDING_CONFIG_INVALID,
-          `Embedding source field "${source}" must be a string type, got "${sourceType}"`,
-          { field: source, type: sourceType, targetField },
-        )
+      const sourceType = typeof source === 'string' ? flatFields[source] : undefined
+      if (sourceType === undefined || !isSingleStringFieldType(sourceType)) {
+        invalidEmbedding(`"${targetField}" needs a string source field`, {
+          field: source,
+          type: sourceType,
+          targetField,
+        })
       }
     }
   }
-
-  return resolvedAdapter
 }
 
-export function validateRegisteredAdapter(name: string, adapter: EmbeddingAdapter): void {
-  if (typeof name !== 'string' || name.trim().length === 0) {
-    throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, 'Embedding adapter names must be non-empty strings')
-  }
+export function validateAdapterDimensions(adapter: EmbeddingAdapter) {
   if (typeof adapter?.embed !== 'function') {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      `Embedding adapter "${name}" must provide an embed function`,
-      { adapter: name },
-    )
+    invalidEmbedding('Adapters must provide embed()')
   }
-  if (typeof adapter.dimensions !== 'number' || !Number.isInteger(adapter.dimensions) || adapter.dimensions <= 0) {
-    throw new NarsilError(
-      ErrorCodes.EMBEDDING_CONFIG_INVALID,
-      `Embedding adapter "${name}" dimensions must be a positive integer, got ${adapter.dimensions}`,
-      { adapter: name, dimensions: adapter.dimensions },
-    )
+  const { dimensions, minDimensions } = adapter
+  if (!positiveInteger(dimensions) || dimensions > 0xffffffff) {
+    invalidEmbedding('Adapter dimensions must be a positive uint32')
   }
+  if (minDimensions !== undefined && (!positiveInteger(minDimensions) || minDimensions > dimensions)) {
+    invalidEmbedding('Invalid adapter minDimensions')
+  }
+  return { dimensions, minDimensions }
+}
+
+export function validateRegisteredAdapter(name: string, adapter: EmbeddingAdapter) {
+  if (typeof name !== 'string' || name.trim().length === 0) {
+    invalidEmbedding('Embedding adapter names must be non-empty strings')
+  }
+  return validateAdapterDimensions(adapter)
 }
 
 export function validateRequiredFieldsInSchema(required: string[], schema: SchemaDefinition): void {
-  if (required.length === 0) return
-
   const flatFields = flattenSchema(schema)
 
   for (const field of required) {
     if (flatFields[field] === undefined) {
-      throw new NarsilError(
-        ErrorCodes.EMBEDDING_CONFIG_INVALID,
-        `Required field "${field}" does not exist in the schema`,
-        { field },
-      )
+      invalidEmbedding(`Required field "${field}" does not exist in the schema`, { field })
     }
   }
 }

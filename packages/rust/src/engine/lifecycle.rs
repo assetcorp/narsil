@@ -24,7 +24,6 @@ use crate::value::Value;
 
 pub(crate) const DEFAULT_LANGUAGE: &str = "english";
 
-/// Returns the number of partitions that a new index starts with: its `maxPartitions`, or one.
 pub(crate) fn initial_partition_count(config: &IndexConfig) -> usize {
     config
         .partitions
@@ -81,9 +80,8 @@ fn require_persistable_analysis(name: &str, config: &IndexConfig) -> Result<()> 
     Ok(())
 }
 
-fn build_index(
+pub(crate) fn build_index(
     engine: &EngineInner,
-    registered: &EmbeddingAdapters,
     name: &str,
     requested: IndexConfig,
 ) -> Result<IndexState> {
@@ -106,7 +104,15 @@ fn build_index(
     if engine.durable() {
         require_persistable_analysis(name, &requested)?;
     }
-    let embedding = bind_embedding(requested.embedding.as_ref(), &schema, registered, false)?;
+    let embedding = match &requested.embedding {
+        None => None,
+        Some(binding) if matches!(binding.adapter, Some(crate::AdapterSetting::Named(_))) => {
+            bind_embedding(Some(binding), &schema, &engine.adapters.embedding(), false)?
+        }
+        Some(binding) => {
+            bind_embedding(Some(binding), &schema, &EmbeddingAdapters::default(), false)?
+        }
+    };
     if let Some(required) = &requested.required
         && !required.is_empty()
     {
@@ -133,14 +139,10 @@ fn build_index(
     ))
 }
 
-/// Creates an index, refusing a name that the engine already holds, and then runs every plugin's
-/// `on_index_create` hook and raises a write event, once the engine holds no lock of the index.
 pub(crate) fn create_index(engine: &EngineInner, name: &str, config: IndexConfig) -> Result<()> {
     create_marked_index(engine, name, config, SuggestionState::default())
 }
 
-/// Creates an index that carries `suggestions`, such as the marker of a suggestions index, from the first file
-/// that the engine writes for it, and announces it as [`create_index`] does.
 pub(crate) fn create_marked_index(
     engine: &EngineInner,
     name: &str,
@@ -173,8 +175,8 @@ fn create_unannounced(
         .with_details([("indexName", Value::from(name))]));
     }
     clear_leftovers_of_name(engine, name)?;
-    let registered = engine.adapters.embedding();
-    let state = Arc::new(build_index(engine, &registered, name, config)?);
+    let state = Arc::new(build_index(engine, name, config)?);
+    super::registration::check_publication(engine, &state)?;
     state.replace_suggestion_state(suggestions);
     if let Some(durable) = &engine.durable {
         durable.attach_created(&state)?;
@@ -186,8 +188,6 @@ fn create_unannounced(
     Ok(state)
 }
 
-/// Drops an index and everything that it holds, keeping it where its files fail to go, and then runs every
-/// plugin's `on_index_drop` hook and raises a write event, once the engine holds no lock of the index.
 pub(crate) fn drop_index(engine: &EngineInner, name: &str) -> Result<()> {
     engine.guard_shutdown()?;
     if !engine.holds_index(name) {
@@ -226,7 +226,6 @@ fn drop_unannounced(engine: &EngineInner, name: &str) -> Result<Arc<IndexConfig>
     Ok(index.config())
 }
 
-/// Drops an index that a close left on its files, while the caller holds the name's turn.
 fn drop_closed(engine: &EngineInner, name: &str) -> Result<Arc<IndexConfig>> {
     let config = engine
         .lifecycle

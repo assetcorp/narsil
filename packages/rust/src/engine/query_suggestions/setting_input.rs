@@ -112,16 +112,6 @@ fn time_zone_of(input: &Map) -> Result<Option<String>> {
 }
 
 impl QuerySuggestionsSetting {
-    /// Returns the setting that a caller sent as a camelCase JSON object, checking it in the order and with the
-    /// messages that every Narsil server uses.
-    ///
-    /// The checks run in this order: the shape of the object, unknown keys, `enabled`, `fields`, the type of each
-    /// limit, the range of each limit, the products of the limits, `schedule`, `timeZone`, and the encoded size.
-    /// The first check to fail decides the error.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` when `input` breaks any rule of the setting.
     pub fn from_input(input: &Value) -> Result<QuerySuggestionsSetting> {
         let Value::Object(input) = input else {
             return Err(config_invalid(

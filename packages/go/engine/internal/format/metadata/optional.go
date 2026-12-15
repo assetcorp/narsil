@@ -44,9 +44,6 @@ func readOptional(record map[string]any, meta *Metadata) {
 	if bytes, ok := is.AsCount(record["saved_bytes"], form.MaxSafeInteger); ok {
 		meta.SavedBytes = model.Some(bytes)
 	}
-	if embedding, ok, _ := is.ReadEmbedding(record["embedding"], nil); ok {
-		meta.Embedding = &embedding
-	}
 	meta.SurfaceFormsEnabled = optionalBool(record, "surface_forms_enabled")
 	meta.AnalysisRevision = optionalString(record, "analysis_revision")
 	if gap, ok := is.AsCount(record["array_position_gap"], math.MaxUint32); ok {

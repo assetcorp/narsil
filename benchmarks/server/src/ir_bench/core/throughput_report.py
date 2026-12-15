@@ -7,21 +7,11 @@ MISSED_TARGET_NOTE = f"{MISSED_TARGET_MARKER} missed the recall target, so its s
 
 
 def ranks_on_speed(row: dict) -> bool:
-    """Reports whether a row may win a speed marker. A vector row whose operating
-    point missed the recall target answered at lower accuracy than the others, so its
-    speed is not comparable; a row with no operating point, such as a keyword row, is
-    always eligible."""
-
     point = row.get("operating_point")
     return not isinstance(point, dict) or point.get("met_target") is not False
 
 
 def levels(obj: Any) -> list[dict]:
-    """The per-concurrency records, accepting either a per-dataset result (which
-    holds the throughput block under `throughput`) or the throughput block itself
-    (which holds the records under `levels`), so the per-engine and cross-engine
-    reporters can both read them."""
-
     if not isinstance(obj, dict):
         return []
     block = obj.get("throughput") if "throughput" in obj else obj
@@ -32,13 +22,6 @@ def levels(obj: Any) -> list[dict]:
 
 
 def peak_level(obj: Any) -> dict | None:
-    """The level the harness repeated as the engine's peak, which is the level with
-    the highest QPS on its first pass, so the tabled peak is always the level that
-    carries the extra passes and the interval. A block recorded before the harness
-    named its peak falls back to the highest measured rate, which is taken by rate
-    and never by the largest concurrency, so a level where the harness throttled the
-    rate cannot masquerade as the engine's capacity."""
-
     found = levels(obj)
     if not found:
         return None
@@ -115,9 +98,6 @@ def _interval(level: dict) -> str:
 
 
 def comparison_lines(rows: list[dict]) -> list[str]:
-    """One peak-throughput row per engine for a dataset, the capacity headline that
-    stays meaningful where single-query latency floors out on small corpora."""
-
     peaks = [(row["engine"], peak_level(row.get("throughput")), ranks_on_speed(row)) for row in rows]
     measured = [peak.get("qps") for _, peak, _ in peaks if peak and isinstance(peak.get("qps"), (int, float))]
     if not measured:

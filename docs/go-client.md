@@ -62,7 +62,7 @@ Every method takes a `context.Context` first and any number of `CallOption` valu
 
 ## Types
 
-The generator turns every schema in the OpenAPI file into a named Go type and copies each description into its doc comment. An optional field is a pointer, which `narsil.Ptr` fills, or a slice or a map that you leave nil. A field that the server accepts as `null` and that you can also leave out is a `narsil.Nullable[T]`, so `narsil.Null[T]()` sends `null`, `narsil.Value(v)` sends a value, and the zero value leaves the field out.
+The generator creates a named Go type for each schema in the OpenAPI file. An optional field is a pointer, which `narsil.Ptr` fills, or a slice or a map that you leave nil. A field that the server accepts as `null` and that you can also leave out is a `narsil.Nullable[T]`, so `narsil.Null[T]()` sends `null`, `narsil.Value(v)` sends a value, and the zero value leaves the field out.
 
 A field that takes one of several shapes is a struct with one field for each shape, such as `FieldType` and `SchemaDefinition` on `SchemaDefinitionValue`. Set exactly one of them before you send it, because the client refuses a value with none set or with two set. When the client reads one, it sets the field whose shape matches the JSON. A string with a fixed set of values is a named string type with a constant for each value, such as `narsil.FieldTypeString`.
 

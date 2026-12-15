@@ -1,11 +1,14 @@
+use super::super::embedded::{QueryEmbeddings, resolve_cached};
 use super::super::{
     MAX_PREFIX_LENGTH, MAX_TOLERANCE, plan_search, require_integer_up_to, require_sortable_fields,
-    require_usable_query_fields, require_vector_searchable, rerank_query_text, resolve_vector_text,
+    require_usable_query_fields, require_vector_searchable, rerank_query_text,
 };
+use super::cluster::ClusterIndex;
 use super::{
-    Control, IndexState, MergeOptions, MultiQuery, Ranking, SearchPlan, bad_field, guarded,
-    incompatible, invalid,
+    Control, IndexState, MergeOptions, MultiQuery, Ranking, SearchPlan, bad_field, incompatible,
+    invalid,
 };
+use crate::engine::index::guarded;
 use crate::{EmbeddingAdapter, Metric, QueryParams, Result, ScoringMode};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -37,7 +40,7 @@ impl Target {
             .fields
             .iter()
             .find(|(f, _)| f == field)?;
-        self.index.vectors.embedding_adapter()
+        self.index.vectors.embedding_adapter().map(|a| a.model)
     }
     fn compatible_vector(&self, other: &Self) -> bool {
         let (Some(a), Some(b)) = (&self.params.vector, &other.params.vector) else {
@@ -104,39 +107,16 @@ fn local_options(p: &QueryParams) -> Result<()> {
     Ok(())
 }
 
-type Embeddings = Vec<(Arc<dyn EmbeddingAdapter>, String, Vec<f32>)>;
-
-fn resolve(index: &IndexState, q: &QueryParams, cache: &mut Embeddings) -> Result<QueryParams> {
-    let Some(clause) = &q.vector else {
-        return Ok(q.clone());
-    };
-    let Some(text) = &clause.text else {
-        if clause.value.is_none() {
-            return Err(incompatible("A vector ranking requires a query vector"));
-        }
-        return Ok(q.clone());
-    };
-    let adapter = index.vectors.embedding_adapter();
-    if let Some(adapter) = &adapter
-        && clause.value.is_none()
-        && let Some((_, _, value)) = cache
-            .iter()
-            .find(|(a, t, _)| Arc::ptr_eq(adapter, a) && t == text)
+fn resolve(index: &IndexState, q: &QueryParams, cache: &QueryEmbeddings) -> Result<QueryParams> {
+    if q.vector
+        .as_ref()
+        .is_some_and(|v| v.text.is_none() && v.value.is_none())
     {
-        let mut p = q.clone();
-        if let Some(v) = &mut p.vector {
-            v.value = Some(value.clone());
-            v.text = None;
-        }
-        return Ok(p);
+        return Err(incompatible("A vector ranking requires a query vector"));
     }
-    let p = resolve_vector_text(index, q, None)?.params.into_owned();
-    if let Some(adapter) = adapter
-        && let Some(value) = p.vector.as_ref().and_then(|v| v.value.as_ref())
-    {
-        cache.push((adapter, text.clone(), value.clone()));
-    }
-    Ok(p)
+    Ok(resolve_cached(index, q, None, Some(cache))?
+        .params
+        .into_owned())
 }
 
 fn mapped(target: &mut Target, merge: &MergeOptions) -> Result<()> {
@@ -211,6 +191,8 @@ pub(super) fn prepare(
     control: &Control<'_>,
     request: &mut MultiQuery,
     merge: &MergeOptions,
+    placed: Option<&[ClusterIndex]>,
+    cache: &QueryEmbeddings,
 ) -> Result<Vec<Target>> {
     let rank = merge.ranking == Some(Ranking::Rank);
     let shared = !rank && merge.sort.is_none();
@@ -236,16 +218,23 @@ pub(super) fn prepare(
         }
     }
     let mut targets = Vec::new();
-    let mut cache = Vec::new();
-    for item in &mut request.searches {
+    for (position, item) in request.searches.iter_mut().enumerate() {
         control.check()?;
         let engine = &control.engine.inner;
-        let index = engine.open_index(&item.index)?;
+        let index = match placed {
+            None => engine.open_index(&item.index)?,
+            Some(indices) => indices
+                .get(position)
+                .filter(|index| index.0.name == item.index)
+                .ok_or_else(|| invalid("Invalid placement index"))?
+                .0
+                .clone(),
+        };
         if !engine.plugins.is_empty() {
             engine.plugins.before_search(&item.index, &mut item.query)?;
             local_options(&item.query)?;
         }
-        let mut params = resolve(&index, &item.query, &mut cache)?;
+        let mut params = resolve(&index, &item.query, cache)?;
         let plan = plan_search(&params)?;
         if let (Some(clause), Some(floor)) = (&mut params.vector, params.min_score) {
             clause.similarity = Some(floor.max(clause.similarity.unwrap_or(f64::NEG_INFINITY)));

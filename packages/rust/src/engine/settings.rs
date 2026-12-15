@@ -10,8 +10,6 @@ use crate::config::{
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::value::Value;
 
-/// Returns the BM25 setting that an index keeps: the given values, without a field pair that sets nothing, with the
-/// last pair of a field that the setting gives twice, and `None` where nothing is set.
 fn stored_bm25(params: &Bm25Params) -> Option<Bm25Params> {
     let mut fields: Vec<(String, Bm25FieldParams)> = Vec::new();
     for (name, pair) in params.fields.iter().flatten() {
@@ -105,18 +103,6 @@ fn update_partition_limits(index: &IndexState, change: &PartitionConfig) -> Resu
 }
 
 impl Narsil {
-    /// Replaces the BM25 setting of an index, so that every search that starts after the call returns scores under
-    /// the new setting.
-    ///
-    /// The call replaces the whole setting, so a value that it leaves out returns to its default, and
-    /// `Bm25Params::default()` clears the setting. The engine rebuilds nothing, because the setting changes no
-    /// stored term, and a durable engine records the setting in the index's metadata so that a restart keeps it.
-    /// A cursor from before the change keeps working, and its next pages can repeat or skip documents, because the
-    /// scores that order them can change.
-    ///
-    /// Fails with `CONFIG_INVALID` where `k1` is not a finite number from 0 to 1,000, where `b` is not a finite
-    /// number from 0 to 1, or where `fields` gives a name that is no text field of the schema, and with
-    /// `PERSISTENCE_SAVE_FAILED` where the metadata write fails. The index keeps its old setting on any failure.
     pub fn update_bm25(&self, index: &str, bm25: &Bm25Params) -> Result<()> {
         self.inner.on_current_index(index, |state| {
             let _writer = state.lock_writes()?;
@@ -128,13 +114,6 @@ impl Narsil {
         Ok(())
     }
 
-    /// Changes how many documents an index accepts and when it reports that it is filling up, without moving the
-    /// documents that it holds. Each field of `change` that is `None` keeps its current value.
-    ///
-    /// A durable engine records the new limits in the index's metadata so that a restart keeps them. Fails with
-    /// `PARTITION_REBALANCING_BACKPRESSURE` while a rebalance of the index runs, with `CONFIG_INVALID` where a
-    /// field breaks a limit, and with `PARTITION_CAPACITY_EXCEEDED` where `max_partitions` is below the current
-    /// partition count or where the new capacity is below the number of documents that the index holds.
     pub fn update_partition_config(&self, index: &str, change: &PartitionConfig) -> Result<()> {
         let state = self.inner.on_current_index(index, |state| {
             let _writer = state.lock_writes()?;

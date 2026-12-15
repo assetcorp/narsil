@@ -8,8 +8,6 @@ use crate::index::segment::bit_is_set;
 
 const UNKNOWN_FIELD_RANK: u32 = 0x10000;
 
-/// What a document's score was made from: each term's frequency per field, each field's length, and each term's
-/// inverse document frequency, keyed the way the engine reports them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ScoreComponents {
     pub(crate) term_frequencies: Vec<(String, f64)>,
@@ -24,7 +22,6 @@ fn put(entries: &mut Vec<(String, f64)>, key: String, value: f64) {
     }
 }
 
-/// The parts of one scored request that the components pass reads again.
 pub(crate) struct ComponentSource<'a> {
     pub(crate) builder: &'a RequestBuilder,
     pub(crate) pool: Pool<'a>,
@@ -261,7 +258,6 @@ impl ComponentSource<'_> {
         winners
     }
 
-    /// Returns the score components of each of `ordinals`, read from the request that scored them.
     pub(crate) fn components(&self, ordinals: &[u32]) -> HashMap<u32, ScoreComponents> {
         let wanted: HashMap<u32, ()> = ordinals.iter().map(|&ordinal| (ordinal, ())).collect();
         let mut found: HashMap<u32, ScoreComponents> = HashMap::new();

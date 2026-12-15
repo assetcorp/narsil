@@ -13,7 +13,7 @@ import { createPluginRegistry, type PluginRegistry } from '../plugins/registry'
 import { DEFAULT_MAX_RERANK_WINDOW, DEFAULT_RERANK_TIMEOUT_MS } from '../rerank/constants'
 import { validateRerankAdapter } from '../rerank/registry'
 import type { RerankSettings } from '../rerank/settings'
-import { validateRegisteredAdapter } from '../schema/embedding-validator'
+import { validateAdapterDimensions, validateRegisteredAdapter } from '../schema/embedding-validator'
 import type { EmbeddingAdapter, RerankAdapter } from '../types/adapters'
 import type { NarsilConfig } from '../types/config'
 import type { IndexMetadata } from '../types/internal'
@@ -26,6 +26,7 @@ import { loadDurabilityConfig } from './durability-config-code'
 import type { DurabilityIntegration } from './durability-integration'
 import { emitEngineEvent, eventHandlersOf } from './events'
 import type { HeapPressureNotifier } from './heap-pressure'
+import { IndexRegistry } from './index-registry'
 import type { IndexStateCoordinator } from './index-state'
 import { type EngineCoreHooks, wireIndexState } from './index-state-wiring'
 import type { InvalidationIntegration } from './invalidation'
@@ -56,6 +57,7 @@ export interface EngineCore {
   readonly idGenerator: () => string
   readonly indexRegistry: Map<string, IndexRegistryEntry>
   readonly embeddingAdapters: Map<string, EmbeddingAdapter>
+  readonly restoringBindings: Map<string, IndexRegistryEntry>
   readonly rerankAdapters: Map<string, RerankAdapter>
   readonly rerankSettings: RerankSettings
   readonly eventHandlers: Map<string, Set<EventHandler>>
@@ -126,13 +128,12 @@ export async function createEngineCore(
   }
 
   const idGenerator = config?.idGenerator ?? generateId
-  const indexRegistry = new Map<string, IndexRegistryEntry>()
+  if (config?.embedding !== undefined) validateAdapterDimensions(config.embedding)
   const embeddingAdapters = new Map<string, EmbeddingAdapter>()
-  if (config?.embeddingAdapters) {
-    for (const [name, adapter] of Object.entries(config.embeddingAdapters)) {
-      validateRegisteredAdapter(name, adapter)
-      embeddingAdapters.set(name, adapter)
-    }
+  const indexRegistry = new IndexRegistry(embeddingAdapters)
+  for (const [name, adapter] of Object.entries(config?.embeddingAdapters ?? {})) {
+    validateRegisteredAdapter(name, adapter)
+    embeddingAdapters.set(name, adapter)
   }
   const rerankAdapters = new Map<string, RerankAdapter>()
   for (const [name, adapter] of Object.entries(config?.rerankAdapters ?? {})) {
@@ -369,6 +370,7 @@ export async function createEngineCore(
     idGenerator,
     indexRegistry,
     embeddingAdapters,
+    restoringBindings: new IndexRegistry(embeddingAdapters),
     rerankAdapters,
     rerankSettings,
     eventHandlers,

@@ -135,7 +135,6 @@ pub(crate) fn tar_padding(size: u64) -> Vec<u8> {
     ]
 }
 
-/// Returns the header blocks of one regular file, adding a pax `path` record when ustar cannot hold the name.
 pub(crate) fn tar_entry_headers(name: &str, size: u64) -> Vec<u8> {
     if let Some((short, prefix)) = split_for_ustar(name) {
         return ustar_block(short, prefix, size, REGULAR_FILE).to_vec();
@@ -177,7 +176,6 @@ fn read_octal(block: &[u8], offset: usize, length: usize, what: &str) -> Result<
         .ok_or_else(invalid)
 }
 
-/// The name, size, and kind of one tar header block.
 pub(crate) struct TarHeader {
     pub(crate) name: String,
     pub(crate) size: u64,
@@ -218,7 +216,6 @@ pub(crate) fn parse_tar_header(block: &[u8]) -> Result<TarHeader> {
     })
 }
 
-/// Parses a decimal number the way `Number.parseInt(text, 10)` does, returning `None` where it gives NaN.
 pub(crate) fn parse_leading_integer(text: &str) -> Option<i128> {
     let trimmed = text.trim_start_matches(is_javascript_whitespace);
     let (negative, digits) = match trimmed.as_bytes().first() {
@@ -244,7 +241,6 @@ fn record_text(bytes: &[u8]) -> Result<&str> {
     std::str::from_utf8(bytes).map_err(|_| invalid_archive("a pax extended header is not UTF-8"))
 }
 
-/// Reads the records of a pax extended header, keeping the last value of each key.
 pub(crate) fn parse_pax_records(body: &[u8]) -> Result<Vec<(String, String)>> {
     let mut records: Vec<(String, String)> = Vec::new();
     let malformed = || invalid_archive("a pax extended header holds a malformed record");

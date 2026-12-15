@@ -10,12 +10,9 @@ use super::handle::ClusterNode;
 use crate::error::ClusterResult;
 use crate::reads::serving_name;
 
-/// The memory figures of this node's local engine, with the indexes that it holds, as `/stats/memory` reports them.
 #[derive(Debug, Clone)]
 pub struct LocalMemoryStats {
-    /// The engine's memory figures.
     pub stats: MemoryStats,
-    /// Each index that the local engine holds, with its residency.
     pub indexes: Vec<IndexInfo>,
 }
 
@@ -61,13 +58,6 @@ impl ClusterNode {
         self.act_locally(action, &serving).await
     }
 
-    /// Returns the memory figures of this node's local engine and the indexes that it holds. A node without the
-    /// `data` role reports the figures of an engine that holds no index, as a TypeScript node does.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` once the node shuts down, and with `NODE_NOT_READY` where a data node has yet
-    /// to open its engine.
     pub async fn local_memory_stats(&self) -> ClusterResult<LocalMemoryStats> {
         self.track(None, async {
             let (stats, indexes) = match &self.inner.data {
@@ -82,14 +72,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Writes this node's copy of an index to its durability store, under the name that the index serves from. A
-    /// node without the `data` role answers as an engine that holds no index does.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `NODE_NOT_JOINED` before the node joins, with `INDEX_ORPHANED` where this node keeps an orphaned
-    /// copy under that name, with `CONFIG_INVALID` for a name that starts with `narsil-generation-`, and with the
-    /// local engine's error, such as `INDEX_NOT_FOUND` where this node holds no copy.
     pub async fn checkpoint(&self, index_name: &str) -> ClusterResult<()> {
         self.track(
             Some(index_name),
@@ -98,11 +80,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Opens this node's copy of an index from its files, under the name that the index serves from.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::checkpoint`] does.
     pub async fn open_index(&self, index_name: &str) -> ClusterResult<()> {
         self.track(
             Some(index_name),
@@ -111,12 +88,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Closes this node's copy of an index, once every call that is under way on the index ends, and forgets the
-    /// replication state that this node keeps for it.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::checkpoint`] does.
     pub async fn close_index(&self, index_name: &str) -> ClusterResult<()> {
         self.transition_index(
             index_name,

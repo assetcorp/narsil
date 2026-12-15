@@ -4,8 +4,6 @@ use crate::engine::index::IndexState;
 use crate::error::NarsilError;
 use crate::format::metadata::IndexMetadata;
 
-/// Why a checkpoint of new partitions failed: before its commit, so the store holds the previous checkpoint, or
-/// during its commit, so the store can hold either checkpoint.
 pub(crate) enum SwitchFailure {
     BeforeCommit(NarsilError),
     AtCommit(NarsilError),
@@ -19,9 +17,6 @@ impl SwitchFailure {
     }
 }
 
-/// Writes a checkpoint of the partitions that `index` holds now and commits it with `metadata`, while the caller
-/// holds the index's write lock, so that no write reaches the log between the change of partitions and the
-/// checkpoint that records it.
 pub(crate) fn checkpoint_switch(
     index: &IndexState,
     log: &IndexLog,

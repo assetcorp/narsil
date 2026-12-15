@@ -11,10 +11,12 @@ import { readRejectionOf, refuseDecodeWithoutRoom, sendToNode } from '../node-me
 import { type LiveAllocationReader, liveAllocationOnce } from '../routable-allocation'
 import type { SearchContextRegistry } from '../search-contexts'
 import type { ClusterNodeConfig } from '../types'
+import type { Placements } from './placements'
 import type { VectorReadView } from './vector-reads'
 
 export interface ClusterReadDeps {
   config: ClusterNodeConfig
+  shutdownSignal: AbortSignal
   nodeId: string
   engine: ClusterLocalEngine
   resolveNodeTargets: (targetNodeId: string) => Promise<string[]>
@@ -23,6 +25,7 @@ export interface ClusterReadDeps {
   bm25View: Bm25View
   analysisView: AnalysisView
   vectorReads: VectorReadView
+  placements: Placements
 }
 
 export interface ScatterGroup {

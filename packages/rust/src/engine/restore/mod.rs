@@ -75,22 +75,6 @@ fn restore_index(engine: &EngineInner, name: &str, data: &mut dyn Read) -> Resul
 }
 
 impl Narsil {
-    /// Replaces the index `index` with the one that a snapshot holds, or creates it where the engine holds no
-    /// index of that name.
-    ///
-    /// `data` gives the bytes of a snapshot archive that [`Narsil::snapshot`] wrote, in this release or another
-    /// Narsil engine, or of the snapshot file that engine 0.3.0 returned, whose documents the restore inserts as
-    /// new writes. The engine reads and checks every file of the snapshot before the index changes, and the old
-    /// index keeps serving searches and writes until the restored one takes its place in one step. A durable
-    /// engine moves the restored files into the index's place in that same step, so a crash leaves either the old
-    /// index or the restored one. That step waits for every search of the old index to finish, and a tokenizer or
-    /// another callback that reads the index from inside one of those searches reads the old index meanwhile.
-    ///
-    /// Fails with `INSTANCE_SHUT_DOWN` after a shutdown, with `CONFIG_INVALID` for a bad index name or a bad
-    /// setting in the snapshot's configuration, with `DOC_VALIDATION_FAILED` for empty data or a malformed
-    /// release 0.3 snapshot, with `ENVELOPE_VERSION_MISMATCH` for a file of an unknown version, and with
-    /// `PERSISTENCE_LOAD_FAILED` for a malformed or damaged archive. The index keeps its earlier contents on any
-    /// failure.
     pub fn restore(&self, index: &str, data: &mut dyn Read) -> Result<()> {
         let engine = &*self.inner;
         engine.guard_shutdown()?;

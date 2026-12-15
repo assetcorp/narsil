@@ -3571,6 +3571,10 @@
             "type": "string",
             "description": "This names an adapter the server registered under `embeddingAdapters`."
           },
+          "dimensions": {
+            "type": "number",
+            "description": "The server keeps this many values per vector and scales shorter vectors to unit length. The default is the adapter's full length."
+          },
           "fields": {
             "type": "object",
             "additionalProperties": {

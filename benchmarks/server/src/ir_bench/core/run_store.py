@@ -12,11 +12,6 @@ RUN_ID_ENV = "BENCH_RUN_ID"
 RUNS_DIRNAME = "runs"
 MANIFEST_NAME = "run.json"
 
-# A run id and an engine name both become a single directory or file segment under
-# the results tree, so they must not start a hidden entry, climb out with a dot
-# entry, carry a path separator, or smuggle a null byte. The leading-alphanumeric
-# rule rejects '.', '..', and option-like leading dashes; the body allows only the
-# characters a timestamp id and an engine name actually use.
 _SEGMENT = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
 
 

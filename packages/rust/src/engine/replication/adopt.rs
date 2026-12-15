@@ -53,8 +53,6 @@ fn logged_positions(index: &IndexState) -> Result<Vec<PartitionCopy>> {
 }
 
 impl PartitionCopies<'_> {
-    /// Creates an empty cluster copy of an index with exactly `partition_count` partitions, stamped with the
-    /// `uuid` that the cluster holds for the index.
     pub fn create_index(
         &self,
         index: &str,
@@ -77,8 +75,6 @@ impl PartitionCopies<'_> {
         self.adopt(index, uuid)
     }
 
-    /// Stamps a local index that holds no UUID with the cluster's, and accepts one that holds the same UUID
-    /// already. Fails with `CONFIG_INVALID` where the index holds another.
     pub fn adopt(&self, index: &str, uuid: &str) -> Result<()> {
         let writable = self.engine.writable_index(index)?;
         let state = writable.index();
@@ -108,7 +104,6 @@ impl PartitionCopies<'_> {
         Ok(())
     }
 
-    /// Records the partitions that the node holds, which a restart reads back before the node answers for them.
     pub fn record_held_partitions(&self, index: &str, partitions: &[u32]) -> Result<()> {
         let writable = self.engine.writable_index(index)?;
         let state = writable.index();

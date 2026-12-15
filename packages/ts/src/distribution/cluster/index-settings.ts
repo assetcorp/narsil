@@ -126,6 +126,7 @@ function settingsFieldsOf(source: SettingsSource): Omit<IndexSettings, 'language
       ? {
           embedding: {
             fields: embedding.fields,
+            ...(embedding.dimensions !== undefined ? { dimensions: embedding.dimensions } : {}),
             ...(typeof embedding.adapter === 'string' ? { adapter: embedding.adapter } : {}),
           },
         }

@@ -11,9 +11,6 @@ const SPOOL_FILE_PREFIX: &str = "narsil-snapshot-";
 #[cfg(unix)]
 const OWNER_ONLY_FILE_MODE: u32 = 0o600;
 
-/// A snapshot archive that a node writes to disk as it arrives, so that no archive sits whole in memory, with the
-/// CRC32 and the length of the bytes written so far. Dropping the writer before [`SpoolWriter::finish`] deletes
-/// the file.
 pub(crate) struct SpoolWriter {
     file: Option<File>,
     path: PathBuf,
@@ -21,7 +18,6 @@ pub(crate) struct SpoolWriter {
     total_bytes: u64,
 }
 
-/// A whole snapshot archive on disk. Dropping it deletes the file.
 pub(crate) struct SpooledSnapshot {
     pub(crate) path: PathBuf,
     pub(crate) total_bytes: u64,
@@ -48,7 +44,6 @@ fn open_owner_only(path: &Path) -> io::Result<File> {
 }
 
 impl SpoolWriter {
-    /// Creates an empty spool file in `directory` that only this process's user can read.
     pub(crate) fn create(directory: &Path) -> ClusterResult<SpoolWriter> {
         let path = directory.join(format!("{SPOOL_FILE_PREFIX}{}", generate_node_id()?));
         let file = open_owner_only(&path).map_err(|error| spool_failure(&path, "open", &error))?;
@@ -60,12 +55,10 @@ impl SpoolWriter {
         })
     }
 
-    /// Returns the CRC32 of every byte written so far.
     pub(crate) fn checksum(&self) -> u32 {
         self.hasher.clone().finalize()
     }
 
-    /// Closes the file and hands over the whole archive.
     pub(crate) fn finish(mut self) -> ClusterResult<SpooledSnapshot> {
         if let Some(mut file) = self.file.take() {
             file.flush()
@@ -78,7 +71,6 @@ impl SpoolWriter {
         })
     }
 
-    /// Appends `bytes` to the archive.
     pub(crate) fn append(&mut self, bytes: &[u8]) -> ClusterResult<()> {
         self.write_all(bytes)
             .map_err(|error| spool_failure(&self.path, "write", &error))

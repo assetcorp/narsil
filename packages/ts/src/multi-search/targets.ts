@@ -17,6 +17,7 @@ import {
 } from '#platform/multi-search-host'
 import type { EngineCore } from '../engine/core'
 import type { SearchTry } from '../engine/query/state'
+import type { QueryEmbeddings } from '../engine/resolve-vector-text'
 import type { NarsilConfig } from '../types/config'
 import type { MergedSearch, MergeOptions, MergeTarget } from '../types/multi-search'
 import type { QueryParams } from '../types/search'
@@ -43,34 +44,24 @@ async function prepare(
   position: number,
   merge: MergeOptions,
   signal: AbortSignal,
-  cache: Map<object, Map<string, NonNullable<QueryParams['vector']>['value']>>,
+  cache: QueryEmbeddings,
 ) {
   const { index, fieldMap = {} } = target
   const entry = core.requireIndex(index)
+  const adapter = entry.embeddingAdapter
   let query: QueryParams = target.query
   requireKnownMode(query)
   const { vector, term } = query
   if (term !== undefined && typeof term !== 'string') invalid('Expected a string search term')
   if (vector?.text !== undefined) {
-    const adapter = entry.embeddingAdapter
-    const values = adapter && cache.get(adapter)
-    const saved = values?.get(vector.text)
-    if (saved !== undefined && vector.value === undefined) {
-      const { text: _, ...settings } = vector
-      query = { ...query, vector: { ...settings, value: saved } }
-    } else {
-      query = await (await loadResolveVectorText()).resolveVectorText(
-        query,
-        adapter,
-        signal,
-        entry.embeddingAdapterName,
-      )
-      if (adapter) {
-        const map = values ?? new Map()
-        map.set(vector.text, query.vector?.value)
-        cache.set(adapter, map)
-      }
-    }
+    query = await (await loadResolveVectorText()).resolveVectorText(
+      query,
+      adapter,
+      signal,
+      entry.embeddingAdapterName,
+      entry.config.embedding?.dimensions,
+      cache,
+    )
   }
   const usesVector = query.mode === 'vector' || query.mode === 'hybrid' || query.vector !== undefined
   const keyword = !usesVector || query.mode === 'hybrid' || Boolean(query.term?.trim())
@@ -106,6 +97,7 @@ async function prepare(
     index,
     position,
     entry,
+    adapter,
     core,
     identity: entry.indexUuid ?? identity(entry),
     target,
@@ -202,9 +194,9 @@ export async function withTargets<T>(
   signal: AbortSignal,
   work: (targets: Target[]) => Promise<T>,
   placement?: Map<string, { name: string; identity: string; core: EngineCore; partitionCount: number }>,
+  cache: QueryEmbeddings = new Map(),
 ): Promise<T> {
   const prepared: Prepared[] = []
-  const cache = new Map()
   const merge = request.merge ?? {}
   if (core.pluginRegistry.hasHooks('beforeSearch')) {
     for (const item of request.searches) {
@@ -248,7 +240,7 @@ export async function withTargets<T>(
     const name = source?.name ?? item.index
     let release: (() => void) | undefined = await owner.indexState.acquire(name)
     try {
-      if (owner.requireIndex(name) !== item.entry)
+      if (owner.requireIndex(name) !== item.entry || item.entry.embeddingAdapter !== item.adapter)
         throw new NarsilError(ErrorCodes.MULTI_SEARCH_NOT_READY, 'The index changed during preparation')
       const manager = owner.requireManager(name)
       return await answerFromOneState(

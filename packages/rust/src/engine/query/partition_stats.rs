@@ -9,35 +9,21 @@ use crate::engine::index::IndexState;
 use crate::error::Result;
 use crate::search::stats::partition_frequency;
 
-/// The matching options of a query whose statistics a cluster coordinator collects, which decide the tokens that a
-/// prefix completion, a partial-word search, and typo tolerance reach.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StatsExpansion {
-    /// The typo tolerance of the query.
     pub tolerance: Option<u32>,
-    /// The number of leading characters that a typo must leave alone.
     pub prefix_length: Option<u32>,
-    /// Whether the query completes its last word.
     pub prefix: Option<bool>,
-    /// Whether the query searches parts of words.
     pub partial_words: Option<bool>,
-    /// Whether the query matches its words exactly.
     pub exact: Option<bool>,
-    /// The fields that the query searches.
     pub fields: Option<Vec<String>>,
 }
 
-/// The BM25 statistics of some partitions of an index for one query, which a cluster coordinator sums across every
-/// data node before it scores the query.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartitionStatistics {
-    /// The live documents of the partitions.
     pub total_documents: u64,
-    /// The live documents that hold each token that the query reaches, leaving out a token that no document holds.
     pub doc_frequencies: BTreeMap<String, u64>,
-    /// The summed length of each field across those documents.
     pub total_field_lengths: BTreeMap<String, u64>,
-    /// Each token that a prefix completion or a partial-word search reached.
     pub expanded: Vec<String>,
 }
 

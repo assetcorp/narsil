@@ -77,10 +77,6 @@ func (entry *indexEntry) selectVectorFields(fieldName string) ([]*vector.Field, 
 	return []*vector.Field{field}, nil
 }
 
-// CompactVectors rebuilds the vector storage of one field, or of every
-// vector field when fieldName is empty, so that the space that removed
-// vectors held is freed. It returns CodeIndexNotFound when the index
-// declares no vector field of that name.
 func (n *Narsil) CompactVectors(ctx context.Context, indexName string, fieldName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -105,10 +101,6 @@ func (n *Narsil) CompactVectors(ctx context.Context, indexName string, fieldName
 	return nil
 }
 
-// OptimizeVectors builds the search graph of one vector field, or of every
-// vector field when fieldName is empty, and returns once the graph is ready,
-// so that the next vector query searches the graph and skips the full scan.
-// The context bounds the build.
 func (n *Narsil) OptimizeVectors(ctx context.Context, indexName string, fieldName string) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -128,8 +120,6 @@ func (n *Narsil) OptimizeVectors(ctx context.Context, indexName string, fieldNam
 	return nil
 }
 
-// VectorMaintenanceStatus returns the state of each vector field's search
-// graph in the index, in field order.
 func (n *Narsil) VectorMaintenanceStatus(indexName string) ([]VectorMaintenanceResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

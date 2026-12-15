@@ -14,11 +14,6 @@ fn sextet(byte: u8) -> Option<u32> {
     }
 }
 
-/// Returns the bytes that Node's `Buffer.from(text, 'base64')` returns for `text`, which is how the reference
-/// engine reads a cursor.
-///
-/// Node reads the low byte of each UTF-16 code unit, accepts the standard and the URL-safe alphabet, skips every
-/// other byte, stops at the first padding character, and keeps the whole bytes of a final partial group.
 pub(crate) fn decode_as_node(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3 + 3);
     let mut held = 0u32;

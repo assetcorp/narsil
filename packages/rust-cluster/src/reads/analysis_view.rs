@@ -29,6 +29,7 @@ pub(crate) fn analysis_generation_of(settings: Option<&Value>) -> u64 {
 }
 
 pub(crate) struct AnalysisView {
+    placement: Arc<super::multi::SearchSettings>,
     coordinator: Arc<EtcdCoordinator>,
     on_error: Option<NodeErrorHandler>,
     held: Arc<Mutex<HashMap<String, HeldGeneration>>>,
@@ -61,10 +62,12 @@ fn record_generation(
 
 impl AnalysisView {
     pub(crate) fn new(
+        placement: Arc<super::multi::SearchSettings>,
         coordinator: Arc<EtcdCoordinator>,
         on_error: Option<NodeErrorHandler>,
     ) -> AnalysisView {
         AnalysisView {
+            placement,
             coordinator,
             on_error,
             held: Arc::new(Mutex::new(HashMap::new())),
@@ -105,9 +108,11 @@ impl AnalysisView {
         }
         let held = Arc::clone(&self.held);
         let on_error = self.on_error.clone();
+        let placement = self.placement.clone();
         let handle = self
             .coordinator
             .watch_index_metadata(move |event| {
+                placement.invalidate(&event.index_name);
                 let Some(metadata) = event.metadata else {
                     lock(&held).remove(&event.index_name);
                     return;

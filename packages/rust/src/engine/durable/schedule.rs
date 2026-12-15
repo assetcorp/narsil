@@ -17,7 +17,6 @@ struct Signal {
     stopped: bool,
 }
 
-/// The thread that writes each durable index's checkpoints, so that a write never waits for one.
 pub(crate) struct CheckpointSchedule {
     signal: Arc<(Mutex<Signal>, Condvar)>,
     thread: BackgroundThread,
@@ -66,7 +65,6 @@ impl CheckpointSchedule {
         }
     }
 
-    /// Starts the thread, which holds the engine weakly so that dropping the engine ends it.
     pub(crate) fn start(&self, engine: &Arc<EngineInner>) {
         let weak: Weak<EngineInner> = Arc::downgrade(engine);
         let signal = Arc::clone(&self.signal);
@@ -115,7 +113,6 @@ impl CheckpointSchedule {
         self.thread.hold(spawned);
     }
 
-    /// Wakes the thread once a write has taken an index's unsaved writes to the threshold.
     pub(crate) fn after_write(&self, index: &IndexState) {
         if !due(index, self.mutation_threshold, false) {
             return;
@@ -126,8 +123,6 @@ impl CheckpointSchedule {
         wake.notify_one();
     }
 
-    /// Wakes the thread for one pass, so that it applies the history limits of an index whose checkpoint, written
-    /// on another thread, moved log segments into history.
     pub(crate) fn request_pass(&self) {
         let (lock, wake) = &*self.signal;
         let mut state = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -135,7 +130,6 @@ impl CheckpointSchedule {
         wake.notify_one();
     }
 
-    /// Stops the thread and waits for a checkpoint that it is writing to finish.
     pub(crate) fn stop(&self) {
         {
             let (lock, wake) = &*self.signal;

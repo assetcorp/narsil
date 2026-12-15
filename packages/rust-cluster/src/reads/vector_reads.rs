@@ -1,6 +1,9 @@
+use crate::data::blocking::off_executor;
+use narsil::partitions::{ClusterEmbedding, QueryEmbeddings};
+use narsil::{Narsil, QueryParams};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use narsil::Value;
 
@@ -12,13 +15,60 @@ use crate::coordinator::etcd::{EtcdCoordinator, WatchHandle};
 use crate::error::ClusterResult;
 use crate::node::{NodeErrorHandler, report_failure};
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Default)]
+pub(crate) struct EmbeddingSettings {
+    raw: Option<Value>,
+    bound: Arc<OnceLock<ClusterEmbedding>>,
+}
+
+impl EmbeddingSettings {
+    fn new(settings: Option<&Value>) -> Self {
+        Self {
+            raw: settings
+                .and_then(Value::as_object)
+                .and_then(|s| s.get("embedding"))
+                .cloned(),
+            ..Default::default()
+        }
+    }
+}
+
+impl VectorReadSettings {
+    pub(super) async fn embed(
+        &self,
+        engine: &Arc<Narsil>,
+        params: &QueryParams,
+        cache: &Arc<QueryEmbeddings>,
+    ) -> ClusterResult<Option<Vec<f32>>> {
+        let Some(clause) = params.vector.as_ref().filter(|v| v.text.is_some()) else {
+            return Ok(None);
+        };
+        let clause = clause.clone();
+        let cache = cache.clone();
+        let bound = self.embedding.bound.clone();
+        if bound.get().is_none() {
+            let model = ClusterEmbedding::new(engine, &self.schema, self.embedding.raw.as_ref())?;
+            let _ = bound.set(model);
+        }
+        off_executor(move || {
+            bound
+                .get()
+                .map(|model| model.embed(&clause, &cache))
+                .transpose()
+        })
+        .await?
+        .map_err(Into::into)
+    }
+}
+
+#[derive(Clone)]
 struct HeldReturnVectors {
+    embedding: Option<Value>,
     index_uuid: String,
     return_vectors: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct HeldVectorSettings {
     index_uuid: String,
     settings: VectorReadSettings,
@@ -42,6 +92,10 @@ impl Held {
                 let settled = HeldVectorSettings {
                     index_uuid: known.index_uuid.clone(),
                     settings: VectorReadSettings {
+                        embedding: EmbeddingSettings {
+                            raw: known.embedding.clone(),
+                            ..Default::default()
+                        },
                         schema: schema.clone(),
                         vector_fields: vector_field_segments_of(schema),
                         return_vectors: known.return_vectors,
@@ -97,11 +151,13 @@ impl VectorReadView {
             return Ok(None);
         };
         let return_vectors = return_vectors_of(settings.as_ref());
+        let embedding = EmbeddingSettings::new(settings.as_ref());
         let live = HeldVectorSettings {
             index_uuid: record.index_uuid.clone(),
             settings: VectorReadSettings {
                 schema: schema.clone(),
                 vector_fields: vector_field_segments_of(&schema),
+                embedding: embedding.clone(),
                 return_vectors,
             },
         };
@@ -114,6 +170,7 @@ impl VectorReadView {
                 index_name.to_string(),
                 HeldReturnVectors {
                     index_uuid: record.index_uuid,
+                    embedding: embedding.raw,
                     return_vectors,
                 },
             );
@@ -128,14 +185,17 @@ impl VectorReadView {
         table: &Table,
     ) -> ClusterResult<VectorReadSettings> {
         let held = lock(&self.held).settled.get(index_name).cloned();
+        let held = held.filter(|held| serves_allocation(held, table));
         if self.watching.load(Ordering::Acquire)
-            && let Some(held) = &held
-            && serves_allocation(held, table)
+            && let Some(held) = held
         {
-            return Ok(held.settings.clone());
+            return Ok(held.settings);
         }
         match self.read_live(index_name).await {
-            Ok(live) => Ok(live.map(|live| live.settings).unwrap_or_default()),
+            Ok(live) => Ok(live
+                .filter(|live| serves_allocation(live, table))
+                .map(|live| live.settings)
+                .unwrap_or_default()),
             Err(error) => match held {
                 Some(held) => Ok(held.settings),
                 None => Err(error),
@@ -180,6 +240,7 @@ impl VectorReadView {
                         Ok(decoded) => decoded.map(|(record, settings)| HeldReturnVectors {
                             index_uuid: record.index_uuid,
                             return_vectors: return_vectors_of(settings.as_ref()),
+                            embedding: EmbeddingSettings::new(settings.as_ref()).raw,
                         }),
                         Err(error) => {
                             report_failure(on_error.as_ref(), &error);

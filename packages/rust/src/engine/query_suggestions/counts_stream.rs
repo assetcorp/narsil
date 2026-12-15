@@ -12,17 +12,11 @@ use crate::error::Result;
 const KEY_LENGTH_BYTES: usize = 2;
 const FILE_LENGTH_BYTES: usize = 4;
 
-/// A query history file that a counts stream carried, under its key in the history folder of the index.
 pub struct StreamedHistoryFile {
-    /// The key of the file in the history folder of the index.
     pub key: String,
-    /// The bytes of the file.
     pub bytes: Vec<u8>,
 }
 
-/// The chunks of the counts stream that a node sends for one index: each history file of the index, in code
-/// point order of its key, as a frame of its key and length followed by its bytes, or one empty chunk where the
-/// node keeps none.
 pub struct HistoryStream {
     owner: Arc<dyn SuggestionsOwner>,
     folder_length: usize,
@@ -64,11 +58,6 @@ impl HistoryStream {
         })
     }
 
-    /// Returns the next chunk of the stream, or `None` once the stream holds no more.
-    ///
-    /// # Errors
-    ///
-    /// Fails with the error of the store where a file cannot be read.
     pub fn next_chunk(&mut self) -> Result<Option<Vec<u8>>> {
         if self.offset < self.file.len() {
             let end = self.file.len().min(self.offset + COUNTS_STREAM_CHUNK_BYTES);
@@ -106,8 +95,6 @@ enum ReaderPart {
     File,
 }
 
-/// Reads the counts stream of another node for one index, frame by frame, and refuses the whole stream at the
-/// first frame that breaks a rule.
 pub struct HistoryStreamReader {
     index_name: String,
     folder: String,
@@ -119,7 +106,6 @@ pub struct HistoryStreamReader {
 }
 
 impl HistoryStreamReader {
-    /// Returns a reader of the counts stream of `index_name`.
     pub fn new(index_name: &str) -> HistoryStreamReader {
         HistoryStreamReader {
             index_name: index_name.to_string(),
@@ -132,17 +118,14 @@ impl HistoryStreamReader {
         }
     }
 
-    /// Returns why the reader refused the stream, or `None` while it accepts every frame.
     pub fn refusal(&self) -> Option<&str> {
         self.refused_for.as_deref()
     }
 
-    /// Reports whether the stream ended between two frames with nothing refused.
     pub fn ends_cleanly(&self) -> bool {
         self.refused_for.is_none() && self.part == ReaderPart::KeyLength && self.buffer.is_empty()
     }
 
-    /// Reads `chunk` and returns each file that it completed.
     pub fn push(&mut self, chunk: &[u8]) -> Vec<StreamedHistoryFile> {
         let mut complete = Vec::new();
         let mut at = 0;

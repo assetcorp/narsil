@@ -114,13 +114,6 @@ fn prepared(
 }
 
 impl PartitionCopies<'_> {
-    /// Applies a primary's writes to its copy of one partition, numbers each write that applies after the copy's
-    /// last entry under `primary_term`, and appends them to the write-ahead log, returning once they are durable
-    /// under the engine's durability mode.
-    ///
-    /// The engine embeds each document once before it takes the write lock, and it refuses each bad write alone.
-    /// Where the log refuses the writes, the copy puts back what it held before them, and the partition takes no
-    /// entry until it is replaced.
     pub fn write(
         &self,
         index: &str,

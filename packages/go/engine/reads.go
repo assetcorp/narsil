@@ -88,17 +88,6 @@ func singleProjection(projections []model.DocumentProjection) (model.DocumentPro
 		map[string]any{"projections": len(projections)})
 }
 
-// Get returns the document stored under docID in the index called indexName,
-// and nil and false when no document holds that ID. The optional projection
-// sets the fields that the document holds, as Query applies
-// QueryParams.Document, so without one the document leaves out every vector
-// field unless the index sets ReturnVectors; pass ReturnVectors(true) for the
-// whole document. Get returns CodeSearchInvalidField when it receives more
-// than one projection. The document holds a separate copy of the stored bytes,
-// so it stays readable after later writes, a vacuum, a compaction, and Close,
-// and a change to it reaches the index only through Update. It returns
-// CodePersistenceLoadFailed when the stored bytes of the document do not
-// decode.
 func (n *Narsil) Get(ctx context.Context, indexName string, docID string, projection ...DocumentProjection) (*Document,
 	bool, error) {
 	requested, err := singleProjection(projection)
@@ -116,9 +105,6 @@ func (n *Narsil) Get(ctx context.Context, indexName string, docID string, projec
 	return entry.storedDocument(ctx, docID, requested, entry.vectorFieldsOf(requested))
 }
 
-// GetMultiple returns each stored document among docIDs as Get returns it
-// under the same optional projection, keyed by ID; an ID that holds no
-// document is absent from the map.
 func (n *Narsil) GetMultiple(ctx context.Context, indexName string, docIDs []string,
 	projection ...DocumentProjection) (map[string]*Document, error) {
 	requested, err := singleProjection(projection)
@@ -152,7 +138,6 @@ func (n *Narsil) GetMultiple(ctx context.Context, indexName string, docIDs []str
 	return found, nil
 }
 
-// Has reports whether the index called indexName holds a document under docID.
 func (n *Narsil) Has(ctx context.Context, indexName string, docID string) (bool, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -165,7 +150,6 @@ func (n *Narsil) Has(ctx context.Context, indexName string, docID string) (bool,
 	return entry.index().Has(ctx, docID)
 }
 
-// CountDocuments returns the number of documents in the index called indexName.
 func (n *Narsil) CountDocuments(ctx context.Context, indexName string) (int, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -175,10 +159,6 @@ func (n *Narsil) CountDocuments(ctx context.Context, indexName string) (int, err
 	return entry.index().Count(), ctx.Err()
 }
 
-// ListDocuments returns one page of the documents in the index called
-// indexName that match params.Filters, in ID order or in params.Sort order,
-// with the cursor that fetches the next page. params.Document decides which
-// fields and which vector fields each document holds, as it does for Query.
 func (n *Narsil) ListDocuments(ctx context.Context, indexName string, params ListParams) (ListResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -209,8 +189,6 @@ func (n *Narsil) ListDocuments(ctx context.Context, indexName string, params Lis
 	return result, nil
 }
 
-// Suggest returns the indexed words that start with params.Prefix, most
-// frequent first, with the number of documents that hold each one.
 func (n *Narsil) Suggest(ctx context.Context, indexName string, params SuggestParams) (SuggestResult, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

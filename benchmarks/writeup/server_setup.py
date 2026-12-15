@@ -95,10 +95,6 @@ def _host(environment: dict) -> str:
 
 
 def _machine_sentence(environment: dict, engines: list[dict]) -> str:
-    """One machine sentence when every engine ran on the same host, and one clause
-    per engine when the engines ran on separate machines and the fetch step merged
-    their files into one comparison."""
-
     groups: dict[tuple, tuple[dict, list[str]]] = {}
     for engine in engines:
         if is_unmeasured(engine):

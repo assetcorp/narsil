@@ -141,8 +141,6 @@ fn row_positions<'p>(part: &'p TokenPostings<'_>, row: usize) -> &'p [u32] {
     part.positions.get(start..start + count).unwrap_or(&[])
 }
 
-/// Merges the postings of the tokens that one phrase position matches into one list in document order, which holds
-/// one row for each document and field with the positions of every token in that field, in ascending order.
 pub(super) fn combined_postings(parts: Vec<TokenPostings<'_>>) -> TokenPostings<'static> {
     let parts: Vec<TokenPostings<'_>> = parts.into_iter().filter(|part| part.count() > 0).collect();
     if parts.len() == 1 {

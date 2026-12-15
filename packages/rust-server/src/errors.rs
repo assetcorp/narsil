@@ -4,37 +4,21 @@ pub(crate) fn config_invalid_error(message: impl Into<String>) -> NarsilError {
     NarsilError::new(ErrorCode::CONFIG_INVALID, message)
 }
 
-/// The codes that the server raises itself, beside the engine's [`narsil::ErrorCode`] values, spelled as the
-/// TypeScript server spells them.
 pub mod server_codes {
-    /// A request whose path, query, or body breaks the route's rules.
     pub const INVALID_REQUEST: &str = "INVALID_REQUEST";
-    /// A body that is not one JSON value.
     pub const INVALID_JSON: &str = "INVALID_JSON";
-    /// A route that needs a body received none.
     pub const EMPTY_BODY: &str = "EMPTY_BODY";
-    /// A body longer than the route's byte limit.
     pub const PAYLOAD_TOO_LARGE: &str = "PAYLOAD_TOO_LARGE";
-    /// A path that no route serves.
     pub const NOT_FOUND: &str = "NOT_FOUND";
-    /// A task identifier that the task store does not hold.
     pub const TASK_NOT_FOUND: &str = "TASK_NOT_FOUND";
-    /// A cancel request for a task that has finished or cannot stop.
     pub const TASK_NOT_CANCELLABLE: &str = "TASK_NOT_CANCELLABLE";
-    /// A cancel request for a task that another server instance runs.
     pub const TASK_OWNED_BY_ANOTHER_INSTANCE: &str = "TASK_OWNED_BY_ANOTHER_INSTANCE";
-    /// A task whose server stopped before it finished.
     pub const TASK_INTERRUPTED: &str = "TASK_INTERRUPTED";
-    /// A request past the concurrency limit or the body budget.
     pub const TOO_MANY_REQUESTS: &str = "TOO_MANY_REQUESTS";
-    /// The request check failed or returned a decision that the server cannot act on.
     pub const HOOK_ERROR: &str = "HOOK_ERROR";
-    /// A failure that the server keeps from the caller.
     pub const INTERNAL_ERROR: &str = "INTERNAL_ERROR";
 }
 
-/// Returns the HTTP status that the server answers with for an error `code`, which is 500 for a code that the
-/// table leaves out, so that an internal fault never reaches a caller as a client error.
 pub fn http_status_for_code(code: &str) -> u16 {
     match code {
         "INVALID_REQUEST"

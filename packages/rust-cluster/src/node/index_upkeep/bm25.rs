@@ -100,17 +100,6 @@ impl ClusterNode {
         Err(contention(index_name))
     }
 
-    /// Replaces the BM25 setting of a cluster index in its metadata, so that every search that starts after the
-    /// call scores under the new setting on every node. The call replaces the whole setting, so a value that it
-    /// leaves out returns to its default.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a name that starts with `narsil-generation-`, for a malformed name, for a
-    /// value out of range, or for a field that is no text field of the schema, with `INDEX_NOT_FOUND` where the
-    /// cluster holds no such index, with `BM25_NOT_READY` where a registered node runs a specification version
-    /// below 1.1, with `CLUSTER_WRITE_BLOCKED` where the index's metadata kept changing over 5 attempts, and with
-    /// `NODE_NOT_JOINED` before the node joins or once it shuts down.
     pub async fn update_bm25(&self, index_name: &str, bm25: &Bm25Params) -> ClusterResult<()> {
         refuse_hidden_generation(index_name)?;
         let reads = self.inner.reads()?;

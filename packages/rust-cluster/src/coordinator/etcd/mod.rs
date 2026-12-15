@@ -84,26 +84,11 @@ impl Inner {
     }
 }
 
-/// The coordinator backed by etcd, which stores a cluster's shared state across hosts and restarts, writing every
-/// key and value as the TypeScript coordinator writes it.
-///
-/// etcd provides the two mechanisms that a cluster relies on: leases, which expire once a node misses its
-/// heartbeats, and compare-and-set writes, which stop two controllers from writing conflicting state.
 pub struct EtcdCoordinator {
     inner: Arc<Inner>,
 }
 
 impl EtcdCoordinator {
-    /// Connects to etcd and reads from it once before it returns, so that a wrong certificate, a wrong password, or
-    /// an etcd that nobody can reach fails this call.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where `max_request_bytes` falls outside 1,025 to 2,147,483,647, where `tls` sets
-    /// one of `cert` and `key` without the other or comes with an endpoint outside `https://`, or where `auth`
-    /// would send its password over plain HTTP to an address other than a loopback one. Fails with
-    /// `COORDINATOR_AUTH_FAILED` where etcd refuses the user or the password, and with `COORDINATOR_UNAVAILABLE`
-    /// where no endpoint answers within 10 seconds or every endpoint fails the TLS handshake.
     pub async fn connect(config: EtcdCoordinatorConfig) -> ClusterResult<EtcdCoordinator> {
         config::validate(&config)?;
         let keys = CoordinatorKeys::new(&config.key_prefix);
@@ -125,18 +110,6 @@ impl EtcdCoordinator {
         })
     }
 
-    /// Writes `registration` under a lease that the coordinator keeps alive, together with the node's start time,
-    /// and returns once etcd holds both.
-    ///
-    /// A call whose registration matches the one that the lease holds renews the lease alone, so that watchers see
-    /// no change. Where etcd reports the lease lost, the coordinator writes the last registration again under a
-    /// fresh lease, retrying until etcd accepts it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the node id is empty, longer than 255 characters, or holds `/`, `\`, `..`,
-    /// or a null byte, or where the request would pass `max_request_bytes`, and with `COORDINATOR_UNAVAILABLE` where
-    /// etcd cannot be reached.
     pub async fn register_node(&self, registration: &NodeRegistration) -> ClusterResult<()> {
         self.timed("registerNode", async {
             let _active = self.inner.lease_operations.read().await;
@@ -151,12 +124,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Revokes the lease under the node's registration and deletes the registration and its start time.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for an invalid node id, and with `COORDINATOR_UNAVAILABLE` where etcd cannot be
-    /// reached.
     pub async fn deregister_node(&self, node_id: &str) -> ClusterResult<()> {
         self.timed("deregisterNode", self.remove_registration(node_id))
             .await
@@ -187,8 +154,6 @@ impl EtcdCoordinator {
         Ok(())
     }
 
-    /// Returns how long the lease under the node's registration holds without another renewal, or `None` where
-    /// this coordinator holds no lease for it.
     pub fn registration_lease(&self, node_id: &str) -> Option<RegistrationLease> {
         if self.inner.is_shut_down() {
             return None;
@@ -199,8 +164,6 @@ impl EtcdCoordinator {
             .held_for()
     }
 
-    /// Renews the lease under the node's registration once and returns how long it then holds, or `None` where this
-    /// coordinator holds no lease for it.
     pub async fn confirm_registration_lease(&self, node_id: &str) -> Option<RegistrationLease> {
         self.timed("confirmRegistrationLease", async {
             if self.inner.is_shut_down() {
@@ -213,12 +176,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Returns every node registration that etcd holds.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where a stored registration cannot be read, and with `COORDINATOR_UNAVAILABLE`
-    /// where etcd cannot be reached.
     pub async fn list_nodes(&self) -> ClusterResult<Vec<NodeRegistration>> {
         self.timed("listNodes", async {
             self.inner.ensure_open()?;
@@ -243,12 +200,6 @@ impl EtcdCoordinator {
         .await
     }
 
-    /// Calls `handler` with every change to the registered nodes until the returned handle stops the watch.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` after shutdown or where 64 watches already run, and with
-    /// `COORDINATOR_UNAVAILABLE` where etcd cannot be reached.
     pub async fn watch_nodes<F>(&self, handler: F) -> ClusterResult<WatchHandle>
     where
         F: Fn(NodeEvent) + Send + Sync + 'static,
@@ -275,8 +226,6 @@ impl EtcdCoordinator {
         watch_prefix(&self.inner, prefix, handlers).await
     }
 
-    /// Stops every watch, revokes every lease that this coordinator holds, and refuses every later call. A second
-    /// call does nothing.
     pub async fn shutdown(&self) {
         self.timed("shutdown", async {
             if self.inner.closed.swap(true, Ordering::AcqRel) {

@@ -15,7 +15,7 @@ func (b *builder) content(content *jsonObject, hint string) (string, string, *ty
 		return "binary", contentType, nil
 	}
 	if strings.TrimSpace(strings.Split(contentType, ";")[0]) == jsonContent {
-		return "json", contentType, b.convert(schema, hint, "")
+		return "json", contentType, b.convert(schema, hint)
 	}
 	if schema.text("type") == "string" {
 		return "text", contentType, nil
@@ -44,12 +44,12 @@ func (b *builder) answers(operationID string, responses *jsonObject) []answer {
 		}
 		content := response.object("content")
 		if content.size() == 0 {
-			found = append(found, answer{status: code, kind: "empty", description: describe(response)})
+			found = append(found, answer{status: code, kind: "empty"})
 			continue
 		}
 		kind, contentType, typ := b.content(content, pascalWords(operationID)+"Response"+status)
 		found = append(found, answer{
-			status: code, kind: kind, contentType: contentType, typ: typ, description: describe(response),
+			status: code, kind: kind, contentType: contentType, typ: typ,
 		})
 	}
 	for _, a := range found {
@@ -79,11 +79,10 @@ func (b *builder) operation(path, method string, raw *jsonObject, shared []any) 
 		}
 		name := spec.text("name")
 		params = append(params, param{
-			jsonName:    name,
-			location:    location,
-			required:    spec.flag("required") || location == "path",
-			typ:         b.convert(schema, pascalWords(operationID)+pascalWords(name), ""),
-			description: describe(spec),
+			jsonName: name,
+			location: location,
+			required: spec.flag("required") || location == "path",
+			typ:      b.convert(schema, pascalWords(operationID)+pascalWords(name)),
 		})
 	}
 	op := operation{
@@ -91,7 +90,6 @@ func (b *builder) operation(path, method string, raw *jsonObject, shared []any) 
 		method:      strings.ToUpper(method),
 		path:        path,
 		tag:         "Default",
-		summary:     strings.Join(strings.Fields(raw.text("summary")), " "),
 		params:      params,
 		repeatable:  raw.flag(repeatableExtension),
 	}
@@ -104,7 +102,6 @@ func (b *builder) operation(path, method string, raw *jsonObject, shared []any) 
 		kind, contentType, typ := b.content(request.object("content"), pascalWords(operationID)+"Body")
 		op.body = &body{
 			kind: kind, contentType: contentType, typ: typ, required: request.flag("required"),
-			description: describe(request),
 		}
 	}
 	op.answers = b.answers(operationID, raw.object("responses"))

@@ -2,7 +2,7 @@ package schema
 
 import (
 	"fmt"
-	"strings"
+	"math"
 
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
 	"github.com/assetcorp/narsil/packages/go/engine/internal/narsilerr"
@@ -110,27 +110,24 @@ func ValidateTextStorage(storage model.TextStorage, filesystemDurability bool) e
 	return configInvalid("textStorage must be 'memory', or 'disk' with filesystem durability", map[string]any{"textStorage": string(storage)})
 }
 
-func ValidateEmbeddingConfig(fields map[string]model.EmbeddingSource, adapter model.EmbeddingAdapter, fallback model.EmbeddingAdapter, parsed *Parsed) (model.EmbeddingAdapter, error) {
-	if len(fields) == 0 {
-		return nil, embeddingInvalid("Embedding config must define at least one field mapping", nil)
+func EmbeddingDimensions(config *model.EmbeddingFieldConfig, parsed *Parsed) (int, error) {
+	if len(config.Fields) == 0 {
+		return 0, embeddingInvalid("Embedding config must define at least one field mapping", nil)
 	}
-	resolved := adapter
-	if resolved == nil {
-		resolved = fallback
+	dimensions, set := config.Dimensions.Get()
+	if set && (dimensions <= 0 || uint64(dimensions) > math.MaxUint32) {
+		return 0, embeddingInvalid("Embedding dimensions must be a positive 32-bit integer", nil)
 	}
-	if resolved == nil {
-		return nil, embeddingInvalid("Embedding config requires an adapter (set on the index or the instance)", nil)
-	}
-	dimensions := resolved.Dimensions()
-	if dimensions <= 0 {
-		return nil, embeddingInvalid(fmt.Sprintf("Adapter dimensions must be a positive integer, got %d", dimensions), nil)
-	}
-	for _, target := range sortedKeys(fields) {
-		if err := validateEmbeddingTarget(target, fields[target], dimensions, parsed); err != nil {
-			return nil, err
+	for _, target := range sortedKeys(config.Fields) {
+		if dimensions == 0 {
+			field, _ := parsed.declared(target)
+			dimensions = field.Dimension
+		}
+		if err := validateEmbeddingTarget(target, config.Fields[target], dimensions, parsed); err != nil {
+			return 0, err
 		}
 	}
-	return resolved, nil
+	return dimensions, nil
 }
 
 func (p *Parsed) declared(path string) (Field, bool) {
@@ -152,7 +149,7 @@ func validateEmbeddingTarget(target string, source model.EmbeddingSource, dimens
 	if field.Dimension != dimensions {
 		return narsilerr.New(
 			narsilerr.CodeEmbeddingDimensionMismatch,
-			fmt.Sprintf("Embedding target field %q has dimension %d but the adapter produces %d-dimensional vectors", target, field.Dimension, dimensions),
+			fmt.Sprintf("Embedding target field %q has dimension %d but the index requires %d-dimensional embeddings", target, field.Dimension, dimensions),
 			map[string]any{"field": target, "expected": field.Dimension, "actual": dimensions},
 		)
 	}
@@ -171,22 +168,6 @@ func validateEmbeddingTarget(target string, source model.EmbeddingSource, dimens
 				map[string]any{"field": name, "type": string(sourceField.Type), "targetField": target},
 			)
 		}
-	}
-	return nil
-}
-
-func ValidateRegisteredEmbeddingAdapter(name string, adapter model.EmbeddingAdapter) error {
-	if strings.TrimSpace(name) == "" {
-		return embeddingInvalid("Embedding adapter names must be non-empty strings", nil)
-	}
-	if adapter == nil {
-		return embeddingInvalid(fmt.Sprintf("Embedding adapter %q must provide an embed function", name), map[string]any{"adapter": name})
-	}
-	if dimensions := adapter.Dimensions(); dimensions <= 0 {
-		return embeddingInvalid(
-			fmt.Sprintf("Embedding adapter %q dimensions must be a positive integer, got %d", name, dimensions),
-			map[string]any{"adapter": name, "dimensions": dimensions},
-		)
 	}
 	return nil
 }

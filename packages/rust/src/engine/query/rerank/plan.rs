@@ -7,7 +7,6 @@ use crate::schema::CompiledSchema;
 use crate::util::text::javascript_trim;
 use crate::value::Value;
 
-/// The rerank step of a query once the engine has checked it.
 pub(crate) struct RerankPlan {
     pub(crate) adapter: String,
     pub(crate) fields: Vec<String>,
@@ -23,10 +22,6 @@ fn non_blank(value: Option<&str>) -> Option<&str> {
     value.filter(|text| !javascript_trim(text).is_empty())
 }
 
-/// Returns the text that a reranked query compares each hit with: `rerank.query` where the query gives one, and
-/// otherwise its term or its vector clause's text.
-///
-/// The engine reads it before it embeds the vector clause's text, which clears that text.
 pub(crate) fn rerank_query_text(params: &QueryParams) -> Option<String> {
     if let Some(query) = params
         .rerank
@@ -106,8 +101,6 @@ fn require_window(
     }
 }
 
-/// Checks the rerank step of a query in the order that every Narsil engine checks it, raising
-/// `SEARCH_INVALID_MODE` for a query that also sorts and `RERANK_CONFIG_INVALID` for a bad setting.
 pub(crate) fn resolve_rerank(
     params: &QueryParams,
     rerank: &RerankConfig,

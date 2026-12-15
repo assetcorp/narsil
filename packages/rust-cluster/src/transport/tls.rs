@@ -10,18 +10,10 @@ use crate::error::{ClusterError, ClusterResult, codes};
 
 const HTTP2_PROTOCOL: &[u8] = b"h2";
 
-/// The certificate material that a node presents to its peers, each part in PEM form.
-///
-/// A transport with this material makes every connection mutual TLS: the listener requires a client certificate
-/// that chains to `ca`, and the dialler checks the listener's certificate against `ca` and the host of the target
-/// address.
 #[derive(Clone)]
 pub struct TlsConfig {
-    /// This node's certificate chain.
     pub cert: Vec<u8>,
-    /// The private key of that certificate.
     pub key: Vec<u8>,
-    /// The authority that every peer certificate must chain to.
     pub ca: Vec<u8>,
 }
 

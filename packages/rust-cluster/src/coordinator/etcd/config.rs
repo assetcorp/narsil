@@ -10,14 +10,10 @@ use crate::error::{ClusterError, ClusterResult, ClusterResult as Result, codes};
 
 const SECURE_SCHEME: &str = "https://";
 
-/// The certificates that the coordinator uses to reach etcd over TLS, each in PEM form.
 #[derive(Clone)]
 pub struct EtcdTlsConfig {
-    /// The authority that every etcd member's certificate must chain to.
     pub ca: Vec<u8>,
-    /// The client certificate that the coordinator presents to an etcd that asks for one, set together with `key`.
     pub cert: Option<Vec<u8>>,
-    /// The private key of `cert`.
     pub key: Option<Vec<u8>>,
 }
 
@@ -32,12 +28,9 @@ impl std::fmt::Debug for EtcdTlsConfig {
     }
 }
 
-/// The etcd user that the coordinator signs in as.
 #[derive(Clone)]
 pub struct EtcdAuthConfig {
-    /// The user name.
     pub username: String,
-    /// The user's password.
     pub password: String,
 }
 
@@ -51,31 +44,16 @@ impl std::fmt::Debug for EtcdAuthConfig {
     }
 }
 
-/// Receives every error that the coordinator meets while it delivers a watched change, such as a value under a
-/// watched prefix that it cannot read, which the coordinator then skips.
 pub type WatchErrorHandler = Arc<dyn Fn(ClusterError) + Send + Sync>;
 
-/// Where the coordinator connects, how long etcd keeps a node's registration, and how large a request the
-/// coordinator sends.
 #[derive(Clone)]
 pub struct EtcdCoordinatorConfig {
-    /// The etcd endpoints, such as `http://localhost:2379`.
     pub endpoints: Vec<String>,
-    /// The prefix of every key that the coordinator writes, so that one etcd cluster can store several Narsil
-    /// clusters.
     pub key_prefix: String,
-    /// The seconds that etcd keeps a node's registration without a heartbeat.
     pub node_heartbeat_ttl_seconds: u64,
-    /// The largest request, in bytes, that the coordinator sends, which should equal the `--max-request-bytes` value
-    /// of every etcd member.
     pub max_request_bytes: usize,
-    /// The certificates that make the coordinator reach etcd over TLS, which needs every endpoint to start with
-    /// `https://`.
     pub tls: Option<EtcdTlsConfig>,
-    /// The etcd user that the coordinator signs in as, whose password travels over TLS, or over plain HTTP to a
-    /// loopback address alone.
     pub auth: Option<EtcdAuthConfig>,
-    /// Receives each error that a watched change raises.
     pub on_watch_error: Option<WatchErrorHandler>,
 }
 

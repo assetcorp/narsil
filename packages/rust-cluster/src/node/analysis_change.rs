@@ -228,27 +228,6 @@ impl ClusterNode {
             .unwrap_or_else(|| index_name.to_string()))
     }
 
-    /// Changes the analysis settings of a cluster index, and returns once the controller publishes the new
-    /// generation of its analysis.
-    ///
-    /// A node with the data role first checks the language, the tokenizer and stop word names, and the index's
-    /// synonym rules under the new settings against its engine. The node then records the change as the index's
-    /// pending analysis. The controller then asks every node that holds a
-    /// copy to build the new terms beside the old ones, and publishes the change once each one answers, so the
-    /// change finishes where this node dies. A later change replaces one that is still building, so the latest
-    /// change wins, and a change to the settings that the index holds completes with no new generation.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `LANGUAGE_NOT_SUPPORTED` for a language that a data node's engine does not hold, with
-    /// `CONFIG_INVALID` for a stop word function, a name that starts with `narsil-generation-`, or, on a data node,
-    /// an unregistered tokenizer or stop word name or a synonym word that breaks the rules under the new settings, with
-    /// `INDEX_NOT_FOUND` where the cluster holds no such index, with `ANALYSIS_CHANGE_NOT_READY` where a registered
-    /// node runs a specification version below 1.1, or below 1.6 for a change that sets `fold_marks`, with `CLUSTER_WRITE_BLOCKED` where the index's metadata kept
-    /// changing over 5 attempts, with `PARTITION_REBALANCING_BACKPRESSURE` during a partition count change, with
-    /// `ANALYSIS_CHANGE_REPLACED` where a later change replaces this one, with the code that a holder refused the
-    /// change with, such as `LANGUAGE_NOT_SUPPORTED`, `CONFIG_INVALID`, or `ANALYSIS_REBUILD_MEMORY_EXCEEDED`, and
-    /// with `NODE_NOT_JOINED` where the node shuts down while it waits.
     pub async fn change_analysis(
         &self,
         index_name: &str,

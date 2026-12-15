@@ -126,19 +126,11 @@ func (s *documentState) put(key string, value any) {
 	s.indexKeys()
 }
 
-// Set stores value under key and returns d, so that calls can chain. A key
-// that d already holds keeps its place, and a new key that is an array index
-// goes among the other array indexes in ascending order, ahead of every
-// other key. Set stores a copy of a list, and it takes a
-// map[string]any, at any depth of value, as a nested document whose keys are
-// sorted as DocumentFromMap sorts them. A nested *Document is held as it is,
-// so a later Set on it changes d too.
 func (d *Document) Set(key string, value any) *Document {
 	d.writable().put(key, adoptedValue(value))
 	return d
 }
 
-// Delete removes key from d, and does nothing when d holds no such key.
 func (d *Document) Delete(key string) {
 	state := d.readable()
 	if state == nil {
@@ -153,16 +145,11 @@ func (d *Document) Delete(key string) {
 	state.indexKeys()
 }
 
-// Get returns the value stored under key, and false when d holds no such
-// key. A nested object comes back as a *Document and a list as a []any. A
-// list and a byte slice are copies, so a change to one reaches d only
-// through Set. Get on a nil document returns false.
 func (d *Document) Get(key string) (any, bool) {
 	value, found := HeldValue(d, key)
 	return releasedValue(value), found
 }
 
-// Len returns the number of keys that d holds, and 0 for a nil document.
 func (d *Document) Len() int {
 	state := d.readable()
 	if state == nil {
@@ -171,9 +158,6 @@ func (d *Document) Len() int {
 	return len(state.entries)
 }
 
-// All returns every key and value of d in the order that the engine stores
-// them, with each value as Get returns it. A Set or a Delete on d during the
-// iteration leaves the rest of the sequence unspecified.
 func (d *Document) All() iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for key, value := range HeldEntries(d) {

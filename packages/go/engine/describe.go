@@ -103,7 +103,7 @@ func embeddingOf(config *model.EmbeddingFieldConfig, adapterName string) *is.Emb
 	for target, source := range config.Fields {
 		fields[target] = is.EmbeddingSource{Paths: source.Fields(), List: source.IsList()}
 	}
-	embedding := &is.Embedding{Fields: fields}
+	embedding := &is.Embedding{Fields: fields, Dimensions: toUint32(config.Dimensions)}
 	if adapterName != "" {
 		embedding.Adapter = model.Some(adapterName)
 	}

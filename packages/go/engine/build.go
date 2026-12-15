@@ -15,16 +15,15 @@ import (
 )
 
 type buildRequest struct {
-	name          string
-	config        model.IndexConfig
-	parsed        *schema.Parsed
-	partitions    int
-	createdAt     uint64
-	stored        *analysisSettings
-	strictWords   bool
-	embedder      model.EmbeddingAdapter
-	embeddingName string
-	sync          *feedState
+	name       string
+	config     model.IndexConfig
+	parsed     *schema.Parsed
+	partitions int
+	createdAt  uint64
+	stored     *analysisSettings
+	creating   bool
+	instance   *safeEmbedder
+	sync       *feedState
 }
 
 func (n *Narsil) resolveAnalysis(config model.IndexConfig) (analysis.Settings, analysisSettings, error) {
@@ -61,6 +60,26 @@ func (n *Narsil) resolveAnalysis(config model.IndexConfig) (analysis.Settings, a
 }
 
 func (n *Narsil) buildEntry(request buildRequest) (*indexEntry, error) {
+	embedding, err := n.adapters.bind(request.name, request.config.Embedding, request.parsed, request.creating, request.instance)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := n.buildIndex(request)
+	if err != nil {
+		n.adapters.releaseEmbedding(embedding)
+		return nil, err
+	}
+	if embedding != nil {
+		entry.embedding = embedding
+		entry.embeddingName = embedding.name
+		if embedding.group != nil {
+			entry.discardEmbedding = func() { n.adapters.releaseEmbedding(embedding) }
+		}
+	}
+	return entry, nil
+}
+
+func (n *Narsil) buildIndex(request buildRequest) (*indexEntry, error) {
 	config := request.config
 	settings, described, err := n.resolveAnalysis(config)
 	if err != nil {
@@ -78,7 +97,7 @@ func (n *Narsil) buildEntry(request buildRequest) (*indexEntry, error) {
 			described.revision = request.stored.revision
 		}
 	}
-	lookup, rules, err := prepareSynonyms(analyzer, config.Synonyms, request.strictWords)
+	lookup, rules, err := prepareSynonyms(analyzer, config.Synonyms, request.creating)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +116,6 @@ func (n *Narsil) buildEntry(request buildRequest) (*indexEntry, error) {
 		createdAt:      createdAt,
 		partitionCount: request.partitions,
 		patternLimit:   config.PatternValueLimit.Or(schema.DefaultPatternValueLimit),
-		embeddingName:  request.embeddingName,
-		embedder:       request.embedder,
 	}
 	entry.phraseReady = func() error { return n.requirePhraseReady(entry) }
 	entry.retireIndexes = n.retireIndexes

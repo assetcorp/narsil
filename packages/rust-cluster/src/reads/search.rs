@@ -18,7 +18,7 @@ use super::query_conversion::{
 use super::ranked_documents::{RankedDocumentReader, RankedRead};
 use super::rerank::rerank_cluster_query;
 use super::routable_allocation::routable_allocation;
-use super::{ReadDeps, rerun_on_newer_generation};
+use super::{PreparedEmbedding, ReadDeps, rerun_on_newer_generation};
 use crate::allocator::Table;
 use crate::constants::DEFAULT_FACET_SIZE;
 use crate::error::{ClusterResult, codes};
@@ -30,6 +30,7 @@ pub(super) struct ClusterSearch<'a> {
     pub(super) setting_name: &'a str,
     pub(super) table: &'a Table,
     pub(super) settings: &'a VectorReadSettings,
+    pub(super) embedded: Option<&'a PreparedEmbedding>,
 }
 
 async fn rerun_on_lost_context<T, F, Fut>(mut run: F) -> ClusterResult<T>
@@ -48,16 +49,31 @@ pub(crate) async fn query_cluster(
     index_name: &str,
     params: &QueryParams,
     setting_name: &str,
+    embedded: Option<&PreparedEmbedding>,
 ) -> ClusterResult<QueryResult> {
-    let table = routable_allocation(deps, index_name).await?;
+    let mut table = routable_allocation(deps, index_name).await?;
+    if params.rerank.is_some() && table.index_uuid.is_none() {
+        table.index_uuid = Some(super::query_uuid(deps, &table).await?);
+    }
+    if let Some(embedding) = embedded {
+        embedding.check(&table)?;
+    }
     rerun_on_newer_generation(deps, index_name, || {
         rerun_on_lost_context(|| async {
-            let settings = deps.vector_reads.settings_of(index_name, &table).await?;
+            let current;
+            let settings = match embedded {
+                Some(embedding) => &embedding.settings,
+                None => {
+                    current = deps.vector_reads.settings_of(index_name, &table).await?;
+                    &current
+                }
+            };
             let search = ClusterSearch {
                 index_name,
                 setting_name,
                 table: &table,
-                settings: &settings,
+                settings,
+                embedded,
             };
             let mut reader = RankedDocumentReader::new(deps, index_name, &table);
             let answered = match params.rerank {
@@ -107,7 +123,9 @@ pub(super) async fn search_cluster(
         default_facet_size: DEFAULT_FACET_SIZE,
         search_contexts: reads_documents,
     };
-    let mut distributed = distributed_query(search.index_name, &wire, &query_deps, &config).await?;
+    let sorted = wire.sort_fields().is_some();
+    let mut distributed =
+        distributed_query(search.table, wire, search.embedded, &query_deps, &config).await?;
     reader.adopt(std::mem::take(&mut distributed.contexts));
     let mut documents = HashMap::new();
     if projects {
@@ -167,7 +185,7 @@ pub(super) async fn search_cluster(
     if groups.is_some() {
         result.groups = groups;
     }
-    if wire.sort_fields().is_some() && params.include_scores != Some(true) {
+    if sorted && params.include_scores != Some(true) {
         for hit in &mut result.hits {
             hit.score = None;
         }

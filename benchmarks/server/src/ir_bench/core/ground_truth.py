@@ -37,11 +37,6 @@ def _blocked(
     doc_vectors: np.ndarray,
     limit: int,
 ) -> dict[str, list[str]]:
-    """Exact top-k that also blocks over the document dimension, keeping a running
-    top-k per query as it sweeps the corpus. Peak memory is one query block against
-    one document block, so the ground truth stays tractable at million-vector scale
-    where materializing the full similarity matrix would not fit."""
-
     truth: dict[str, list[str]] = {}
     doc_count = len(doc_ids)
     for query_start in range(0, len(query_ids), _QUERY_BLOCK):
@@ -75,14 +70,6 @@ def exact_top_k(
     doc_vectors: np.ndarray,
     k: int,
 ) -> dict[str, list[str]]:
-    """Brute-force top-k by cosine over the identical vectors every engine indexes.
-
-    The vectors are L2-normalized, so cosine equals inner product and the exact
-    ranking is a matrix product followed by a partial sort. This is the ground truth
-    each engine's approximate result is measured against. Small corpora score in a
-    single pass over the full similarity matrix; larger corpora block over documents
-    to bound peak memory."""
-
     limit = min(k, len(doc_ids))
     if limit == 0:
         return {query_id: [] for query_id in query_ids}
@@ -92,8 +79,6 @@ def exact_top_k(
 
 
 def ann_recall_at_k(approx: dict[str, list[str]], truth: dict[str, list[str]], k: int) -> float:
-    """Mean overlap between an engine's approximate top-k and the exact top-k."""
-
     total = Fraction(0)
     counted = 0
     for query_id, truth_ids in truth.items():

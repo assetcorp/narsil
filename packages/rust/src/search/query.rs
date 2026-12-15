@@ -1,6 +1,5 @@
 use crate::config::Bm25Params;
 
-/// One token that a term group scores, with the factors that it applies in ordinary and partial-word fields.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GroupMember {
     pub(crate) token: String,
@@ -8,8 +7,6 @@ pub(crate) struct GroupMember {
     pub(crate) partial_factor: f64,
 }
 
-/// The tokens that one query token stands for, such as its synonyms and the words that its prefix reaches; a
-/// document scores the best member that it holds.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TermGroup {
     pub(crate) token: String,
@@ -26,8 +23,6 @@ impl TermGroup {
     }
 }
 
-/// A query term that folded matching widens in one partition: the words that fold to its key, and the words within
-/// its typo tolerance of that key, each in code point order.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FoldedQueryTerm {
     pub(crate) token: String,
@@ -36,7 +31,6 @@ pub(crate) struct FoldedQueryTerm {
 }
 
 impl FoldedQueryTerm {
-    /// Returns the group that scores the term's token together with its variants, as one combined term.
     pub(crate) fn group(&self) -> Option<TermGroup> {
         (!self.variants.is_empty()).then(|| TermGroup {
             token: self.token.clone(),
@@ -55,8 +49,6 @@ impl FoldedQueryTerm {
     }
 }
 
-/// The rows of one quoted phrase in one segment, found by the phrase matcher, with the tokens that each position
-/// of the phrase matches.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PhraseRows {
     pub(crate) key: String,
@@ -65,7 +57,6 @@ pub(crate) struct PhraseRows {
     pub(crate) rows: Vec<super::request::Row>,
 }
 
-/// Everything that a keyword search of one partition needs, after the engine has analysed the query.
 pub(crate) struct KeywordQuery<'a> {
     pub(crate) tokens: &'a [String],
     pub(crate) groups: &'a [TermGroup],

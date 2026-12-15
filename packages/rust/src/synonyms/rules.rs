@@ -72,7 +72,6 @@ fn check_words(
         .try_for_each(|word| check_word(word, rule, tally, source))
 }
 
-/// Checks a synonym set against the limits that every Narsil engine applies, prefixing each message with `source`.
 pub(crate) fn validate_synonym_rules(rules: &[SynonymRule], source: &str) -> Result<()> {
     if rules.len() > MAX_SYNONYM_RULES {
         return Err(invalid(

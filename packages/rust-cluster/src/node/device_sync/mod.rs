@@ -145,21 +145,6 @@ impl ClusterNode {
 }
 
 impl ClusterNode {
-    /// Turns device sync on or off for a cluster index, or changes its history limits, by replacing the sync fields
-    /// of the index's settings in etcd, which every node that holds a copy then adopts.
-    ///
-    /// Turning sync on gives the index a new epoch, unless change capture keeps one, and turning it off keeps the
-    /// epoch only while change capture is on.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the name is reserved or malformed, where a history limit is not a positive
-    /// whole number, or where sync would go on while the index has popular query suggestions on, with
-    /// `SYNC_DURABILITY_REQUIRED` where sync would go on through a node without a write-ahead log, with
-    /// `SYNC_BACKUP_STORE_REQUIRED` where sync would go on through a node without a backup store, with
-    /// `SYNC_NOT_READY` where a registered node follows a specification version below 1.3, with `INDEX_NOT_FOUND`
-    /// where the cluster holds no such index, and with `CLUSTER_WRITE_BLOCKED` where the index's metadata kept
-    /// changing through five attempts.
     pub async fn update_sync(&self, index_name: &str, setting: &SyncSetting) -> ClusterResult<()> {
         refuse_hidden_generation(index_name)?;
         self.track(
@@ -214,12 +199,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Returns the device sync state of a cluster index as its settings in etcd hold it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` where the name is reserved or malformed, and with `INDEX_NOT_FOUND` where the
-    /// cluster holds no such index.
     pub async fn get_sync(&self, index_name: &str) -> ClusterResult<SyncStatus> {
         refuse_hidden_generation(index_name)?;
         self.track(Some(index_name), async {
@@ -230,14 +209,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Turns change capture on or off for a cluster index, or changes its settings, by replacing the change
-    /// capture fields of the index's settings in etcd, which every node that holds a copy then adopts.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::update_sync`] does, with `CHANGES_DURABILITY_REQUIRED`,
-    /// `CHANGES_BACKUP_STORE_REQUIRED`, and `CHANGES_NOT_READY` in place of the sync codes, where the minimum
-    /// specification version is 1.5.
     pub async fn update_changes(
         &self,
         index_name: &str,
@@ -285,11 +256,6 @@ impl ClusterNode {
         .await
     }
 
-    /// Returns the change capture state of a cluster index as its settings in etcd hold it.
-    ///
-    /// # Errors
-    ///
-    /// Fails as [`ClusterNode::get_sync`] does.
     pub async fn get_changes(&self, index_name: &str) -> ClusterResult<ChangesStatus> {
         refuse_hidden_generation(index_name)?;
         self.track(Some(index_name), async {

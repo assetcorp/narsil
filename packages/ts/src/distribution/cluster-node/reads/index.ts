@@ -6,8 +6,10 @@ import {
   type VectorReadSettings,
 } from '../../../core/projection'
 import { runtimeHost } from '../../../engine/query/runtime-host'
+import type { QueryEmbeddings } from '../../../engine/resolve-vector-text'
 import { ErrorCodes, NarsilError } from '../../../errors'
 import { engineCoreOf } from '../../../narsil/internals'
+import { runEngineQuery } from '../../../narsil/reads'
 import { queryBindingOf } from '../../../search/cursor-binding'
 import type { GetOptions } from '../../../types/reads'
 import type { QueryResult } from '../../../types/results'
@@ -15,13 +17,16 @@ import type { AnyDocument } from '../../../types/schema'
 import type { QueryParams } from '../../../types/search'
 import type { AllocationTable } from '../../coordinator/types'
 import { distributedQuery } from '../../query/routing'
-import type { DistributedQueryConfig } from '../../query/types'
+import type { DistributedQueryConfig, QueryAllocation } from '../../query/types'
 import { rerunOnNewerGeneration } from '../analysis-change/rerun'
 import { readDocumentsFromCopies } from '../node-messaging'
+import type { OutsideIndex } from '../operation-tracker'
 import { distributedCountIsExact, distributedResultToLocal } from '../query-conversion'
+import { currentQueryAllocation, queryAllocation } from '../request-identity'
 import { routableAllocation } from '../routable-allocation'
 import type { ClusterQueryConfig } from '../types'
 import { bm25RoutingFor, heldBm25RoutingFor } from './bm25'
+import { embedClusterQuery, querySignal } from './embedding'
 import { assembleDistributedGroups } from './groups'
 import { countStoredPinsFromOutside, dropUnstoredPinnedEntries, readPinPresence } from './pinned'
 import { createRankedDocumentReader, type RankedDocumentReader } from './ranked-documents'
@@ -147,18 +152,34 @@ export async function queryCluster<T = AnyDocument>(
   indexName: string,
   params: QueryParams,
   settingName: string,
+  outside: OutsideIndex,
+  cache?: QueryEmbeddings,
+  signal?: AbortSignal,
 ): Promise<QueryResult<T>> {
-  const allocation = await routableAllocation(deps.config.coordinator, indexName)
-  if (allocation === null) {
+  const coordinator = deps.config.coordinator
+  const route = await queryAllocation(coordinator, indexName)
+  if (route === null) {
+    const core = engineCoreOf(deps.engine)
+    if (core && (params.vector?.text !== undefined || params.rerank !== undefined))
+      return outside(() =>
+        runEngineQuery<T>(core, indexName, params, { signal: signal ?? querySignal(deps, params), embeddings: cache }),
+      )
     return deps.engine.query<T>(indexName, params)
   }
+  const { indexUuid } = route
+  const settings = await deps.vectorReads.settingsOf(indexName, route)
+  const vectorText = params.vector?.text
+  const resolved =
+    vectorText === undefined
+      ? params
+      : await outside(() => embedClusterQuery(deps, settings, params, cache, signal ?? querySignal(deps, params)))
   return rerunOnNewerGeneration(deps.analysisView, indexName, () =>
     rerunOnLostContext(async () => {
-      const settings = await deps.vectorReads.settingsOf(indexName, allocation)
-      const search: ClusterSearch = { indexName, settingName, allocation, settings }
+      const allocation = await currentQueryAllocation(coordinator, indexName, indexUuid)
+      const search: ClusterSearch = { indexName, settingName, allocation, settings, vectorText }
       if (params.rerank === undefined) {
         return withRankedReader(deps, indexName, allocation, reader =>
-          searchCluster<T>(deps, search, params, reader, false),
+          searchCluster<T>(deps, search, resolved, reader, false),
         )
       }
       const { rerankClusterQuery } = await import('./rerank')
@@ -167,9 +188,15 @@ export async function queryCluster<T = AnyDocument>(
           deps,
           params,
           settings,
-          firstStage => searchCluster<T>(deps, search, firstStage, reader, true),
+          firstStage => searchCluster<T>(deps, search, { ...firstStage, vector: resolved.vector }, reader, true),
           (docIds, read) => reader.read(docIds, { ...read, fields: null, requireEveryPartition: true }),
           clusterRerankHost,
+          async work => {
+            const scores = await outside(work)
+            await currentQueryAllocation(coordinator, indexName, indexUuid)
+            return scores
+          },
+          signal ?? querySignal(deps, params),
         ),
       )
     }),
@@ -177,9 +204,10 @@ export async function queryCluster<T = AnyDocument>(
 }
 
 interface ClusterSearch {
+  vectorText?: string
   indexName: string
   settingName: string
-  allocation: AllocationTable
+  allocation: QueryAllocation
   settings: VectorReadSettings
 }
 
@@ -201,9 +229,10 @@ async function searchCluster<T>(
     deps.analysisView.held(indexName) ?? (await deps.analysisView.generationFor(indexName))
   const pinPresence = await readPinPresence(deps, indexName, params, allocation)
   const queryDeps = {
+    vectorText: search.vectorText,
     transport: deps.config.transport,
     sourceNodeId: deps.nodeId,
-    getAllocation: (idx: string) => deps.config.coordinator.getAllocation(idx),
+    allocation,
     resolveNodeTargets: deps.resolveNodeTargets,
     listNodes: () => deps.config.coordinator.listNodes(),
     carriesBm25,

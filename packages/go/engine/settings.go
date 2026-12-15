@@ -54,12 +54,6 @@ func replaceSettings(ctx context.Context, entry *indexEntry, change func(config 
 	return err
 }
 
-// UpdateBM25 replaces the k1 and b values that keyword ranking uses for the
-// index called indexName, and the next query ranks with them. The engine
-// checks every value as CreateIndex does and returns CONFIG_INVALID for a value
-// outside its range or for a field that the schema does not declare as text.
-// With durability configured, the engine writes the index metadata that holds
-// the new values before it returns.
 func (n *Narsil) UpdateBM25(ctx context.Context, indexName string, bm25 BM25Params) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -78,12 +72,6 @@ func (n *Narsil) UpdateBM25(ctx context.Context, indexName string, bm25 BM25Para
 	})
 }
 
-// UpdateSynonyms replaces the whole synonym set of the index called indexName,
-// and the next query expands its terms with the new rules. An empty list
-// removes every rule. The engine analyses each word with the index's analyser
-// and returns CONFIG_INVALID for a malformed rule or for a word that analysis
-// reduces to nothing. With durability configured, the engine writes the index
-// metadata that holds the new rules before it returns.
 func (n *Narsil) UpdateSynonyms(ctx context.Context, indexName string, rules []SynonymRule) error {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {
@@ -102,8 +90,6 @@ func (n *Narsil) UpdateSynonyms(ctx context.Context, indexName string, rules []S
 	})
 }
 
-// GetSynonyms returns the synonym rules of the index called indexName in the
-// form the engine stores them, or an empty list when the index has none.
 func (n *Narsil) GetSynonyms(ctx context.Context, indexName string) ([]SynonymRule, error) {
 	entry, release, err := n.acquire(indexName)
 	if err != nil {

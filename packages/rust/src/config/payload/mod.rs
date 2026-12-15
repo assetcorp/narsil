@@ -10,7 +10,6 @@ pub(crate) use write::{
     synonym_rules_payload,
 };
 
-/// Raises the error that a reader of one stored configuration raises for a malformed field.
 pub(crate) type Rejection<'a> = &'a dyn Fn(&str) -> NarsilError;
 
 pub(super) fn object<'a>(

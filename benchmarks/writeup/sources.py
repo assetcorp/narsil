@@ -1,11 +1,3 @@
-"""Locate and load the latest recorded run of each benchmark suite.
-
-Both suites name their run directories with a UTC timestamp, so the newest run is
-the lexicographic maximum, the same rule the suites use internally. The writeup
-always reads the latest committed run, so publishing a page is a matter of running
-a suite and committing its run directory alongside the regenerated page.
-"""
-
 from __future__ import annotations
 
 import json

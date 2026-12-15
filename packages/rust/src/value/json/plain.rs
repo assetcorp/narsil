@@ -3,36 +3,22 @@ use super::write::write_json_string;
 use crate::error::{NarsilError, Result};
 use crate::value::{Timestamp, Value, number_to_text};
 
-/// Parses JSON text into a [`Value`] as `JSON.parse` reads it, keeping an object whose only key starts with `$`
-/// as that object, so that an HTTP body holds exactly the fields that its sender wrote.
-///
-/// # Errors
-///
-/// Returns `DOC_VALIDATION_FAILED` where the text is not one JSON value, or where it nests deeper than 512 levels,
-/// which [`json_nests_too_deep`] tells apart.
 pub fn parse_plain_json(text: &str) -> Result<Value> {
     parse_json_raw(text)
 }
 
-/// Returns `true` where [`parse_plain_json`] refused the text because it nests deeper than 512 levels, and `false`
-/// for any other failure.
 pub fn json_nests_too_deep(failure: &NarsilError) -> bool {
     failure
         .details()
         .is_some_and(|details| details.get(DEPTH_LIMIT_DETAIL).is_some())
 }
 
-/// Writes `value` as JSON text as `JSON.stringify` writes the same value in the TypeScript engine: a non-finite
-/// number and negative zero as `null` and `0`, bytes as an array of numbers, and a timestamp as the text that
-/// `Date.prototype.toISOString` gives the same instant, or as `null` beyond the range of a JavaScript `Date`, with
-/// no tag objects.
 pub fn write_plain_json(value: &Value) -> String {
     let mut out = String::new();
     write_plain_json_into(&mut out, value);
     out
 }
 
-/// Appends the text that [`write_plain_json`] returns for `value` to `out`.
 pub fn write_plain_json_into(out: &mut String, value: &Value) {
     match value {
         Value::Null => out.push_str("null"),

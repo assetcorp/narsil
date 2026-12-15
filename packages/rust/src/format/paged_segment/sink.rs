@@ -17,8 +17,6 @@ fn scratch_failed(path: &Path, verb: &str, error: &std::io::Error) -> NarsilErro
     )
 }
 
-/// A file that a paged segment writer holds part of a segment in while it writes, removed once the writer drops
-/// it, whether the write succeeds or fails.
 pub(crate) struct ScratchFile {
     path: PathBuf,
     file: Option<File>,
@@ -32,7 +30,6 @@ impl Drop for ScratchFile {
 }
 
 impl ScratchFile {
-    /// Creates the scratch file at `path`, emptying a file that a write cut short there left behind.
     pub(crate) fn create(path: PathBuf) -> Result<ScratchFile> {
         let file = OpenOptions::new()
             .read(true)
@@ -64,7 +61,6 @@ impl ScratchFile {
             .map_err(|error| scratch_failed(&path, "take a write", &error))
     }
 
-    /// Moves to the start of the file, so that later reads return its bytes from the first.
     pub(crate) fn rewind(&mut self) -> Result<u64> {
         let path = self.path.clone();
         let file = self.handle()?;
@@ -85,7 +81,6 @@ impl ScratchFile {
     }
 }
 
-/// The paths of the scratch files of one paged segment write, each the base path with the part's name after it.
 pub(crate) struct ScratchNames {
     base: OsString,
 }
@@ -105,8 +100,6 @@ impl ScratchNames {
     }
 }
 
-/// One section of a paged segment that a writer appends to a scratch file through a fixed buffer, taking the
-/// CRC-32 of each page as the bytes pass.
 pub(crate) struct SectionSink {
     name: &'static str,
     scratch: ScratchFile,
@@ -117,7 +110,6 @@ pub(crate) struct SectionSink {
     length: u64,
 }
 
-/// A section that a writer finished: its scratch file, its length, and the CRC-32 of each page.
 pub(crate) struct FinishedSection {
     pub(crate) name: &'static str,
     pub(crate) length: u64,
@@ -203,8 +195,6 @@ impl SectionSink {
 }
 
 impl FinishedSection {
-    /// Hands every byte of the section to `write` in chunks of at most `FILE_ASSEMBLY_CHUNK_BYTES`, reading the
-    /// scratch file from its start, and raises `PERSISTENCE_SAVE_FAILED` where the file holds another length.
     pub(crate) fn copy_into(
         &mut self,
         chunk: &mut Vec<u8>,

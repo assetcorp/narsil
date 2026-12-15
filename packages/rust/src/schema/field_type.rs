@@ -7,32 +7,19 @@ const TYPE_SEPARATOR: char = ':';
 const TEXT_OPTIONS: [&str; 3] = ["sortable", "pattern", "partial"];
 const VERBATIM_OPTIONS: [&str; 1] = ["sortable"];
 
-/// The base type of a schema field, which is the part of its type name before the first option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BaseType {
-    /// Text that the engine analyses into words.
     String,
-    /// A list of texts that the engine analyses into words.
     StringList,
-    /// Text that the engine stores and compares exactly as written.
     Verbatim,
-    /// A list of texts that the engine stores and compares exactly as written.
     VerbatimList,
-    /// A float64.
     Number,
-    /// A list of float64 values.
     NumberList,
-    /// A boolean.
     Boolean,
-    /// A list of booleans.
     BooleanList,
-    /// One string from an open set of values, which the engine indexes whole.
     Enum,
-    /// A list of enum values.
     EnumList,
-    /// A latitude and a longitude.
     Geopoint,
-    /// A vector of a fixed dimension.
     Vector,
 }
 
@@ -62,7 +49,6 @@ impl BaseType {
         }
     }
 
-    /// Returns true for a list type, such as `string[]`.
     pub fn is_list(self) -> bool {
         matches!(
             self,
@@ -74,12 +60,10 @@ impl BaseType {
         )
     }
 
-    /// Returns true for `string` and `string[]`, the types whose text the engine analyses into words.
     pub fn is_word_indexed(self) -> bool {
         matches!(self, BaseType::String | BaseType::StringList)
     }
 
-    /// Returns true for the types whose values are text.
     pub fn is_string_valued(self) -> bool {
         matches!(
             self,
@@ -88,20 +72,13 @@ impl BaseType {
     }
 }
 
-/// A parsed field type, with its options read out of the type name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldType {
-    /// The canonical type name, with the options in the order of the specification.
     pub name: String,
-    /// The base type.
     pub base: BaseType,
-    /// Whether the field takes the `sortable` option.
     pub sortable: bool,
-    /// Whether the field holds a pattern index, which every `verbatim` field does.
     pub pattern: bool,
-    /// Whether the field takes the `partial` option.
     pub partial: bool,
-    /// The dimension of a vector field, and 0 for every other field.
     pub dimension: u32,
 }
 
@@ -153,7 +130,6 @@ fn describe_allowed(base_name: &str, allowed: &[&str]) -> String {
     }
 }
 
-/// Parses a type name such as `string:sortable:pattern` and checks its base type and options.
 pub fn parse_field_type(type_name: &str, path: &str) -> Result<FieldType> {
     let (base_name, options_text) = match type_name.find(TYPE_SEPARATOR) {
         Some(at) => (&type_name[..at], Some(&type_name[at + 1..])),

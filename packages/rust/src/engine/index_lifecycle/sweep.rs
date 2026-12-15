@@ -6,7 +6,6 @@ use super::{close_index, enforce_limits};
 use crate::engine::EngineInner;
 use crate::engine::background_thread::BackgroundThread;
 
-/// The thread that closes idle indexes and keeps the open indexes within the lifecycle limits.
 #[derive(Default)]
 pub(crate) struct Sweeper {
     stopped: Arc<(Mutex<bool>, Condvar)>,
@@ -32,8 +31,6 @@ fn interval(idle_timeout_ms: Option<u64>) -> Duration {
 }
 
 impl Sweeper {
-    /// Starts the thread where the engine has lifecycle limits and durability, holding the engine weakly so that
-    /// dropping the engine ends it.
     pub(crate) fn start(&self, engine: &Arc<EngineInner>) {
         let Some(limits) = engine.lifecycle.limits else {
             return;
@@ -70,7 +67,6 @@ impl Sweeper {
         self.thread.hold(spawned);
     }
 
-    /// Stops the thread and waits for a sweep that runs to finish.
     pub(crate) fn stop(&self) {
         {
             let (lock, wake) = &*self.stopped;

@@ -41,8 +41,6 @@ pub(crate) fn javascript_text(value: Option<&Value>) -> String {
     }
 }
 
-/// Writes a number the way ECMAScript's `Number.prototype.toString` writes it, with the shortest digits that
-/// read back as the same float64.
 pub(crate) fn number_to_text(number: f64) -> String {
     if number.is_nan() {
         return "NaN".to_string();

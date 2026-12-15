@@ -15,8 +15,6 @@ use crate::engine::query::projection::{Projection, Shape, project_document};
 use crate::engine::query::results::{GroupResult, HighlightMatch, Hit, QueryResult};
 use crate::error::Result;
 
-/// What a reranked query keeps from its first stage to build its page once the rerank adapter has ordered its best
-/// hits: the pins it places, the page it cuts, and the counts, facets, and groups that the first stage gave.
 pub(super) struct StagedPage {
     pub(super) candidates: PageDocuments,
     pub(super) pins: Option<Vec<Pin>>,
@@ -26,9 +24,6 @@ pub(super) struct StagedPage {
     pub(super) summary: QueryResult,
 }
 
-/// A reranked query whose first stage ranked its hits while a read held the index, and which waits for the rerank
-/// adapter to score the best of them. The engine asks the adapter for those scores while it holds no index, so an
-/// adapter can search or restore the index that the query reads.
 pub(crate) struct AwaitingScores<'a> {
     pub(super) ranked_on: Arc<IndexState>,
     pub(super) embedded: EmbeddedQuery<'a>,
@@ -39,7 +34,6 @@ pub(crate) struct AwaitingScores<'a> {
 }
 
 impl<'a> AwaitingScores<'a> {
-    /// Returns the scores that the rerank adapter gives the texts of the best hits, in the order of those hits.
     pub(crate) fn score(&mut self) -> Result<Vec<f64>> {
         let texts = std::mem::take(&mut self.texts);
         score_documents(
@@ -50,7 +44,6 @@ impl<'a> AwaitingScores<'a> {
         )
     }
 
-    /// Reports whether `index`, which a read holds now, is the index that the first stage ranked the hits of.
     pub(crate) fn ranked_on(&self, index: &IndexState) -> bool {
         std::ptr::eq(index, Arc::as_ptr(&self.ranked_on))
     }
@@ -62,8 +55,6 @@ impl<'a> AwaitingScores<'a> {
         finish_page(awaiting.page, ordered)
     }
 
-    /// Returns the embedded query that the first stage ran, so that a query that runs again on an index that a
-    /// restore put under the name embeds its text again only where that index has another embedding adapter.
     pub(crate) fn into_embedded(self: Box<Self>) -> EmbeddedQuery<'a> {
         self.embedded
     }

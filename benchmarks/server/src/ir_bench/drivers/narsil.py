@@ -52,10 +52,6 @@ def default_rescore_oversampling(quantization: str, dims: int) -> float:
 
 
 def best_config_quantization(dims: int) -> str:
-    """The optimised scalar quantization width the engine itself picks for a
-    dimension when the index configuration names none: 4 bits from 384
-    dimensions and 8 bits below."""
-
     if dims >= _OSQ4_MIN_DIMENSION:
         return "osq4"
     return "osq8"
@@ -202,25 +198,12 @@ class NarsilDriver:
         return send_prepared(self.prepare_search(index, term, limit))
 
     def set_vector_profile(self, profile: str) -> None:
-        """Adopts a profile the driver did not itself create the index under, so a
-        load-generator process searching an index another process built asks for the
-        same precision the run tuned to."""
-
         self._vector_profile = profile
 
     def set_vector_metric(self, metric: str) -> None:
-        """Adopts the similarity every vector clause names. Each query clause gives
-        the metric here and the index supplies none, so a worker that kept the
-        driver default would score against a different similarity from the one the
-        run indexed for."""
-
         self._metric = metric
 
     def set_rescore_oversample(self, value: float | None) -> None:
-        """Sets how many times the requested count a quantized search re-scores
-        against full precision, which the recall sweep raises once efSearch alone
-        plateaus below the target. None returns to the engine default."""
-
         self._rescore_oversample = value
 
     def create_vector_index(self, index: str, params: VectorIndexParams) -> None:
@@ -369,12 +352,6 @@ class NarsilDriver:
         }
 
     def build_identity(self) -> dict | None:
-        """The build of the running server, read from its `/version` endpoint: the
-        package version and the git commit it was built from, with the dirty-tree
-        flag that the host checkout gives. Older servers without the endpoint degrade
-        to None so a run still completes; the recorded image identity then carries
-        the build."""
-
         try:
             response = self._client.get("/version")
             if not response.is_success:

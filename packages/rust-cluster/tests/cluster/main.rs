@@ -21,6 +21,7 @@ mod data_node_local_copies;
 mod device_sync_read;
 mod device_sync_snapshots;
 mod dropped_without_controller;
+mod embedding_dimensions;
 mod grpc_goaway_drain;
 mod killed_primary;
 mod lost_copy_wait;

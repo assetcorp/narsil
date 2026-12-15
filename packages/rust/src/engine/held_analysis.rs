@@ -20,21 +20,13 @@ use crate::config::IndexConfig;
 use crate::error::{ErrorCode, NarsilError, Result};
 use crate::format::metadata_parts::{NamedAnalysis, PendingAnalysis};
 
-/// The analysis settings of a change that a cluster's controller records for an index, with the generation that
-/// the controller gives the change.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingAnalysisChange {
-    /// The generation of the change, which grows by one with each change of the index's analysis.
     pub generation: u64,
-    /// The name of the language, such as `english`.
     pub language: String,
-    /// The name of a tokenizer that [`crate::Narsil::register_tokenizer`] bound, or `None` for the language's.
     pub tokenizer: Option<String>,
-    /// The name of a registered stop word set.
     pub stop_words: Option<String>,
-    /// A list of stop words, which applies where `stop_words` gives no name.
     pub stop_word_list: Option<Vec<String>>,
-    /// The `fold_marks` setting, or `None` for the language's.
     pub fold_marks: Option<bool>,
 }
 
@@ -59,29 +51,17 @@ impl PendingAnalysisChange {
     }
 }
 
-/// The calls that a cluster node makes to change an index's analysis in step with the cluster's controller. The
-/// node builds the new terms beside the old ones, and switches to them once the controller publishes their
-/// generation. Every call blocks, so an async caller runs it off its executor.
 pub struct HeldAnalysisChanges<'a> {
     engine: &'a Arc<EngineInner>,
 }
 
 impl<'a> HeldAnalysisChanges<'a> {
-    /// Returns the calls on the indexes that `engine` holds.
     pub fn new(engine: &'a Narsil) -> HeldAnalysisChanges<'a> {
         HeldAnalysisChanges {
             engine: &engine.inner,
         }
     }
 
-    /// Returns the analysis settings that `change` moves an index called `index` with `config` to, with a
-    /// generation of 0 for the caller to give, so that a cluster node can refuse a change before it records the
-    /// change as pending. The index need not be open in this engine, and `config` carries the index's synonym rules.
-    ///
-    /// Fails with `LANGUAGE_NOT_SUPPORTED` for a language that this engine does not hold, and with
-    /// `CONFIG_INVALID` for a tokenizer or stop word name that this engine has not registered, a stop word function,
-    /// settings past the configuration size limit, or a synonym word that breaks the synonym rules under the new
-    /// settings.
     pub fn check_analysis_change(
         &self,
         index: &str,
@@ -91,18 +71,10 @@ impl<'a> HeldAnalysisChanges<'a> {
         check_analysis_change(self.engine, index, config, change)
     }
 
-    /// Builds the terms of the index called `index` under `pending` beside its old terms, and returns once they are
-    /// built, while searches keep matching under the old terms. The new terms then take every write and wait for
-    /// [`HeldAnalysisChanges::release_held_analysis`]. An index whose generation already reaches the change's
-    /// returns at once, and a call for the change that waits already returns once that change is built.
-    ///
-    /// Fails as [`crate::Narsil::change_analysis`] does, and with `ANALYSIS_CHANGE_REPLACED` where a drop, a later
-    /// change, a close, or a restore stops the change before its terms are built.
     pub fn build_held_analysis(&self, index: &str, pending: &PendingAnalysisChange) -> Result<()> {
         build_held_analysis(self.engine, index, pending.recorded())
     }
 
-    /// Reports whether the terms of the change with `generation` are built and wait for their release.
     pub fn held_analysis_is_built(&self, index: &str, generation: u64) -> bool {
         self.engine
             .open_index_named(index)
@@ -110,30 +82,20 @@ impl<'a> HeldAnalysisChanges<'a> {
             .is_some_and(|run| run.pending.generation == generation && run.is_built())
     }
 
-    /// Returns the analysis generation that the open index called `index` answers searches under, or `None` where
-    /// the engine holds no open index of that name. An index without a write-ahead log answers under generation 0.
     pub fn analysis_generation(&self, index: &str) -> Option<u64> {
         self.engine
             .open_index_named(index)
             .map(|state| current_generation(&state))
     }
 
-    /// Lets the held change with `generation` switch to its new terms, and returns once they answer every search.
-    /// Returns at once where no held change has that generation.
-    ///
-    /// Fails with the error that ended the change, which leaves the change recorded as pending.
     pub fn release_held_analysis(&self, index: &str, generation: u64) -> Result<()> {
         release_held_analysis(self.engine, index, generation)
     }
 
-    /// Stops the analysis change that runs on the index, held or not, and clears the change that its metadata
-    /// records as pending.
     pub fn drop_held_analysis(&self, index: &str) -> Result<()> {
         drop_held_analysis(self.engine, index)
     }
 
-    /// Records `generation` as the analysis generation of an index whose terms already come from that analysis,
-    /// and clears its pending change, in a checkpoint of a durable index. A lower generation changes nothing.
     pub fn stamp_analysis_generation(&self, index: &str, generation: u64) -> Result<()> {
         stamp_analysis_generation(self.engine, index, generation)
     }

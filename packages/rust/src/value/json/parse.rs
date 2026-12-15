@@ -243,7 +243,6 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Parses JSON text into a [`Value`] and keeps every tag object as it is written.
 pub(crate) fn parse_json_raw(text: &str) -> Result<Value> {
     let mut parser = Parser {
         bytes: text.as_bytes(),

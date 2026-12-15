@@ -1,3 +1,4 @@
+import type { QueryEmbeddings } from '../../engine/resolve-vector-text'
 import type { GetOptions } from '../../types/reads'
 import type { QueryResult } from '../../types/results'
 import type { AnyDocument } from '../../types/schema'
@@ -9,6 +10,7 @@ import { clearCluster } from './clear'
 import { awaitDropAcknowledgement, awaitTornDownCopy } from './drop-acknowledgement'
 import { leftOutAPartition, readFollowingTheName, refuseHiddenGeneration, servingNameOf } from './generation-routing'
 import type { ClusterLocalEngine } from './local-engine'
+import type { ClusterOperationTracker } from './operation-tracker'
 import type { ClusterSuggestionHooks } from './query-suggestions'
 import {
   type ClusterReadDeps,
@@ -77,7 +79,7 @@ export type ClusterNodeOperations = Pick<
 >
 
 export interface ClusterNodeOperationDeps {
-  trackOp: <T>(indexName: string | null, fn: () => Promise<T>) => Promise<T>
+  trackOp: ClusterOperationTracker['track']
   transitionIndex: <T>(indexName: string, fn: () => Promise<T>) => Promise<T>
   servingName: (indexName: string) => Promise<string>
   requestRebalance: (indexName: string, targetPartitionCount: number) => Promise<RebalanceJob>
@@ -192,7 +194,12 @@ export function createClusterNodeOperations(deps: ClusterNodeOperationDeps): Clu
     },
 
     async preflight(indexName, params) {
-      return read(indexName, name => preflightCluster(readDeps, name, params, indexName))
+      const cache: QueryEmbeddings | undefined = params.vector?.text === undefined ? undefined : new Map()
+      return trackOp(indexName, outside =>
+        readFollowingTheName(names, indexName, name =>
+          preflightCluster(readDeps, name, params, indexName, outside, cache),
+        ),
+      )
     },
 
     async rebuildAnalysis(indexName) {
@@ -250,23 +257,24 @@ export function createClusterNodeOperations(deps: ClusterNodeOperationDeps): Clu
 
     multiQuery: (async request => {
       const { clusterMultiQuery } = await import('./reads/multi-search')
-      return clusterMultiQuery(deps, request, (index, query) =>
-        trackOp(index, () =>
+      return clusterMultiQuery(deps, request, (index, query, cache, signal) =>
+        trackOp(index, outside =>
           readFollowingTheName(
             names,
             index,
-            name => queryCluster(readDeps, name, query, index),
+            name => queryCluster(readDeps, name, query, index, outside, cache, signal),
             answer => leftOutAPartition(answer.coverage),
           ),
         ),
       )
     }) as ClusterNode['multiQuery'],
     async query<T = AnyDocument>(indexName: string, params: QueryParams): Promise<QueryResult<T>> {
-      return trackOp(indexName, () =>
+      const cache: QueryEmbeddings | undefined = params.vector?.text === undefined ? undefined : new Map()
+      return trackOp(indexName, outside =>
         readFollowingTheName(
           names,
           indexName,
-          name => queryCluster<T>(readDeps, name, params, indexName),
+          name => queryCluster<T>(readDeps, name, params, indexName, outside, cache),
           answer => leftOutAPartition(answer.coverage),
         ),
       )

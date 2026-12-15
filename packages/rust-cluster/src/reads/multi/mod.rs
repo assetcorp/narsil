@@ -6,13 +6,15 @@ mod stats;
 
 use super::{ReadDeps, query_conversion::local_params_to_wire};
 use crate::constants::{MAX_MULTI_CANDIDATES, SEARCH_CONTEXT_KEEP_ALIVE_MS};
-use crate::data::{DataNodeConfig, blocking::off_executor};
+use crate::data::blocking::off_executor;
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::query::{dfs_stats::StatsAnswer, wire_query::WireQuery};
 use exchange::{Address, Budget, Source};
-use narsil::partitions::RemoteDocuments;
+use narsil::partitions::{QueryEmbeddings, RemoteDocuments};
 use narsil::{Map, MergedResult, MultiQuery, Ranking, ScoringMode, Value};
 pub(crate) use placement::check_space;
+mod settings;
+pub(crate) use settings::SearchSettings;
 use std::collections::{BTreeMap, HashSet};
 use std::future::Future;
 use std::sync::{
@@ -20,11 +22,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use tokio::sync::OwnedSemaphorePermit;
-
-pub(crate) struct SearchSettings {
-    pub data: DataNodeConfig,
-    pub spaces: BTreeMap<(String, String), String>,
-}
 
 struct Target {
     params: WireQuery,
@@ -68,6 +65,8 @@ fn retryable(error: &ClusterError) -> bool {
 }
 
 struct Admission {
+    identities: Vec<String>,
+    embeddings: Arc<QueryEmbeddings>,
     cancel: Arc<AtomicBool>,
     permit: Arc<OwnedSemaphorePermit>,
 }
@@ -80,7 +79,6 @@ impl Drop for Admission {
 pub(crate) async fn merged<F, Fut>(
     deps: &Arc<ReadDeps>,
     request: &MultiQuery,
-    settings: impl Fn() -> SearchSettings,
     retry: F,
     permit: Arc<OwnedSemaphorePermit>,
 ) -> ClusterResult<MergedResult>
@@ -88,7 +86,9 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = ClusterResult<()>>,
 {
-    let admission = Admission {
+    let mut admission = Admission {
+        identities: Vec::with_capacity(request.searches.len()),
+        embeddings: Arc::default(),
         cancel: Arc::new(AtomicBool::new(false)),
         permit,
     };
@@ -100,10 +100,10 @@ where
             "Merged searches require distinct indexes",
         ));
     }
-    match attempt(deps, request, settings(), &admission, &mut budget, false).await {
+    match attempt(deps, request, &mut admission, &mut budget, false).await {
         Err(error) if retryable(&error) => {
             retry().await?;
-            attempt(deps, request, settings(), &admission, &mut budget, true).await
+            attempt(deps, request, &mut admission, &mut budget, true).await
         }
         other => other,
     }
@@ -127,12 +127,11 @@ async fn open(
 async fn attempt(
     deps: &Arc<ReadDeps>,
     request: &MultiQuery,
-    settings: SearchSettings,
-    admission: &Admission,
+    admission: &mut Admission,
     budget: &mut Budget,
     retry: bool,
 ) -> ClusterResult<MergedResult> {
-    let (plan, routes) = placement::prepare(deps, request, settings, admission, retry).await?;
+    let (plan, routes) = placement::prepare(deps, request, admission, retry).await?;
     if !retry {
         budget.work = plan.work_limit();
     }
@@ -234,6 +233,15 @@ async fn attempt(
         Ok::<_, ClusterError>((page, remote))
     })
     .await??;
+    if merge.rerank.is_some() {
+        for target in &targets {
+            if let Some(first) = target.sources.first() {
+                let address = &first.address;
+                super::embedding::require_current_index(deps, &address.index, &address.uuid)
+                    .await?;
+            }
+        }
+    }
     for (i, target) in targets.iter().enumerate() {
         ranking::fetch_page(
             target,

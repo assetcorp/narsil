@@ -8,7 +8,6 @@ use crate::config::validate_doc_id;
 use crate::error::Result;
 use crate::value::Map;
 
-/// Resolves the ID of one insert as the engine resolves it, then runs every `before_insert` hook on the document.
 pub(crate) fn before_insert(
     plugins: &PluginRegistry,
     index_name: &str,
@@ -23,8 +22,6 @@ pub(crate) fn before_insert(
     Ok(id)
 }
 
-/// The documents of a batch insert that passed every `before_insert` hook, each with the ID that its hooks saw, and
-/// a copy of each for the `after_insert` hooks.
 pub(crate) struct HookedInserts {
     pub(crate) documents: Vec<Map>,
     pub(crate) ids: Vec<Option<String>>,
@@ -32,7 +29,6 @@ pub(crate) struct HookedInserts {
     pub(crate) failed: Vec<BatchFailure>,
 }
 
-/// Runs every `before_insert` hook on each document of a batch, setting aside each document that a hook refuses.
 pub(crate) fn before_insert_batch(
     plugins: &PluginRegistry,
     index_name: &str,
@@ -62,8 +58,6 @@ pub(crate) fn before_insert_batch(
     hooked
 }
 
-/// Runs every `after_insert` hook on each document that the batch wrote, and adds the documents that a hook
-/// refused to the batch's failures.
 pub(crate) fn after_insert_batch(
     plugins: &PluginRegistry,
     index_name: &str,
@@ -82,8 +76,6 @@ pub(crate) fn after_insert_batch(
     add_refusals(failed, result);
 }
 
-/// Runs every `before_update` hook on the document that replaces `doc_id`, after the checks that come first in
-/// every Narsil engine, and returns the document that the index holds now, or an empty map where it holds none.
 pub(crate) fn before_update(
     engine: &EngineInner,
     index: &str,
@@ -101,7 +93,6 @@ pub(crate) fn before_update(
     Ok(old)
 }
 
-/// Runs every `before_remove` hook on `doc_id`, after the ID check that comes first in every Narsil engine.
 pub(crate) fn before_remove(
     plugins: &PluginRegistry,
     index_name: &str,
@@ -113,7 +104,6 @@ pub(crate) fn before_remove(
     })
 }
 
-/// Moves each refusal of `failed` ahead of the failures that the batch reports, so that the result lists every refusal.
 pub(crate) fn add_refusals(failed: Vec<BatchFailure>, result: &mut BatchResult) {
     let mut refused = failed;
     refused.append(&mut result.failed);

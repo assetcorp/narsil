@@ -12,11 +12,6 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/persist"
 )
 
-// Narsil is one search engine instance that holds named indexes in this
-// process. Every method is safe to call from many goroutines at once: a
-// query reads while a write to the same index proceeds, and writes to one
-// index apply in the order that they arrive. Create one with New and release
-// it with Shutdown.
 type Narsil struct {
 	config      model.Config
 	idGenerator func() string
@@ -53,10 +48,6 @@ type Narsil struct {
 	suggestions   *suggestionsRuntime
 }
 
-// New returns an engine built from config. With durability configured, New
-// opens the write-ahead log directory or the persistence adapter and loads
-// every index saved there before it returns, so the first call after New
-// sees them. The context bounds that loading.
 func New(ctx context.Context, config Config) (*Narsil, error) {
 	config.VectorSpaces = maps.Clone(config.VectorSpaces)
 	for name, fields := range config.VectorSpaces {
@@ -139,12 +130,6 @@ func (n *Narsil) leave(generation uint64) {
 	}
 }
 
-// Shutdown stops the engine: it refuses new calls with CodeInstanceShutDown,
-// waits for calls already in progress, flushes and closes durable storage,
-// stops the query workers, and shuts down every adapter that implements
-// AdapterShutdown. When ctx ends first, Shutdown returns the context error
-// and the engine finishes closing in the background. A second call returns
-// nil at once.
 func (n *Narsil) Shutdown(ctx context.Context) error {
 	first := false
 	n.shutdown.Do(func() {
@@ -255,9 +240,12 @@ func (n *Narsil) install(entry *indexEntry) {
 	n.indexes[entry.name] = entry
 	slot, found := n.slots[entry.name]
 	if !found {
-		n.slots[entry.name] = newSlot(entry.name, slotOpen)
+		slot = newSlot(entry.name, slotOpen)
+		n.transferEmbedding(slot, entry)
+		n.slots[entry.name] = slot
 		return
 	}
+	n.transferEmbedding(slot, entry)
 	slot.mu.Lock()
 	slot.identity = generateDocumentID()
 	slot.state = slotOpen

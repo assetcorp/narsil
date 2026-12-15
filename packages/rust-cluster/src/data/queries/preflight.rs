@@ -26,6 +26,8 @@ pub(super) async fn answer_preflight(
         analysis_generation,
         ..
     } = wire_params(fields.get("params"), None)?;
+    let index_uuid = super::payload::index_uuid(&fields)?;
+    super::refusal::require_matching_index(deps, &index_name, index_uuid.as_deref())?;
     refuse_unserved_read(
         &deps.view,
         deps.node_id,
@@ -35,6 +37,7 @@ pub(super) async fn answer_preflight(
     )
     .await?;
     let confinement = PartitionQuery {
+        index_uuid,
         partition_ids,
         index_bm25,
         ..PartitionQuery::default()

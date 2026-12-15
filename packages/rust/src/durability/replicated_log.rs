@@ -12,14 +12,12 @@ use super::marker::marker_key;
 use super::store::DurabilityStore;
 use super::store_config::DurabilityMode;
 
-/// The records of one term that follow one another in a partition's log.
 pub(crate) struct AssignedRun {
     pub(crate) first_seq_no: u64,
     pub(crate) primary_term: u64,
     pub(crate) writes: Vec<LogWrite>,
 }
 
-/// The log of one partition of a cluster copy, whose failure leaves every other log of the store working.
 pub(crate) struct ReplicatedLog<'a> {
     pub(crate) store: &'a DurabilityStore,
     pub(crate) index_name: &'a str,
@@ -27,7 +25,6 @@ pub(crate) struct ReplicatedLog<'a> {
 }
 
 impl ReplicatedLog<'_> {
-    /// Appends `runs` and returns the log that received them, which alone can confirm that they are durable.
     pub(crate) fn append(&self, runs: Vec<AssignedRun>) -> Result<Arc<PartitionLog>> {
         let inner = &self.store.inner;
         inner.require_healthy()?;
@@ -50,8 +47,6 @@ impl ReplicatedLog<'_> {
         Ok(log)
     }
 
-    /// Waits on the log that received the records, because a log that replaces it counts every earlier record as
-    /// durable whether or not the replaced one reached the disk.
     pub(crate) fn wait_durable(&self, log: &PartitionLog, seq_no: u64) -> Result<()> {
         let inner = &self.store.inner;
         inner.require_healthy()?;
@@ -68,8 +63,6 @@ impl ReplicatedLog<'_> {
             .is_ok_and(|current| Arc::ptr_eq(&current, log))
     }
 
-    /// Puts a new log in place of the partition's, numbered after `seq_no`, so that a checkpoint never meets the
-    /// failure of the one that it replaces.
     pub(crate) fn restart_after(&self, seq_no: u64, primary_term: u64) -> Result<()> {
         self.store.inner.register_log(
             self.index_name,
@@ -117,8 +110,6 @@ impl ReplicatedLog<'_> {
         )
     }
 
-    /// Removes every record of the partition's log, the commit marker first, because recovery removes the segments
-    /// of a log without a marker and refuses a marker without its segments.
     pub(crate) fn discard(&self) -> Result<()> {
         self.restart_after(0, 0)?;
         let directory = &self.store.inner.directory;

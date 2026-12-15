@@ -50,7 +50,7 @@ func (n *Narsil) embedForWrite(ctx context.Context, indexName string, entry *ind
 	working *model.Document) (*indexEntry, func(), *model.Document, error) {
 	for embeddings := 0; ; embeddings++ {
 		config := entry.config.Embedding
-		adapter, binding := entry.boundEmbedderWithBinding()
+		adapter := entry.embedding.adapter()
 		if config == nil || adapter == nil || !lacksVectors(working, config) {
 			return entry, release, working, nil
 		}
@@ -61,18 +61,15 @@ func (n *Narsil) embedForWrite(ctx context.Context, indexName string, entry *ind
 			return entry, release, working, writeAdapterKeptChanging(indexName, embeddings)
 		}
 		embedded := codec.SnapshotDocument(working)
-		used := boundAdapter{adapter: adapter, entry: entry, binding: binding}
+		used := boundAdapter{adapter: adapter, entry: entry}
 		release()
 		embedErr := embedDocument(ctx, embedded, config, adapter)
 		var err error
 		if entry, release, err = n.acquire(indexName); err != nil {
 			return nil, releasedNothing, nil, err
 		}
-		if embedErr != nil {
-			return entry, release, working, embedErr
-		}
 		if used.embedsFor(entry, config) {
-			return entry, release, embedded, nil
+			return entry, release, embedded, embedErr
 		}
 	}
 }
@@ -87,9 +84,14 @@ type chunkEmbedding struct {
 func (chunk chunkEmbedding) failLive(err error) {
 	for at := range chunk.working {
 		if chunk.live[at] {
-			chunk.refuse(at, chunk.contexts[at].DocID, err)
+			chunk.refuseEmbedding(at, err)
 		}
 	}
+}
+
+func (chunk chunkEmbedding) refuseEmbedding(at int, err error) {
+	id, _ := schema.ProvidedDocID(chunk.working[at])
+	chunk.refuse(at, id, err)
 }
 
 func (chunk chunkEmbedding) lacksVectors(config *model.EmbeddingFieldConfig) bool {
@@ -107,7 +109,7 @@ func (chunk chunkEmbedding) requireMappedVectors(entry *indexEntry, config *mode
 			continue
 		}
 		if err := requireMappedVectors(chunk.working[at], config, entry.embeddingName); err != nil {
-			chunk.refuse(at, chunk.contexts[at].DocID, err)
+			chunk.refuseEmbedding(at, err)
 		}
 	}
 }
@@ -139,7 +141,7 @@ func (chunk chunkEmbedding) adopt(embedded []*model.Document, failed map[int]err
 			continue
 		}
 		if failure, refused := failed[at]; refused {
-			chunk.refuse(at, chunk.contexts[at].DocID, failure)
+			chunk.refuseEmbedding(at, failure)
 			continue
 		}
 		chunk.working[at] = embedded[at]
@@ -160,7 +162,7 @@ func (n *Narsil) embedChunk(ctx context.Context, entry *indexEntry, release func
 		if config == nil {
 			return entry, release, nil
 		}
-		adapter, binding := entry.boundEmbedderWithBinding()
+		adapter := entry.embedding.adapter()
 		if adapter == nil {
 			chunk.requireMappedVectors(entry, config)
 			return entry, release, nil
@@ -173,7 +175,7 @@ func (n *Narsil) embedChunk(ctx context.Context, entry *indexEntry, release func
 			return entry, release, nil
 		}
 		embedded := chunk.snapshots()
-		used := boundAdapter{adapter: adapter, entry: entry, binding: binding}
+		used := boundAdapter{adapter: adapter, entry: entry}
 		indexName := entry.name
 		release()
 		failed, embedErr := embedBatch(ctx, embedded, chunk.live, config, adapter)

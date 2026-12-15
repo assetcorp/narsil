@@ -11,8 +11,6 @@ const TEMPORARY_SPOOL_DIRECTORY_PREFIX: &str = "narsil-snapshot-transfer-";
 #[cfg(unix)]
 const OWNER_ONLY_DIRECTORY_MODE: u32 = 0o700;
 
-/// The directory that holds the snapshot archives a data node sends and receives while each transfer lasts. Dropping
-/// it deletes the directory with every archive left in it.
 pub(crate) struct SpoolDirectory {
     path: PathBuf,
 }
@@ -37,9 +35,6 @@ fn create_owner_only(path: &Path, recursive: bool) -> io::Result<()> {
 }
 
 impl SpoolDirectory {
-    /// Opens `.snapshot-transfer` under the engine's durability directory, emptied of any archive that a stopped
-    /// process left behind, or a new directory under the system's temporary directory where the engine keeps no
-    /// directory. Only this process's user can open either one.
     pub(crate) fn open(durability_directory: Option<&Path>) -> ClusterResult<SpoolDirectory> {
         let Some(durability_directory) = durability_directory else {
             let path = std::env::temp_dir().join(format!(

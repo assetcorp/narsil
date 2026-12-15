@@ -14,6 +14,7 @@ import (
 type mergedEntry struct {
 	entry  *indexEntry
 	bound  queryEmbedding
+	raw    []float32
 	source index.MergeSource
 }
 
@@ -37,7 +38,7 @@ func (n *Narsil) mergeTarget(ctx context.Context, target SearchTarget, previous 
 			return mergedEntry{}, index.MultiWorkExceeded()
 		}
 	}
-	adapter, binding, err := entry.queryEmbedderFor(params)
+	adapter, err := entry.queryEmbedderFor(params)
 	if err != nil {
 		release()
 		return mergedEntry{}, err
@@ -45,6 +46,7 @@ func (n *Narsil) mergeTarget(ctx context.Context, target SearchTarget, previous 
 	entry.maintenance.Add(1)
 	release()
 	target.Query = params
+	var raw []float32
 	if adapter != nil {
 		if err := ctx.Err(); err != nil {
 			entry.maintenance.Add(-1)
@@ -53,22 +55,31 @@ func (n *Narsil) mergeTarget(ctx context.Context, target SearchTarget, previous 
 		for _, prior := range previous {
 			v := prior.source.Search.Query.Vector
 			if v != nil && v.Text == params.Vector.Text && sameEmbedder(adapter, prior.bound.adapter) {
-				copy := *params.Vector
-				copy.Value, copy.Text = prior.bound.params.Vector.Value, model.Optional[string]{}
-				params.Vector = &copy
+				raw = prior.raw
 				break
 			}
 		}
-		if params.Vector.Value == nil {
-			params, err = embedQueryText(ctx, adapter, params)
+		if raw == nil {
+			raw, err = embedQueryText(ctx, adapter, params.Vector)
 			if err != nil {
 				entry.maintenance.Add(-1)
 				return mergedEntry{}, err
 			}
+			if entry.embedding.dimensions < adapter.full {
+				raw = slices.Clone(raw)
+			}
+		}
+		params, err = resolveQueryVector(params, raw, entry.embedding.dimensions)
+		if err != nil {
+			entry.maintenance.Add(-1)
+			return mergedEntry{}, err
+		}
+		if entry.embedding.dimensions == adapter.full {
+			raw = params.Vector.Value
 		}
 	}
-	bound := queryEmbedding{boundAdapter: boundAdapter{entry: entry, adapter: adapter, binding: binding}, params: params}
-	return mergedEntry{entry: entry, bound: bound, source: index.MergeSource{
+	bound := queryEmbedding{boundAdapter: boundAdapter{entry: entry, adapter: adapter}, params: params}
+	return mergedEntry{entry: entry, bound: bound, raw: raw, source: index.MergeSource{
 		Search: target, Params: params, PhraseReady: options.PhraseReady, RestrictPins: n.plugins.hasHook(hookBeforeSearch),
 	}}, nil
 }
@@ -97,10 +108,13 @@ func (n *Narsil) bindSource(item *mergedEntry, prior []mergedEntry) error {
 	if v := s.Params.Vector; v != nil {
 		s.Space, s.HasSpace = n.config.VectorSpaces[entry.name][v.Field]
 		if cfg.Embedding != nil {
-			if _, ok := cfg.Embedding.Fields[v.Field]; ok && entry.boundEmbedder() != nil {
+			if item.bound.adapter == nil {
+				item.bound.adapter = entry.embedding.adapter()
+			}
+			if _, ok := cfg.Embedding.Fields[v.Field]; ok && item.bound.adapter != nil {
 				s.Adapter = len(prior) + 1
 				for _, p := range prior {
-					if p.source.Adapter != 0 && sameEmbedder(entry.boundEmbedder(), p.entry.boundEmbedder()) {
+					if p.source.Adapter != 0 && sameEmbedder(item.bound.adapter, p.bound.adapter) {
 						s.Adapter = p.source.Adapter
 						break
 					}

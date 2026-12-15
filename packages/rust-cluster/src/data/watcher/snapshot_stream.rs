@@ -9,7 +9,6 @@ use crate::payload::snapshot::{
     SnapshotHeader, SnapshotPart, decode_snapshot_part, decode_snapshot_start,
 };
 
-/// The snapshot part of one sync answer, which a replica writes to a spool file chunk by chunk as it arrives.
 pub(super) struct SnapshotStream {
     index_name: String,
     partition_id: u32,
@@ -266,8 +265,6 @@ impl SnapshotStream {
         self.end_seen = true;
     }
 
-    /// Returns the header and the whole archive once the answer ended, after checking that every byte arrived and
-    /// that the bytes carry the header's checksum.
     pub(super) fn finish(&mut self) -> ClusterResult<(SnapshotHeader, SpooledSnapshot)> {
         if let Some(failure) = self.failure.clone() {
             return Err(failure);

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"unicode/utf16"
@@ -134,72 +135,55 @@ func (n *Narsil) validateIndexConfig(name string, config model.IndexConfig, pars
 	return nil
 }
 
-func (n *Narsil) resolveEmbedding(config model.IndexConfig, parsed *schema.Parsed, required bool) (model.EmbeddingAdapter, string, error) {
-	if config.Embedding == nil {
-		return nil, "", nil
+func copyEmbedding(config *model.EmbeddingFieldConfig) *model.EmbeddingFieldConfig {
+	if config == nil {
+		return nil
 	}
-	fields := config.Embedding.Fields
-	if name, named := config.Embedding.Adapter.RegisteredName(); named {
-		registered, found := n.adapters.embedder(name)
-		if found {
-			if _, err := schema.ValidateEmbeddingConfig(fields, guardedEmbedder(registered), nil, parsed); err != nil {
-				return nil, name, err
-			}
-			return registered, name, nil
-		}
-		if required {
-			return nil, name, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
-				fmt.Sprintf("Embedding adapter %q is not registered on this engine", name),
-				map[string]any{"adapter": name, "available": n.adapters.embedderNames()})
-		}
-		return nil, name, nil
-	}
-	instance, _ := config.Embedding.Adapter.Instance()
-	if !required && instance == nil && n.adapters.fallback == nil {
-		return nil, "", nil
-	}
-	resolved, err := schema.ValidateEmbeddingConfig(fields, guardedEmbedder(instance), guardedEmbedder(n.adapters.fallback), parsed)
-	if err != nil {
-		return nil, "", err
-	}
-	if safe, wrapped := resolved.(safeEmbedder); wrapped {
-		return safe.adapter, "", nil
-	}
-	return resolved, "", nil
+	copied := *config
+	copied.Fields = maps.Clone(config.Fields)
+	return &copied
 }
 
 func partitionCountOf(config model.IndexConfig) int {
 	return config.Partitions.MaxPartitions.Or(schema.DefaultMaxPartitions)
 }
 
-// CreateIndex adds an empty index called name, built from config, and
-// returns once the index takes writes and, with durability configured, once
-// its settings are saved. It returns CodeIndexAlreadyExists for a name in
-// use, CodeConfigInvalid for an invalid name or setting, a schema code for
-// an invalid schema, CodeLanguageNotSupported for an unknown language, and
-// CodeEmbeddingConfigInvalid when the embedding configuration names an
-// adapter that the engine has not registered.
 func (n *Narsil) CreateIndex(ctx context.Context, name string, config IndexConfig) error {
 	return n.createIndex(ctx, name, config, nil)
 }
 
 func (n *Narsil) createIndex(ctx context.Context, name string, config IndexConfig, schemaOrder []string) error {
+	if n.stopping.Err() != nil {
+		return engineShutDown()
+	}
+	if err := validateIndexName(name); err != nil {
+		return err
+	}
+	config.Embedding = copyEmbedding(config.Embedding)
+	var instance *safeEmbedder
+	var err error
+	if config.Embedding != nil {
+		if adapter, supplied := config.Embedding.Adapter.Instance(); supplied {
+			instance, err = inspectEmbedder(adapter)
+			if err != nil {
+				return err
+			}
+		}
+	}
 	leave, err := n.enter()
 	if err != nil {
 		return err
 	}
 	defer leave()
-	if err := validateIndexName(name); err != nil {
-		return err
-	}
-	created, err := n.createUnannounced(ctx, name, config, schemaOrder)
+	created, err := n.createUnannounced(ctx, name, config, schemaOrder, instance)
 	if err != nil {
 		return err
 	}
+	created.Embedding = copyEmbedding(created.Embedding)
 	return n.plugins.index(ctx, hookOnIndexCreate, &model.IndexContext{IndexName: name, Config: created})
 }
 
-func (n *Narsil) createUnannounced(ctx context.Context, name string, config IndexConfig, schemaOrder []string) (
+func (n *Narsil) createUnannounced(ctx context.Context, name string, config IndexConfig, schemaOrder []string, instance *safeEmbedder) (
 	model.IndexConfig, error) {
 	unlock := n.names.lock(name)
 	defer unlock()
@@ -207,7 +191,7 @@ func (n *Narsil) createUnannounced(ctx context.Context, name string, config Inde
 		return model.IndexConfig{}, narsilerr.New(narsilerr.CodeIndexAlreadyExists, `Index "`+name+`" already exists`,
 			map[string]any{"indexName": name})
 	}
-	entry, err := n.prepareEntry(name, config, true, schemaOrder)
+	entry, err := n.prepareEntry(name, config, instance, schemaOrder)
 	if err != nil {
 		return model.IndexConfig{}, err
 	}
@@ -232,23 +216,17 @@ func (n *Narsil) createUnannounced(ctx context.Context, name string, config Inde
 	return entry.currentConfig(), nil
 }
 
-func (n *Narsil) prepareEntry(name string, config model.IndexConfig, creating bool, schemaOrder []string) (
+func (n *Narsil) prepareEntry(name string, config model.IndexConfig, instance *safeEmbedder, schemaOrder []string) (
 	*indexEntry, error) {
 	parsed, err := schema.Parse(config.Schema)
 	if err != nil {
 		return nil, err
 	}
 	parsed = parsed.InFieldOrder(schemaOrder)
-	if creating {
-		if err := parsed.RequireCreatable(); err != nil {
-			return nil, err
-		}
-	}
-	if err := n.validateIndexConfig(name, config, parsed); err != nil {
+	if err := parsed.RequireCreatable(); err != nil {
 		return nil, err
 	}
-	embedder, embeddingName, err := n.resolveEmbedding(config, parsed, creating)
-	if err != nil {
+	if err := n.validateIndexConfig(name, config, parsed); err != nil {
 		return nil, err
 	}
 	if len(config.Required) > 0 {
@@ -260,15 +238,13 @@ func (n *Narsil) prepareEntry(name string, config model.IndexConfig, creating bo
 		config.Language = defaultLanguage
 	}
 	entry, err := n.buildEntry(buildRequest{name: name, config: config, parsed: parsed, partitions: partitionCountOf(config),
-		strictWords: creating, embedder: embedder, embeddingName: embeddingName})
+		creating: true, instance: instance})
 	if err != nil {
 		return nil, err
 	}
-	if creating {
-		if _, err := indexconfig.Encode(entry.configurationFields()); err != nil {
-			entry.dispose()
-			return nil, err
-		}
+	if _, err := indexconfig.Encode(entry.configurationFields()); err != nil {
+		entry.dispose()
+		return nil, err
 	}
 	return entry, nil
 }

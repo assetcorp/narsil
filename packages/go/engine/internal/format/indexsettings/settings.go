@@ -6,6 +6,7 @@ import (
 	"github.com/assetcorp/narsil/packages/go/engine/internal/codec"
 	"github.com/assetcorp/narsil/packages/go/engine/internal/format/form"
 	"github.com/assetcorp/narsil/packages/go/engine/internal/model"
+	"github.com/assetcorp/narsil/packages/go/engine/internal/narsilerr"
 )
 
 type Reject func(message string) error
@@ -32,8 +33,9 @@ type EmbeddingSource struct {
 }
 
 type Embedding struct {
-	Adapter model.Optional[string]
-	Fields  map[string]EmbeddingSource
+	Adapter    model.Optional[string]
+	Fields     map[string]EmbeddingSource
+	Dimensions model.Optional[uint32]
 }
 
 func lenientPair(record map[string]any) BM25Pair {
@@ -214,6 +216,14 @@ func ReadEmbedding(value any, reject Reject) (Embedding, bool, error) {
 		return Embedding{}, false, reject("embedding must be an object")
 	}
 	embedding := Embedding{}
+	if raw, has := record["dimensions"]; has {
+		count, valid := AsPositive(raw, math.MaxUint32)
+		if !valid {
+			return Embedding{}, false, narsilerr.New(narsilerr.CodeEmbeddingConfigInvalid,
+				"Embedding dimensions must be a positive 32-bit integer", nil)
+		}
+		embedding.Dimensions = model.Some(uint32(count))
+	}
 	if rawAdapter, has := record["adapter"]; has {
 		adapter, isText := rawAdapter.(string)
 		if isText {
@@ -257,5 +267,6 @@ func (embedding Embedding) Value() codec.OrderedMap {
 		}
 	}
 	Put(&entries, "fields", fields)
+	PutOptional(&entries, "dimensions", embedding.Dimensions, Number[uint32])
 	return entries
 }

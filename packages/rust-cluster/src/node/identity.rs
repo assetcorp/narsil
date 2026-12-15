@@ -13,11 +13,6 @@ const UUID_TEXT_LENGTH: usize = 36;
 const UUID_VERSION_SEVEN: u8 = 0x70;
 const UUID_VARIANT: u8 = 0x80;
 
-/// Returns a new node id, a UUID version 7 in lowercase text, which is the id that TypeScript generates.
-///
-/// # Errors
-///
-/// Fails with `INTERNAL_ERROR` where the system offers no random bytes.
 pub fn generate_node_id() -> ClusterResult<String> {
     let mut bytes = [0u8; UUID_BYTES];
     getrandom::fill(&mut bytes).map_err(|error| {
@@ -104,14 +99,6 @@ fn store_new_node_id(directory: &Path, file: &Path) -> ClusterResult<String> {
     Ok(node_id)
 }
 
-/// Returns the id that this node joins under: `explicit` where the caller gives one, the id stored in
-/// `.narsil-node-id` under `directory` where that file exists, and otherwise a new id, which the node stores in
-/// that file so that a restart keeps it.
-///
-/// # Errors
-///
-/// Fails with `CONFIG_INVALID` where `explicit` is empty or where the file holds anything other than an id that a
-/// node wrote, and with `PERSISTENCE_SAVE_FAILED` where the node cannot read or write the file.
 pub fn resolve_node_id(explicit: Option<&str>, directory: Option<&Path>) -> ClusterResult<String> {
     if let Some(node_id) = explicit {
         if node_id.is_empty() {

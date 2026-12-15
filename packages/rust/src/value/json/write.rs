@@ -82,8 +82,6 @@ fn write_value_json(out: &mut String, value: &Value, tagged: bool) {
     }
 }
 
-/// Writes `value` as JSON text, with a `$date`, `$bytes`, `$number`, or `$object` tag for each value that JSON has
-/// no type for, as a Narsil document export writes it.
 pub fn write_json(value: &Value) -> String {
     let mut out = String::new();
     write_value_json(&mut out, value, true);

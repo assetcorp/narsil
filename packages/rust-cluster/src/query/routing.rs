@@ -28,7 +28,7 @@ use crate::error::{ClusterError, ClusterResult, codes};
 use crate::reads::list::require_within_result_window;
 use crate::reads::preflight::routed_for_versions;
 use crate::reads::query_conversion::DistributedFacets;
-use crate::reads::{ReadDeps, live_allocation_once};
+use crate::reads::{PreparedEmbedding, ReadDeps, live_allocation_once};
 
 pub(crate) struct QueryRouting {
     pub(crate) deps: Arc<ReadDeps>,
@@ -59,13 +59,19 @@ pub(crate) struct ShardFacets {
 }
 
 pub(crate) async fn distributed_query(
-    index_name: &str,
-    params: &WireQuery,
+    table: &crate::allocator::Table,
+    mut params: WireQuery,
+    embedded: Option<&PreparedEmbedding>,
     routing_deps: &QueryRouting,
     config: &DistributedQueryConfig,
 ) -> ClusterResult<DistributedResult> {
     let deps = &routing_deps.deps;
+    let index_name = table.index_name.as_str();
     let binding = query_binding(&params.to_local());
+    if let (Some(value), Some(clause)) = (embedded, params.vector.as_mut()) {
+        clause.query.value = Some(value.vector.clone());
+        clause.query.text = None;
+    }
     let signature = sort_signature(params.sort_fields())?;
     let cursor = match &params.search_after {
         Some(search_after) => Some(decode_cursor(
@@ -76,6 +82,15 @@ pub(crate) async fn distributed_query(
         )?),
         None => None,
     };
+    if embedded.is_some()
+        && let Some(decoded) = &cursor
+    {
+        params.search_after = Some(encode_cursor(CoordinatedCursor {
+            binding: query_binding(&params.to_local()),
+            ..decoded.clone()
+        }));
+    }
+    let params = &params;
     require_within_result_window(params.limit, params.offset)?;
     let has_facets = params
         .facets
@@ -89,25 +104,18 @@ pub(crate) async fn distributed_query(
         shard_size: has_facets.then(|| oversampled_shard_size(facet_size)),
         size: facet_size,
     };
-    let Some(table) = deps.view.read(index_name).await? else {
-        return Err(ClusterError::new(
-            codes::QUERY_ROUTING_FAILED,
-            format!("No allocation table found for index '{index_name}'"),
-        )
-        .with_detail("indexName", Value::from(index_name)));
-    };
-    if table.assignments.is_empty() {
-        return Ok(DistributedResult::default());
-    }
     let selector = QueryKeyedSelector::new(&binding);
     let carries_bm25 = routing_deps.carries_bm25;
     let term = params.term.as_deref();
-    let routed = routed_for_versions(deps, index_name, &table, carries_bm25, term).await?;
+    let routed = routed_for_versions(deps, index_name, table, carries_bm25, term).await?;
     let mut routing = select_replicas_for_query(&routed, &selector);
     let mut total_partitions = table.assignments.len();
     if !routing.unavailable_partitions.is_empty()
         && let Some(live) = live_allocation_once(deps, index_name).await
     {
+        if let Some(embedding) = embedded {
+            embedding.check(&live)?;
+        }
         let routed = routed_for_versions(deps, index_name, &live, carries_bm25, term).await?;
         routing = select_replicas_for_query(&routed, &selector);
         total_partitions = live.assignments.len();
@@ -141,6 +149,10 @@ pub(crate) async fn distributed_query(
         .with_detail("indexName", Value::from(index_name)));
     }
     let run = FanOutRun {
+        index_uuid: match embedded {
+            Some(embedding) => embedding.index_uuid.clone(),
+            None => crate::reads::query_uuid(deps, table).await?,
+        },
         index_name,
         params,
         binding: &binding,
@@ -166,6 +178,7 @@ pub(crate) async fn distributed_query(
 }
 
 pub(crate) struct FanOutRun<'a> {
+    pub(crate) index_uuid: String,
     pub(crate) index_name: &'a str,
     pub(crate) params: &'a WireQuery,
     pub(crate) binding: &'a str,
@@ -221,6 +234,7 @@ async fn execute_single_fan_out(
     let mut outcomes = fan_out_search(
         deps,
         SearchFanOut {
+            index_uuid: &run.index_uuid,
             index_name: run.index_name,
             params: search_params.to_value(),
             global_stats: global_stats.as_ref().map(|stats| stats.to_value()),

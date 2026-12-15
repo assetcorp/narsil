@@ -24,8 +24,6 @@ SERVER_TIME_RESOLUTIONS = (FLOATING_MS, INTEGER_MS, NOT_AVAILABLE)
 
 
 class EngineError(RuntimeError):
-    """An engine driver could not complete a benchmark operation."""
-
     def __init__(self, message: str, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -33,11 +31,6 @@ class EngineError(RuntimeError):
 
 @dataclass(frozen=True)
 class ServerTimeSource:
-    """How an engine reports a server-side query time, advertised by each driver so the
-    reporter can disclose the headline latency's provenance uniformly. `resolution`
-    is one of SERVER_TIME_RESOLUTIONS; NOT_AVAILABLE means the engine exposes no
-    server-side query time and only the client round-trip is recorded."""
-
     source: str
     resolution: str
 
@@ -46,13 +39,6 @@ SERVER_TIME_UNAVAILABLE = ServerTimeSource(source="client round-trip only", reso
 
 
 def coerce_server_ms(value: object, scale: float = 1.0) -> float | None:
-    """Turn an engine's raw server-time field into milliseconds, or None when the
-    engine did not report one. A missing, non-numeric, non-finite, or negative
-    value degrades to None (recorded as not-available) so a malformed field never
-    crashes a run and is never mistaken for a real 0 ms. `scale` converts the
-    engine's unit to milliseconds (for example 1000.0 for a value reported in
-    seconds)."""
-
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     millis = float(value) * scale
@@ -82,12 +68,6 @@ class ImportResult:
 
 @dataclass(frozen=True)
 class VectorIndexParams:
-    """Build-time vector-index settings. `dims`, `metric`, and the HNSW build
-    parameters are held identical across every engine. `profile` selects how each
-    engine stores its vectors: EQUAL_PRECISION keeps every engine at full float so
-    the comparison isolates the index, while BEST_CONFIG lets each engine apply the
-    production quantization that its vendor recommends, which differs by engine on purpose."""
-
     dims: int
     metric: str
     m: int
@@ -97,9 +77,6 @@ class VectorIndexParams:
 
 @dataclass(frozen=True)
 class VectorDoc:
-    """One corpus document carrying both its text (for the keyword side
-    that each engine runs in hybrid) and the shared precomputed dense vector every engine indexes."""
-
     doc_id: str
     text: str
     vector: np.ndarray

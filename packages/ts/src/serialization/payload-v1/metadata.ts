@@ -30,7 +30,7 @@ interface RawMetadataPayload extends RawSyncMetadata, RawAnalysisMetadata {
   created_at: number
   engine_version: string
   vector_fields?: Record<string, { dimension: number; metric: string; quantization: string }>
-  embedding?: { adapter?: string; fields: Record<string, string | string[]> }
+  embedding?: IndexMetadata['embedding']
   surface_forms_enabled?: boolean
   analysis_revision?: string
   array_position_gap?: unknown
@@ -74,10 +74,7 @@ function metadataToWire(meta: IndexMetadata): RawMetadataPayload {
     wire.saved_bytes = meta.savedBytes
   }
   if (meta.embedding) {
-    wire.embedding =
-      meta.embedding.adapter !== undefined
-        ? { adapter: meta.embedding.adapter, fields: meta.embedding.fields }
-        : { fields: meta.embedding.fields }
+    wire.embedding = meta.embedding
   }
   if (meta.surfaceForms !== undefined) {
     wire.surface_forms_enabled = meta.surfaceForms
@@ -190,6 +187,7 @@ function wireToMetadata(raw: RawMetadataPayload): IndexMetadata {
       typeof raw.embedding.adapter === 'string'
         ? { adapter: raw.embedding.adapter, fields: raw.embedding.fields }
         : { fields: raw.embedding.fields }
+    if (raw.embedding.dimensions !== undefined) meta.embedding.dimensions = raw.embedding.dimensions
   }
   if (typeof raw.surface_forms_enabled === 'boolean') {
     meta.surfaceForms = raw.surface_forms_enabled

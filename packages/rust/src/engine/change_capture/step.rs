@@ -41,8 +41,6 @@ impl Following {
         }
     }
 
-    /// Moves the cursor of `partition` back to `seq_no`, so that the next read of the partition returns the entries
-    /// above it again, and leaves a cursor at or below `seq_no` as it stands.
     pub(super) fn rewind(&mut self, partition: usize, seq_no: u64) {
         if let Some(cursor) = self.cursors.get_mut(partition)
             && seq_no < cursor.position()

@@ -20,8 +20,6 @@ pub(crate) const MAX_M: u32 = 512;
 pub(crate) const MAX_PARTITIONS: u64 = 65_536;
 pub(crate) const DEFAULT_MAX_PARTITIONS: u64 = 1;
 
-/// Returns the `maxPartitions` that a stored index loads under: the stored count, or 65,536 where an earlier
-/// release stored more.
 pub(crate) fn stored_max_partitions(count: Option<u64>) -> Option<u64> {
     count.map(|count| count.min(MAX_PARTITIONS))
 }
@@ -30,13 +28,6 @@ fn invalid(message: impl Into<String>) -> NarsilError {
     NarsilError::new(ErrorCode::CONFIG_INVALID, message.into())
 }
 
-/// Checks `name` against the characters and length that every Narsil engine accepts for an index name.
-///
-/// # Errors
-///
-/// Fails with `CONFIG_INVALID` for an empty name, a name longer than 255 UTF-16 code units, a name that starts with
-/// a character other than a letter or a digit, holds a character other than a letter, a digit, `.`, `_`, or `-`,
-/// or holds `..`.
 pub fn validate_index_name(name: &str) -> Result<()> {
     if name.is_empty() {
         return Err(
@@ -72,7 +63,6 @@ pub fn validate_index_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Raises `DOC_VALIDATION_FAILED` for a document ID that no Narsil engine can store.
 pub(crate) fn validate_doc_id(doc_id: &str) -> Result<()> {
     let failed = |message: String| {
         NarsilError::new(ErrorCode::DOC_VALIDATION_FAILED, message)
@@ -241,7 +231,6 @@ fn require_bm25_pair(label: &str, pair: &Bm25FieldParams, settable: bool) -> Res
     require_bm25_value(&format!("{label}.b"), pair.b, MAX_BM25_B, settable)
 }
 
-/// Checks BM25 parameters, raising `unknown_field_code` for a field name that is no text field of the schema.
 pub(crate) fn validate_bm25_params(
     params: &Bm25Params,
     schema: &CompiledSchema,

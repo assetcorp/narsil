@@ -1134,6 +1134,7 @@ HighlightConfig {
   globalStats:    GlobalStatistics or absent   (present under DFS scoring)
   facetShardSize: uint32 or absent             (the oversampled bucket count the coordinator set)
   keepAliveMs:    uint32 or absent             (present when the coordinator will fetch from a search context)
+  indexUuid:      string or absent             (the identity of the index that the coordinator's allocation table names)
 }
 ```
 
@@ -1347,6 +1348,7 @@ The node completes the prefix from the named partitions alone. The coordinator m
   indexName:    string
   partitionIds: List<uint32>
   params:       QueryParams
+  indexUuid:    string or absent   (the identity of the index that the coordinator's allocation table names)
 }
 ```
 
@@ -1360,6 +1362,8 @@ The node completes the prefix from the named partitions alone. The coordinator m
 ```
 
 The node counts matches in the named partitions alone, and the coordinator sums the counts. The count, list, suggest, and preflight operations fail rather than answer partially: a named partition with no `ACTIVE` copy, or a node that fails or times out, fails the whole operation, because each returns a figure a missing partition would silently falsify.
+
+A coordinator must set `indexUuid` in every `query.search` and `query.preflight`, because the query that it sends can carry a vector that it embedded and shortened for that index alone. A node that holds a named partition under an `indexUuid` other than the one the request carries must refuse the whole request with `INDEX_NOT_FOUND`, as a replication entry is refused in [replication.forward](#replicationforward), because the name now belongs to another index. Where the request carries no `indexUuid`, the node skips this check, so that a coordinator from before this member keeps working. A coordinator that receives this refusal from any node must fail the whole search or preflight with `INDEX_NOT_FOUND`, and must not return the results of the other nodes, since they answer for an index that the caller's request no longer names. A caller that retries reaches the index that the name holds now.
 
 ---
 

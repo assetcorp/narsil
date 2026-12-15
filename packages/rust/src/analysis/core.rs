@@ -76,7 +76,6 @@ pub(crate) fn with_core_analyser<T>(
     with_analyser(|analyser| work(analyser.handle))
 }
 
-/// The stop words that the native core tests each token against.
 pub(crate) struct CoreStopWords {
     handle: *mut ffi::narsil_stop_word_set,
 }

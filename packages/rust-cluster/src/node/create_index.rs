@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use narsil::{
-    AdapterSetting, IndexConfig, Map, Narsil, NarsilConfig, PartitionConfig,
-    QuerySuggestionsSource, StopWordsSetting, TokenizerSetting, Value, encode_msgpack,
+    IndexConfig, Map, PartitionConfig, QuerySuggestionsSource, StopWordsSetting, TokenizerSetting,
+    Value, encode_msgpack,
 };
 
 use super::handle::ClusterNode;
@@ -22,15 +22,10 @@ use crate::data::synonym_set::{
 use crate::error::{ClusterError, ClusterResult, codes};
 use crate::version::reaches_version;
 
-/// How a cluster spreads a new index across its nodes, and how long the create waits for the index to serve.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CreateIndexOptions {
-    /// The number of partitions, 5 by default and from 1 to 65,536.
     pub partition_count: Option<u32>,
-    /// The number of replicas of each partition beside its primary, 1 by default and from 0 to 255.
     pub replication_factor: Option<u32>,
-    /// How many milliseconds the create waits for every partition to serve, 30,000 by default, where 0 returns as
-    /// soon as the index is recorded.
     pub wait_for_serving_ms: Option<u64>,
 }
 
@@ -80,27 +75,10 @@ fn without_registered_names(mut config: IndexConfig) -> IndexConfig {
         config.stop_words = None;
         named = true;
     }
-    let names_adapter = config
-        .embedding
-        .as_ref()
-        .is_some_and(|embedding| matches!(embedding.adapter, Some(AdapterSetting::Named(_))));
-    if names_adapter {
-        config.embedding = None;
-    }
     if named {
         config.synonyms = None;
     }
     config
-}
-
-fn canonical_schema_without_engine(index_name: &str, config: IndexConfig) -> ClusterResult<Value> {
-    let engine = Narsil::open(NarsilConfig::default())?;
-    let created = engine
-        .create_index(index_name, without_registered_names(config))
-        .and_then(|()| engine.get_stats(index_name))
-        .map(|stats| stats.schema);
-    let _ = engine.shutdown();
-    Ok(created?)
 }
 
 fn constraints() -> Value {
@@ -191,7 +169,17 @@ impl ClusterNode {
             }
             None => {
                 let name = index.index_name.to_string();
-                off_executor(move || canonical_schema_without_engine(&name, config)).await?
+                let engine = self.inner.multi.settings.engine.clone();
+                off_executor(move || {
+                    narsil::partitions::ClusterIndex::new(
+                        &engine,
+                        &name,
+                        without_registered_names(config),
+                    )
+                    .map(|index| index.schema())
+                    .map_err(ClusterError::from)
+                })
+                .await?
             }
         }
     }
@@ -359,25 +347,6 @@ impl ClusterNode {
         Ok(())
     }
 
-    /// Creates an index across the cluster: records its metadata and schema, creates the local copy on a node with
-    /// the `data` role, and returns once the controller brings every partition into service or the wait in
-    /// `options` passes.
-    ///
-    /// The node stores a tokenizer, a stop word set, and an embedding adapter by their registered names, and stores
-    /// a synonym set in chunks beside the metadata. Where the local copy cannot be created, the node withdraws the
-    /// metadata, the schema, and the synonym set that it wrote. A node without the `data` role checks the settings
-    /// in a short-lived in-memory engine that holds no registered names, so a data node that cannot resolve a name
-    /// refuses its copy later.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a name that starts with `narsil-generation-`, for a partition count outside
-    /// 1 to 65,536, for a replication factor above 255, and for a tokenizer, stop word function, or embedding
-    /// adapter given as code, with `CONTROLLER_METADATA_INVALID` for a name that the cluster cannot store, with
-    /// `INDEX_ORPHANED` where this node keeps an orphaned copy under that name, with `BM25_NOT_READY` where the index
-    /// sets per-field BM25 parameters while a registered node runs a specification version below 1.1, with
-    /// `INDEX_ALREADY_EXISTS` where the cluster holds that name, with the engine's error for a schema or a setting
-    /// that it refuses, and with `NODE_NOT_JOINED` after shutdown.
     pub async fn create_index(
         &self,
         index_name: &str,

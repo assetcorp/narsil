@@ -70,6 +70,7 @@ function embeddingFits(entry: WriteEntry, embedding: WriteEmbedding | null): boo
   return (
     embedding !== null &&
     embedding.adapter === entry.embeddingAdapter &&
+    embedding.dimensions === embeddingConfig.dimensions &&
     sameMapping(embedding.mapping, embeddingConfig.fields)
   )
 }
@@ -84,7 +85,7 @@ export function embeddingOfDocuments(
     const embedded = embedding.fields.get(document as Record<string, unknown>)
     if (embedded !== undefined) fields.set(document as Record<string, unknown>, embedded)
   }
-  return { adapter: embedding.adapter, mapping: embedding.mapping, fields }
+  return { ...embedding, fields }
 }
 
 function writable(preparations: WritePreparation[]): WritePreparation[] {
@@ -140,7 +141,12 @@ async function embedWith(
     return { embedding: null, called: false, documentFailures }
   }
   const fields: WriteEmbedding['fields'] = new Map()
-  const embedding: WriteEmbedding = { adapter, mapping: embeddingConfig.fields, fields }
+  const embedding: WriteEmbedding = {
+    adapter,
+    dimensions: embeddingConfig.dimensions,
+    mapping: embeddingConfig.fields,
+    fields,
+  }
   const documents = embeddable.map(preparation => preparation.document as Record<string, unknown>)
   if (!lacksMappedVectors(documents, embeddingConfig)) return { embedding, called: false, documentFailures }
   for (let chunkStart = 0; chunkStart < embeddable.length; chunkStart += BATCH_CHUNK_SIZE) {

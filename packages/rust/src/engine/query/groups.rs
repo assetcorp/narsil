@@ -9,14 +9,11 @@ use crate::keyword::expansion::{ExpansionSources, PartialWordRequest};
 use crate::search::phrase::AnalysedPhrase;
 use crate::search::query::{FoldedQueryTerm, GroupMember, TermGroup};
 
-/// The last word of a query, as an index token and as the query wrote it, which a prefix search completes.
 pub(crate) struct PrefixWord {
     pub(crate) token: String,
     pub(crate) written: String,
 }
 
-/// How a query widens its words in every partition: the last word that it completes, and the words that it looks
-/// for inside longer words of its partial-word fields.
 #[derive(Default)]
 pub(crate) struct WordExpansion {
     pub(crate) prefix: Option<PrefixWord>,
@@ -26,7 +23,6 @@ pub(crate) struct WordExpansion {
     pub(crate) folding: Option<FoldedWords>,
 }
 
-/// What a query asks of its words, which [`plan_word_expansion`] turns into a [`WordExpansion`].
 pub(crate) struct ExpansionInputs<'a> {
     pub(crate) words: &'a str,
     pub(crate) tokens: &'a [(String, u32)],
@@ -39,7 +35,6 @@ pub(crate) struct ExpansionInputs<'a> {
     pub(crate) phrases: &'a [AnalysedPhrase],
 }
 
-/// Returns the first unstemmed word at each position of `text`, after stop word removal.
 fn written_words_by_position(analyser: &Analyser, text: &str) -> Result<HashMap<u32, String>> {
     let options = TokenOptions {
         stem: false,
@@ -85,7 +80,6 @@ fn partial_word_requests(
         .collect()
 }
 
-/// Decides how a query widens its words, from the words-only text of its term.
 pub(crate) fn plan_word_expansion(
     analyser: &Analyser,
     inputs: ExpansionInputs<'_>,
@@ -203,8 +197,6 @@ fn add_partial_words(group: &mut TermGroup, added: Vec<(String, f64)>) {
     }
 }
 
-/// The term groups of one partition, with the partial-word fields that their factors apply to, the terms that
-/// folded matching widens, and the phrases with the variants of each position where folding found any.
 pub(crate) struct PartitionGroups {
     pub(crate) groups: Vec<TermGroup>,
     pub(crate) partial_fields: Vec<String>,
@@ -229,9 +221,6 @@ fn partial_additions(
     }
 }
 
-/// Returns the term groups of one partition: the completions of the last word where the query asks for a prefix
-/// search, the longer words that hold a query word where it asks for partial words, and, in an index that folds,
-/// the variants of each term and phrase word.
 pub(crate) fn resolve_term_groups(
     snapshot: &PartitionSnapshot,
     expansion: &WordExpansion,

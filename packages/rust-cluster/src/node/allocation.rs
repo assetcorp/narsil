@@ -83,12 +83,6 @@ fn controller_answer(
 }
 
 impl ClusterNode {
-    /// Returns the allocation table of `index_name` as etcd holds it, read through the generation that serves the
-    /// name while a partition count change has moved it, or `None` where the cluster holds no table for it.
-    ///
-    /// # Errors
-    ///
-    /// Fails with the coordinator's error where etcd cannot be read.
     pub async fn allocation(&self, index_name: &str) -> ClusterResult<Option<AllocationTable>> {
         self.track(None, self.served_allocation(index_name)).await
     }
@@ -110,14 +104,6 @@ impl ClusterNode {
             }))
     }
 
-    /// Asks the node that holds the controller lease to keep `replication_factor` replicas of every partition of
-    /// `index_name`, and returns once the controller records the change, before it places the new replicas.
-    ///
-    /// # Errors
-    ///
-    /// Fails with `CONFIG_INVALID` for a factor that is not an integer from 0 to 255, with `NODE_NOT_CONTROLLER`
-    /// where no node holds the controller lease, with `QUERY_NO_ACTIVE_REPLICA` or `QUERY_NODE_TIMEOUT` where the
-    /// controller cannot be reached, and with the controller's refusal otherwise, such as `INDEX_NOT_FOUND`.
     pub async fn set_replication_factor(
         &self,
         index_name: &str,

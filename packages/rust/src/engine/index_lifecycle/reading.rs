@@ -9,17 +9,12 @@ use crate::engine::callback_scope::{self, CallbackScope};
 use crate::engine::index::IndexState;
 use crate::error::Result;
 
-/// What a call works out about an index before it reads the index, which the read checks again once it holds it.
 pub(crate) trait PreparedRead {
-    /// Reports whether what the call worked out still holds for `index`, which a read holds now.
     fn holds_for(&self, index: &IndexState) -> bool;
 
-    /// Marks what the call worked out as superseded, once a read has found that it no longer holds, so that the
-    /// call works it out again in place of reusing it.
     fn supersede(&mut self);
 }
 
-/// An open index that a read holds, which a restore or a shutdown waits for before it closes the index's files.
 pub(crate) struct ReadingIndex {
     index: Arc<IndexState>,
     _scope: CallbackScope,
@@ -27,9 +22,6 @@ pub(crate) struct ReadingIndex {
 }
 
 impl ReadingIndex {
-    /// Holds `index` as a read, or returns it where a swap holds the reads that reach it. A read that a callback
-    /// starts on a thread that already holds `index` enters during a swap too, because the swap waits for the
-    /// read that runs the callback, which keeps the files open until both reads leave.
     pub(crate) fn enter(
         engine: &EngineInner,
         index: Arc<IndexState>,
@@ -73,8 +65,6 @@ impl IndexResidency {
         }
     }
 
-    /// Holds every read that reaches the index from now on, and waits until each read that runs on it now has
-    /// left, so that the caller can close the index's files while no read uses them.
     pub(crate) fn begin_swap(&self) {
         self.swapping.store(true, Ordering::SeqCst);
         let mut turn = held(&self.turn);
@@ -86,16 +76,12 @@ impl IndexResidency {
         }
     }
 
-    /// Lets the reads that [`IndexResidency::begin_swap`] held go on, once the caller has retired the index, so
-    /// that each one reads the index that holds the name afterwards.
     pub(crate) fn end_swap(&self) {
         let _turn = held(&self.turn);
         self.swapping.store(false, Ordering::SeqCst);
         self.changed.notify_all();
     }
 
-    /// Waits until the swap of `index` ends or retires it, or until `shut_down` is set, because a shutdown that
-    /// swaps the index waits for reads that can depend on the caller, and it retires the index regardless.
     fn wait_for_swap(&self, index: &IndexState, shut_down: &AtomicBool) {
         let mut turn = held(&self.turn);
         while self.swapping.load(Ordering::SeqCst)
@@ -111,9 +97,6 @@ impl IndexResidency {
 }
 
 impl EngineInner {
-    /// Runs `read` on the index called `name`, opening it again where a close left it on its files. A read that
-    /// arrives while a restore swaps the index's files waits for the swap, then runs on the index that holds the
-    /// name afterwards. A read that arrives while a shutdown swaps them fails with `INSTANCE_SHUT_DOWN` at once.
     pub(crate) fn read_index<T>(
         &self,
         name: &str,
@@ -128,10 +111,6 @@ impl EngineInner {
         }
     }
 
-    /// Runs `list` on every open index and every closed index that the engine holds, holding each open one as a
-    /// read does. Where a restore swaps the files of one of them, the listing waits for the swap and starts again,
-    /// so that it reports the index before the restore or after it, never one whose files the restore closed.
-    /// Where a shutdown has begun by then, `list` runs at once on no index, as it does once the shutdown ends.
     pub(crate) fn read_held_indexes<T>(
         &self,
         list: impl FnOnce(&[&IndexState], Vec<ClosedListing>) -> T,
@@ -161,14 +140,6 @@ impl EngineInner {
         }
     }
 
-    /// Runs `prepare` on the index called `name` without holding it, then runs `read` on that same index with what
-    /// `prepare` returned, once the read holds the index and finds that what `prepare` returned still holds for it.
-    /// `prepare` first runs given `earlier`, which a call that reads the index again passes on from its last read.
-    /// Where a restore replaces the index in between, `prepare` runs again on the index that holds the name
-    /// afterwards, given what it returned before, and where the read finds it superseded, `prepare` runs again
-    /// given it marked as such, so that a query embeds its text with the adapter of the index that it searches.
-    /// `prepare` never runs while a read holds an index, so an embedding adapter can restore the index that it
-    /// embeds for, and `prepare` bounds how often it embeds again.
     pub(crate) fn read_index_prepared<P: PreparedRead, T>(
         &self,
         name: &str,

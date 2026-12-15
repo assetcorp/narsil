@@ -6,7 +6,6 @@ use crate::search::fuzzy::fuzzy_term_matches;
 use crate::search::keyword::KeywordHit;
 use crate::search::query::{FoldedQueryTerm, TermGroup};
 
-/// The settings that decide whether an index term stands for a query term.
 pub(crate) struct CoverageRules<'a> {
     pub(crate) tokens: &'a [String],
     pub(crate) policy: TermMatch,
@@ -105,7 +104,6 @@ fn matched_terms(rules: &CoverageRules<'_>, components: &ScoreComponents) -> usi
         .count()
 }
 
-/// Keeps the hits that hold at least as many of the query's terms as the policy asks for.
 pub(crate) fn filter_by_term_coverage(
     hits: Vec<KeywordHit>,
     rules: &CoverageRules<'_>,

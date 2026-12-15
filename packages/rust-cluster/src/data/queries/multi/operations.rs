@@ -249,6 +249,7 @@ fn search(
     }
     let partition = context.binding.partition;
     let confinement = PartitionQuery {
+        index_uuid: Some(context.binding.uuid.clone()),
         partition_ids: vec![partition],
         global_stats: global,
         rescore_window: wire.rescore_window,

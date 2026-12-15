@@ -38,17 +38,11 @@ pub use types::{
     PrimaryWrite, PrimaryWritten, PriorDocument, ReplicatedEntry, WriteRecord,
 };
 
-/// The calls that a cluster node makes on its copies of partitions, which keep the sequence numbers and the terms
-/// that each partition's primary assigned. Every call blocks, so an async caller runs it off its executor.
-///
-/// The caller orders the calls for one partition and owns the replication rules. The engine keeps each copy's
-/// documents, log, write records, and term history in step.
 pub struct PartitionCopies<'a> {
     engine: &'a EngineInner,
 }
 
 impl<'a> PartitionCopies<'a> {
-    /// Returns the calls on the copies that `engine` holds.
     pub fn new(engine: &'a Narsil) -> PartitionCopies<'a> {
         PartitionCopies {
             engine: &engine.inner,

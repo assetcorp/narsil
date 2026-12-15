@@ -8,11 +8,6 @@ use crate::error::Result;
 use crate::index::partition::PartitionSnapshot;
 use crate::search::stats::{QueryStats, partition_frequency};
 
-/// Returns how a query gathers its BM25 statistics: the `scoring` that the query sets, else the index's
-/// `defaultScoring`, else `Local`.
-///
-/// This engine holds no invalidation adapter, so it receives no statistics that other instances publish, and a
-/// `Broadcast` query scores with the statistics of every partition that the index holds, exactly as `Dfs` does.
 pub(crate) fn scoring_mode(index: &IndexState, params: &QueryParams) -> ScoringMode {
     let mode = params
         .scoring
@@ -24,14 +19,11 @@ pub(crate) fn scoring_mode(index: &IndexState, params: &QueryParams) -> ScoringM
     }
 }
 
-/// The statistics of every partition of an index summed for one query, so that each partition scores a document as
-/// though the index held one partition.
 pub(crate) struct GlobalStats {
     stats: QueryStats,
 }
 
 impl GlobalStats {
-    /// Sums the live documents and field lengths of `snapshots`, and the live documents that hold each of `terms`.
     pub(crate) fn of(
         snapshots: &[Arc<PartitionSnapshot>],
         terms: BTreeSet<String>,
@@ -74,8 +66,6 @@ impl GlobalStats {
         GlobalStats { stats }
     }
 
-    /// Returns the statistics that every partition scores the query with, which hold every term that the query
-    /// reaches in any partition.
     pub(crate) fn stats(&self) -> &QueryStats {
         &self.stats
     }
