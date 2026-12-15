@@ -1,5 +1,5 @@
 export { CONTENT_FIELD, MAX_RECORDS_PER_WRITE, METADATA_FIELD } from './constants'
-export { requireSelectiveFilter } from './filter-scope'
+export { requireSelectiveFilter, testsSomething } from './filter-scope'
 export {
   type IndexLayout,
   layoutFromStats,

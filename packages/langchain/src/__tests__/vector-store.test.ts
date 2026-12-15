@@ -249,6 +249,10 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
         { and: [{}] },
         { or: [{}] },
         { not: { not: {} } },
+        { not: { fields: { source: { in: [] } } } },
+        { not: { fields: { labels: { matchesAny: [] } } } },
+        { fields: { labels: { size: {} } } },
+        { fields: { source: { caseFold: true } } },
         { or: [{ fields: { source: { eq: 'wiki' } } }, { and: [] }] },
       ] as unknown as FilterExpression[]
       for (const filter of matchEverything) {

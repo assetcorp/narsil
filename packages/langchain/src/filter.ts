@@ -1,6 +1,6 @@
 import type { FieldFilter, FilterExpression } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
-import { isPlainRecord, METADATA_FIELD } from '@delali/narsil-vector-store-shared'
+import { isPlainRecord, METADATA_FIELD, testsSomething } from '@delali/narsil-vector-store-shared'
 import { MAX_FILTER_NESTING } from './constants'
 
 /**
@@ -25,7 +25,7 @@ function fieldTest(path: string, test: unknown): FieldFilter {
   for (const [operator, operand] of Object.entries(test)) {
     if (operand !== undefined) defined[operator] = operand
   }
-  if (Object.keys(defined).length === 0) {
+  if (!testsSomething(defined)) {
     invalid(`Metadata key "${path}" in a filter holds no test with a value, so it would match every document`)
   }
   return defined as FieldFilter
