@@ -10,11 +10,9 @@ import { embeddingPrefix, validateVector } from './embedding-vector'
 export interface BatchEmbedResult {
   embedded: Map<number, Set<string>>
   failed: Map<number, NarsilError>
+  callFailures: Map<number, NarsilError>
 }
 
-/** With an embedding config but no bound adapter (recovery before the named
- * adapter is registered), only documents that already carry their vectors may
- * index; anything else must fail instead of losing its vectors silently. */
 export function assertDocumentCarriesMappedVectors(
   document: Record<string, unknown>,
   embeddingConfig: EmbeddingFieldConfig,
@@ -179,13 +177,14 @@ export async function embedBatchDocumentFields(
 ): Promise<BatchEmbedResult> {
   const embedded = new Map<number, Set<string>>()
   const failed = new Map<number, NarsilError>()
+  const callFailures = new Map<number, NarsilError>()
 
   try {
     for (const [targetField, sourceFields] of Object.entries(embeddingConfig.fields)) {
       const needsEmbedding: Array<{ docIndex: number; text: string }> = []
 
       for (let i = 0; i < documents.length; i++) {
-        if (failed.has(i)) continue
+        if (failed.has(i) || callFailures.has(i)) continue
 
         const doc = documents[i]
         const existing = resolveFieldValue(doc, targetField)
@@ -222,16 +221,18 @@ export async function embedBatchDocumentFields(
             }
           }
         }
+        if (vectors.length !== needsEmbedding.length) {
+          throw new NarsilError(
+            ErrorCodes.EMBEDDING_FAILED,
+            `Adapter returned ${vectors.length} vectors for ${needsEmbedding.length} inputs on field "${targetField}"`,
+            { field: targetField, expected: needsEmbedding.length, actual: vectors.length },
+          )
+        }
       } catch (err) {
-        throw wrapAdapterError(err, targetField)
-      }
-
-      if (vectors.length !== needsEmbedding.length) {
-        throw new NarsilError(
-          ErrorCodes.EMBEDDING_FAILED,
-          `Adapter returned ${vectors.length} vectors for ${needsEmbedding.length} inputs on field "${targetField}"`,
-          { field: targetField, expected: needsEmbedding.length, actual: vectors.length },
-        )
+        const error = wrapAdapterError(err, targetField)
+        if (signal?.aborted) throw error
+        for (const { docIndex } of needsEmbedding) callFailures.set(docIndex, error)
+        continue
       }
 
       for (let j = 0; j < needsEmbedding.length; j++) {
@@ -267,7 +268,7 @@ export async function embedBatchDocumentFields(
     throw err
   }
 
-  return { embedded, failed }
+  return { embedded, failed, callFailures }
 }
 
 export interface WriteEmbedding {
@@ -311,6 +312,7 @@ export async function embedDocumentsForWrite(
     try {
       const result = await embedBatchDocumentFields(documents, embeddingConfig, adapter, signal)
       for (const [position, embedded] of result.embedded) fields.set(documents[position], embedded)
+      for (const [position, error] of result.callFailures) failed.set(position, error)
       for (const [position, error] of result.failed) documentFailures.set(position, error)
     } catch (err) {
       const error = err instanceof NarsilError ? err : new NarsilError(ErrorCodes.EMBEDDING_FAILED, String(err))

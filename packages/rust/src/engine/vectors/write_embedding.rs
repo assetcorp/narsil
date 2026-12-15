@@ -239,6 +239,7 @@ impl IndexVectors {
             .embedded
             .as_ref()
             .is_some_and(|embedded| embedded.fits(binding, &adapter.model));
+        let mut lasting = Vec::new();
         if !fits {
             held.embedded = None;
             let lacking = held
@@ -256,13 +257,7 @@ impl IndexVectors {
             }
             held.embeddings += 1;
             let mut filled = held.documents.clone();
-            let failures = match embed_documents(binding, &adapter, &mut filled, refused) {
-                Ok(failures) => failures,
-                Err(error) => {
-                    let failures = fail_each(refused, &error);
-                    return ChunkRefusals::lasting(refused, failures);
-                }
-            };
+            let failures = embed_documents(binding, &adapter, &mut filled, refused, &mut lasting);
             held.embedded = Some(Embedded {
                 adapter: adapter.model,
                 fields: binding.fields.clone(),
@@ -280,10 +275,8 @@ impl IndexVectors {
             .filter(|(at, _)| !refused.get(*at).copied().unwrap_or(true))
             .cloned()
             .collect();
+        mark(refused, &lasting);
         mark(refused, &embedded);
-        ChunkRefusals {
-            lasting: Vec::new(),
-            embedded,
-        }
+        ChunkRefusals { lasting, embedded }
     }
 }

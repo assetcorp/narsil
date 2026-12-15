@@ -136,6 +136,23 @@ it('validates the full response, isolates failed documents, and leaves supplied 
   }
 })
 
+it('keeps supplied vectors when the adapter returns too few results', async () => {
+  const { adapter } = model()
+  const engine = await open({ embeddingAdapters: { coordinates: { ...adapter, embedBatch: async () => [] } } })
+  await engine.createIndex('short', config(2))
+  const batch = await engine.insertBatch('short', [
+    { id: 'missing' },
+    { id: 'supplied', embedding: [3, 4] },
+    { id: 'text', title: '3,4,0,12' },
+  ])
+  expect(batch.succeeded).toEqual(['supplied'])
+  expect(batch.failed.map(({ docId, error }) => [docId, error.code])).toEqual([
+    ['missing', ErrorCodes.EMBEDDING_NO_SOURCE],
+    ['text', ErrorCodes.EMBEDDING_FAILED],
+  ])
+  expect(await stored(engine, 'short', 'supplied')).toEqual([3, 4])
+})
+
 it('uses the same model response when a restore changes the length during a query', async () => {
   const source = await open({ embeddingAdapters: { coordinates: model().adapter } })
   await source.createIndex('items', config(4))

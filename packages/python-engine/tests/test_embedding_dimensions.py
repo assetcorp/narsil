@@ -21,6 +21,8 @@ class Coordinates:
         return [float(value) for value in text.split(",")]
 
     def embed_batch(self, texts: list[str], purpose: str) -> list[list[float] | None]:
+        if "unavailable" in texts:
+            raise RuntimeError("The model is unavailable")
         return [None if text == "unknown" else self.embed(text, purpose) for text in texts]
 
 
@@ -54,6 +56,27 @@ def test_batch_keeps_valid_and_supplied_vectors_when_other_rows_fail(engine: Nar
     assert engine.count_documents(index_name) == 2
     assert engine.get(index_name, "supplied") == {"id": "supplied", "v": [3.0, 4.0]}
     assert engine.get(index_name, "valid") == {"id": "valid", "title": "3,4,12", "v": pytest.approx([0.6, 0.8])}
+
+
+def test_failed_model_call_only_refuses_documents_sent_to_the_model(engine: Narsil, index_name: str) -> None:
+    engine.create_index(
+        index_name,
+        {
+            "schema": {"title": "string", "v": "vector[2]"},
+            "embedding": {"adapter": Coordinates(), "fields": {"v": "title"}, "dimensions": 2},
+            "returnVectors": True,
+        },
+    )
+    batch = engine.insert_batch(
+        index_name,
+        [{"id": "missing"}, {"id": "supplied", "v": [3.0, 4.0]}, {"id": "text", "title": "unavailable"}],
+    )
+    assert batch["succeeded"] == ["supplied"]
+    assert sorted((entry["docId"], entry["error"].code) for entry in batch["failed"]) == [
+        ("missing", "EMBEDDING_NO_SOURCE"),
+        ("text", "EMBEDDING_FAILED"),
+    ]
+    assert engine.get(index_name, "supplied") == {"id": "supplied", "v": [3.0, 4.0]}
 
 
 def test_short_embeddings_preserve_supplied_values_and_check_the_full_response(index_name: str) -> None:
