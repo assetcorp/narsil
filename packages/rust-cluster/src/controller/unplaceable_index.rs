@@ -16,6 +16,7 @@ impl Inner {
         &self,
         index_name: &str,
         registered: &HashSet<String>,
+        epoch: u64,
         departures: &mut DepartureRun,
     ) -> ClusterResult<()> {
         for _ in 0..ALLOCATION_CAS_ATTEMPTS {
@@ -37,7 +38,7 @@ impl Inner {
             else {
                 return Ok(());
             };
-            if !self.is_active() {
+            if !self.topology_is_current(epoch) {
                 return Ok(());
             }
             let mut next = table.clone();

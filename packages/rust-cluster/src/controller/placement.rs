@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::metadata::{rebalance_generations, records_previous_documents};
 use crate::constants::{CHANGE_CAPTURE_SPEC_VERSION, HIDDEN_GENERATION_PREFIX};
@@ -6,6 +6,13 @@ use crate::coordinator::NodeRegistration;
 use crate::coordinator::etcd::EtcdCoordinator;
 use crate::error::ClusterResult;
 use crate::version::reaches_version;
+
+pub(super) fn addresses_by_node(nodes: &[NodeRegistration]) -> HashMap<String, String> {
+    nodes
+        .iter()
+        .map(|node| (node.node_id.clone(), node.address.clone()))
+        .collect()
+}
 
 pub(crate) struct NodesFor {
     all: Vec<NodeRegistration>,

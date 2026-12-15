@@ -7,12 +7,70 @@ use narsil_cluster::transport::NodeTransport;
 use crate::child_node::registered_address;
 use crate::data_node::{DataNode, Scratch, cluster_coordinator, eventually};
 use crate::ledger::{
-    Ledger, document_ids, first_difference, placement, start_cluster, start_controller,
+    LEDGER, Ledger, document_ids, first_difference, placement, start_cluster, start_controller,
 };
 
 const COPY_MISSING: &str = "NODE_COPY_MISSING";
 const WAIT_WITHOUT_A_CONTROLLER: Duration = Duration::from_secs(4);
 const CHECK_INTERVAL: Duration = Duration::from_millis(100);
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_replica_returns_after_leaving_before_the_unreachable_primary() {
+    let Some(coordinator) = cluster_coordinator().await else {
+        return;
+    };
+    let directory = Scratch::new();
+    let (controller, mut members, primary) = start_cluster(&coordinator, &directory).await;
+    let replica = 1 - primary;
+    let primary_id = members[primary].node_id;
+    let replica_id = members[replica].node_id;
+    let mut ledger = Ledger::new();
+    ledger
+        .insert_all(members[primary].data(), &document_ids("invoice", 12))
+        .await;
+
+    members[primary].data().transport.shutdown().await;
+    members[replica].stop().await;
+    eventually(
+        "the controller processes the replica's departure",
+        || async {
+            coordinator
+                .allocation(LEDGER)
+                .await
+                .expect("etcd answers for the ledger")
+                .is_some_and(|table| {
+                    table.assignments[0]
+                        .1
+                        .get("inSyncSet")
+                        .and_then(Value::as_array)
+                        .is_some_and(|ids| ids.is_empty())
+                })
+        },
+    )
+    .await;
+    members[primary].stop().await;
+    let empty = Scratch::new();
+    let returned = DataNode::start(&coordinator, primary_id, empty.path()).await;
+    members[replica].restart(&coordinator).await;
+    eventually(
+        "the intact replica leads and restores the wiped node",
+        || async {
+            placement(&coordinator)
+                .await
+                .is_some_and(|placed| placed.is_led_by(replica_id) && placed.admits(primary_id))
+        },
+    )
+    .await;
+    for member in [members[replica].data(), &returned] {
+        assert_eq!(first_difference(member, &ledger.written, &[]).await, None);
+    }
+
+    ledger.forwarder.shutdown().await;
+    returned.stop().await;
+    members[replica].stop().await;
+    controller.stop().await;
+    coordinator.shutdown().await;
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rust_node_that_restarts_with_an_empty_directory_waits_until_the_controller_fails_its_copy_over()

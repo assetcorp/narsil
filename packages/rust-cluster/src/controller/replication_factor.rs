@@ -152,6 +152,7 @@ impl Inner {
     }
 
     async fn place_index_now(&self, index_name: &str) -> ClusterResult<()> {
+        let epoch = self.topology_epoch();
         let nodes = self.compatible_nodes().await?;
         if !nodes.iter().any(holds_data_role) || !self.is_active() {
             return Ok(());
@@ -161,7 +162,7 @@ impl Inner {
         let nodes_for = nodes_for_each_index(self.coordinator(), nodes, &known).await?;
         let placeable = nodes_for.for_index(index_name);
         if placeable.iter().any(holds_data_role) {
-            self.run_for_index(index_name, placeable, Some(&mut departures))
+            self.run_for_index(index_name, placeable, epoch, Some(&mut departures))
                 .await?;
         }
         Ok(())
