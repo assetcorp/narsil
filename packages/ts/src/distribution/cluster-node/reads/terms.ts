@@ -7,6 +7,8 @@ import {
   SUGGEST_OVERSAMPLE_PADDING,
 } from '../../../engine/constants'
 import type { QueryEmbeddings } from '../../../engine/resolve-vector-text'
+import { engineCoreOf } from '../../../narsil/internals'
+import { runEnginePreflight } from '../../../narsil/reads'
 import { clampRowCount } from '../../../search/pagination'
 import type { PreflightResult, SuggestResult } from '../../../types/results'
 import type { QueryParams, SuggestParams } from '../../../types/search'
@@ -17,13 +19,15 @@ import {
   validatePreflightResultPayload,
   validateSuggestResultPayload,
 } from '../../query/codec'
-import { rethrowAsRefusal } from '../../query/failover'
+import { rethrowAsRefusal, rethrowQueryRefusal } from '../../query/failover'
 import { allocationForPhraseQuery, queryReadsPhrases } from '../../query/phrase-routing'
 import { rerunOnNewerGeneration } from '../analysis-change/rerun'
+import type { OutsideIndex } from '../operation-tracker'
 import { countIsExactFor } from '../query-conversion'
+import { currentQueryAllocation, queryAllocation, requireQueryCopy } from '../request-identity'
 import { routableAllocation } from '../routable-allocation'
 import { bm25RoutingFor } from './bm25'
-import { embedClusterQuery } from './embedding'
+import { embedClusterQuery, querySignal } from './embedding'
 import { type ClusterReadDeps, gatherFromEveryPartition, sendReadRequest } from './scatter'
 
 /**
@@ -113,20 +117,27 @@ export async function preflightCluster(
   indexName: string,
   params: QueryParams,
   settingName: string,
+  outside: OutsideIndex,
   cache?: QueryEmbeddings,
 ): Promise<PreflightResult> {
-  const allocation = await routableAllocation(deps.config.coordinator, indexName)
-  if (allocation === null) {
+  const coordinator = deps.config.coordinator
+  const route = await queryAllocation(coordinator, indexName)
+  if (route === null) {
+    const core = engineCoreOf(deps.engine)
+    if (core && params.vector?.text !== undefined)
+      return outside(() => runEnginePreflight(core, indexName, params, { signal: querySignal(deps, params) }))
     return deps.engine.preflight(indexName, params)
   }
 
   const startTime = performance.now()
-  const coordinator = deps.config.coordinator
-  const resolved =
-    params.vector?.text === undefined
-      ? params
-      : await embedClusterQuery(deps, await deps.vectorReads.settingsOf(indexName, allocation), params, cache)
+  const { indexUuid } = route
+  let resolved = params
+  if (params.vector?.text !== undefined) {
+    const settings = await deps.vectorReads.settingsOf(indexName, route)
+    resolved = await outside(() => embedClusterQuery(deps, settings, params, cache, querySignal(deps, params)))
+  }
   const gathered = await rerunOnNewerGeneration(deps.analysisView, indexName, async () => {
+    const allocation = resolved === params ? route : await currentQueryAllocation(coordinator, indexName, indexUuid)
     const { wireParams, indexBm25, carriesBm25 } = await bm25RoutingFor(deps, settingName, resolved)
     wireParams.analysisGeneration = await deps.analysisView.generationFor(indexName)
     const bm25Allocation = carriesBm25
@@ -137,18 +148,21 @@ export async function preflightCluster(
       : bm25Allocation
     return gatherFromEveryPartition(routedAllocation, indexName, async group => {
       if (group.nodeId === deps.nodeId) {
+        const held = await requireQueryCopy({ engine: deps.engine, coordinator }, indexName, indexUuid)
         const local = await deps.analysisView
           .answerAt(indexName, wireParams.analysisGeneration ?? 0, () =>
-            deps.engine.preflightPartitions(indexName, resolved, group.partitionIds, indexBm25),
+            deps.engine.preflightPartitions(indexName, resolved, group.partitionIds, indexBm25, held),
           )
-          .catch(rethrowAsRefusal)
+          .catch(rethrowQueryRefusal)
         return { count: local.count, analysisStale: local.analysisStale === true }
       }
       const message = createPreflightMessage(
-        { indexName, partitionIds: group.partitionIds, params: wireParams },
+        { indexName, indexUuid, partitionIds: group.partitionIds, params: wireParams },
         deps.nodeId,
       )
-      return sendReadRequest(deps, group.nodeId, message, indexName, validatePreflightResultPayload)
+      return sendReadRequest(deps, group.nodeId, message, indexName, validatePreflightResultPayload).catch(
+        rethrowQueryRefusal,
+      )
     })
   })
 

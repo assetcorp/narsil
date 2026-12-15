@@ -2,6 +2,7 @@ import { ErrorCodes, NarsilError } from '../../errors'
 import type { QueryCoverage } from '../../types/results'
 import { isHiddenGeneration } from '../cluster/rebalance/records'
 import type { ClusterCoordinator } from '../coordinator/types'
+import { isIndexRefusal } from '../query/failover'
 
 export function refuseHiddenGeneration(indexName: string): void {
   if (isHiddenGeneration(indexName)) {
@@ -52,7 +53,7 @@ export async function readFollowingTheName<T>(
   try {
     answer = await read(servingName)
   } catch (error) {
-    if (!(error instanceof NarsilError) || !CODES_OF_A_LOST_LAYOUT.has(error.code)) throw error
+    if (!(error instanceof NarsilError) || isIndexRefusal(error) || !CODES_OF_A_LOST_LAYOUT.has(error.code)) throw error
     const moved = await movedNameOf(names, indexName, servingName)
     if (moved === null) throw error
     return read(moved)

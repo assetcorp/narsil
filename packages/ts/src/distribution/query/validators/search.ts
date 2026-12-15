@@ -28,6 +28,7 @@ import {
   validateFieldName,
   validateNonNegativeInteger,
   validatePartitionIdsArray,
+  validateQueryIdentity,
   validateStringArray,
   validateStringField,
 } from './common'
@@ -352,6 +353,7 @@ export function validateSearchPayload(decoded: unknown): SearchPayload {
   }
 
   validateIndexNameField(decoded.indexName, 'indexName')
+  validateQueryIdentity(decoded)
   validatePartitionIdsArray(decoded.partitionIds, 'partitionIds', CONFIG_INVALID)
 
   if (!isRecord(decoded.params)) {

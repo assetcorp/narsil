@@ -9,12 +9,17 @@ import type { ClusterVectorSettings } from './vector-reads'
 
 const validated = new WeakMap<ClusterVectorSettings, EmbeddingAdapter>()
 
+export function querySignal(deps: ClusterReadDeps, params: QueryParams) {
+  const external = queryReadOptionsOf(params)?.signal
+  return external ? AbortSignal.any([external, deps.shutdownSignal]) : deps.shutdownSignal
+}
+
 export async function embedClusterQuery(
   deps: ClusterReadDeps,
   settings: ClusterVectorSettings,
   params: QueryParams,
   cache: QueryEmbeddings | undefined,
-  external = queryReadOptionsOf(params)?.signal,
+  signal: AbortSignal,
 ): Promise<QueryParams> {
   const core = engineCoreOf(deps.engine)
   if (!core) throw new NarsilError(ErrorCodes.EMBEDDING_CONFIG_INVALID, 'This node has no embedding registry')
@@ -25,7 +30,6 @@ export async function embedClusterQuery(
     validateEmbeddingConfig(embedding, settings.schema, adapter)
     validated.set(settings, adapter)
   }
-  const signal = external ? AbortSignal.any([external, core.abortController.signal]) : core.abortController.signal
   signal.throwIfAborted()
   const resolved = await resolveVectorText(params, adapter ?? null, signal, name, embedding?.dimensions, cache)
   signal.throwIfAborted()

@@ -118,4 +118,5 @@ it('embeds once at the coordinator across partitions and lengths and retires a r
     for (const transport of transports) await transport.shutdown()
     await coordinator.shutdown()
   }
+  expect(closed.sort()).toEqual(['first', 'router', 'second'])
 }, 30000)

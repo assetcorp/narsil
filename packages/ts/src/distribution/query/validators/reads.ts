@@ -35,6 +35,7 @@ import {
   validateNonNegativeInteger,
   validatePartitionIdsArray,
   validatePositiveInteger,
+  validateQueryIdentity,
   validateStringArray,
   validateStringField,
 } from './common'
@@ -250,6 +251,7 @@ export function validatePreflightPayload(decoded: unknown): PreflightPayload {
     throwInvalid(CONFIG_INVALID, 'Invalid PreflightPayload: expected an object')
   }
   validateIndexNameField(decoded, 'PreflightPayload')
+  validateQueryIdentity(decoded)
   validatePartitionIdsArray(decoded.partitionIds, 'partitionIds', CONFIG_INVALID)
   validateWireParams(decoded.params)
   return decoded as unknown as PreflightPayload

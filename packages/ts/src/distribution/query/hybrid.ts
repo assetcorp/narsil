@@ -6,6 +6,7 @@ import { resolveHybridFusion } from '../../search/fusion'
 import type { pageByPosition } from '../../search/position-page'
 import { ascendingFacetFields } from '../cluster-node/query-conversion'
 import type { FacetBucket, GlobalStatistics, ScoredEntry, WireGroupEntry, WireQueryParams } from '../transport/types'
+import { isIndexRefusal } from './failover'
 import { buildCoverage, collectDistributedStats, fanOutSearch } from './fan-out'
 import { distributedLinearCombination, distributedRRF } from './fusion'
 import { mergeGroupsFor } from './group-merge'
@@ -157,10 +158,10 @@ export async function executeHybridQuery(
   ])
   const answered = legs.flatMap(leg => (leg.status === 'fulfilled' ? [leg.value] : []))
   const contexts = collectSearchContexts(...answered)
-  const failedLeg = legs.find((leg): leg is PromiseRejectedResult => leg.status === 'rejected')
-  if (failedLeg !== undefined) {
+  const failures = legs.filter((leg): leg is PromiseRejectedResult => leg.status === 'rejected')
+  if (failures.length) {
     releaseSearchContexts(indexName, contexts.opened, deps)
-    throw failedLeg.reason
+    throw (failures.find(leg => isIndexRefusal(leg.reason)) ?? failures[0]).reason
   }
   const [textLeg, vectorLeg] = legs
   const textOutcomes = textLeg.status === 'fulfilled' ? textLeg.value : []

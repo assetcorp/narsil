@@ -16,6 +16,7 @@ import type { VectorReadView } from './vector-reads'
 
 export interface ClusterReadDeps {
   config: ClusterNodeConfig
+  shutdownSignal: AbortSignal
   nodeId: string
   engine: ClusterLocalEngine
   resolveNodeTargets: (targetNodeId: string) => Promise<string[]>

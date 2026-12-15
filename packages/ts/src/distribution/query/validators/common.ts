@@ -30,6 +30,14 @@ export function dropNilMember(record: Record<string, unknown>, member: string): 
   if (record[member] === null) delete record[member]
 }
 
+export function validateQueryIdentity(record: Record<string, unknown>): void {
+  dropNilMember(record, 'indexUuid')
+  const uuid = record.indexUuid
+  if (uuid !== undefined && (typeof uuid !== 'string' || uuid.length === 0)) {
+    throwInvalid(ErrorCodes.CONFIG_INVALID, 'The indexUuid must be a non-empty string or absent')
+  }
+}
+
 export function validateStringField(
   value: unknown,
   fieldLabel: string,

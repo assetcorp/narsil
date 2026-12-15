@@ -6,6 +6,7 @@ import type { ClusterCoordinator } from '../../../distribution/coordinator/types
 import type { InMemoryNetwork, NodeTransport } from '../../../distribution/transport'
 import { createInMemoryNetwork, createInMemoryTransport } from '../../../distribution/transport'
 import { ErrorCodes, NarsilError } from '../../../errors'
+import { startSingleNodeCluster, waitForActiveAllocation } from './cluster-harness'
 
 const POLL_INTERVAL_MS = 25
 const POLL_BUDGET_MS = 15_000
@@ -173,6 +174,28 @@ describe('a cluster search reporting the partitions it lost', () => {
     })
     expect(result.hits.length).toBeGreaterThan(0)
     expect(result.hits.length).toBeLessThan(DOCUMENT_TOTAL)
+  }, 30_000)
+
+  it('rejects the whole search and preflight when one address serves a different index under the same name', async () => {
+    const other = await startSingleNodeCluster()
+    const address = `${LOST_NODE}:9200`
+    try {
+      await other.node.createIndex(
+        'shop',
+        { schema: { title: 'string', price: 'number', embedding: 'vector[2]' } },
+        { partitionCount: PARTITION_COUNT, replicationFactor: 0 },
+      )
+      await waitForActiveAllocation(other.coordinator, 'shop')
+      const peer = other.network.getTransport('node-a')
+      if (!peer) throw new Error('The second cluster has no data node')
+      network.register(address, peer)
+      const missing = { code: ErrorCodes.INDEX_NOT_FOUND }
+      await expect(router.query('shop', { term: 'portable' })).rejects.toMatchObject(missing)
+      await expect(router.preflight('shop', { term: 'portable' })).rejects.toMatchObject(missing)
+    } finally {
+      network.unregister(address)
+      await other.shutdown()
+    }
   }, 30_000)
 
   it('gives up on a silent node after the configured partition timeout', async () => {

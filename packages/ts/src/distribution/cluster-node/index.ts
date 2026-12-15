@@ -213,6 +213,7 @@ export async function createClusterNode(callerConfig: ClusterNodeConfig): Promis
 
   const readBase = {
     config: routingConfig,
+    shutdownSignal: shuttingDown.signal,
     nodeId,
     engine,
     resolveNodeTargets,

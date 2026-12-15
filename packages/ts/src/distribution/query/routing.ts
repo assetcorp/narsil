@@ -75,25 +75,7 @@ export async function distributedQuery(
   const facetSize = resolveAndClampFacetSize(params.facetSize, resolvedConfig.defaultFacetSize)
   const facetShardSize = hasFacets ? oversampledShardSize(facetSize) : null
 
-  const allocationTable = await deps.getAllocation(indexName)
-  if (allocationTable === null) {
-    throw new NarsilError(ErrorCodes.QUERY_ROUTING_FAILED, `No allocation table found for index '${indexName}'`, {
-      indexName,
-    })
-  }
-
-  if (allocationTable.assignments.size === 0) {
-    return {
-      scored: [],
-      totalHits: 0,
-      facets: null,
-      facetErrorBounds: null,
-      groups: null,
-      cursor: null,
-      coverage: { totalPartitions: 0, queriedPartitions: 0, timedOutPartitions: 0, failedPartitions: 0 },
-    }
-  }
-
+  const allocationTable = deps.allocation
   const bm25Table =
     deps.listNodes !== undefined && deps.carriesBm25 === true
       ? await allocationForBm25Query(indexName, allocationTable, deps.listNodes)

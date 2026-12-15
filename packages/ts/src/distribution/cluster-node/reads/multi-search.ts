@@ -3,7 +3,7 @@ import type { EngineCore } from '../../../engine/core'
 import type { QueryEmbeddings } from '../../../engine/resolve-vector-text'
 import { now } from '../../../engine/validation'
 import { ErrorCodes, isNarsilError, NarsilError } from '../../../errors'
-import { mergeSearch, observeSearch } from '../../../multi-search'
+import { mergeSearch, multiQuery, observeSearch } from '../../../multi-search'
 import { admit, independent } from '../../../multi-search/independent'
 import { type Request, readRequest } from '../../../multi-search/request'
 import { type Target, withTargets } from '../../../multi-search/targets'
@@ -16,8 +16,10 @@ import { readIndexMetadataSnapshot } from '../../cluster/index-metadata'
 import { MULTI_SEARCH_SPEC_VERSION, reachesVersion, sharesMajorVersion } from '../../cluster/version'
 import { collectActiveCandidates, queryKeyedSelector } from '../../query/selection'
 import type { ClusterNodeOperationDeps } from '../node-operations'
+import { currentQueryAllocation } from '../request-identity'
 import { routableAllocation } from '../routable-allocation'
 import { bm25RoutingFor } from './bm25'
+import { querySignal } from './embedding'
 import { type Exchange, exchange, type Source } from './multi-exchange'
 import { remoteRankings } from './multi-rank'
 
@@ -105,7 +107,7 @@ async function answer(
         copies,
       })
     }
-    if (!placement.size) return deps.engine.multiQuery(request)
+    if (!placement.size) return multiQuery(core, request, options?.vectorSpaces, signal)
     if (placement.size !== request.searches.length) notReady()
     const result = await withTargets(
       core,
@@ -117,6 +119,8 @@ async function answer(
         const keywords = targets.some(t => t.keyword)
         for (const target of targets) {
           const route = placement.get(target.index) ?? notReady()
+          if (target.entry.indexUuid !== route.identity) notReady()
+          if (embeddings.size) await currentQueryAllocation(readDeps.config.coordinator, route.serving, route.identity)
           const { wireParams, indexBm25 } = await bm25RoutingFor(readDeps, route.serving, {
             ...target.query,
             group:
@@ -154,6 +158,9 @@ async function answer(
       placement,
       embeddings,
     )
+    if (request.merge?.rerank)
+      for (const route of placement.values())
+        await currentQueryAllocation(readDeps.config.coordinator, route.serving, route.identity)
     await observeSearch(core, request, result)
     return result
   } finally {
@@ -170,8 +177,7 @@ export async function clusterMultiQuery(
   const request = readRequest(input)
   const core = engineCoreOf(deps.engine) ?? notReady()
   const options = queryReadOptionsOf(input.searches[0].query)
-  const external = options?.signal
-  const signal = external ? AbortSignal.any([external, core.abortController.signal]) : core.abortController.signal
+  const signal = querySignal(deps.readDeps, input.searches[0].query)
   const embeddings: QueryEmbeddings = new Map()
   if (request.mode !== 'merged')
     return admit(deps, () => independent(request, (index, params) => query(index, params, embeddings, signal), signal))

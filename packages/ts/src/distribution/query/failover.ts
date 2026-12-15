@@ -79,6 +79,15 @@ export function isNodeRejection(error: unknown): boolean {
   return error instanceof NarsilError && nodeRejections.has(error)
 }
 
+export function isIndexRefusal(error: unknown): boolean {
+  return error instanceof NarsilError && error.code === ErrorCodes.INDEX_NOT_FOUND && nodeRejections.has(error)
+}
+
+export function rethrowQueryRefusal(error: unknown): never {
+  if (error instanceof NarsilError && error.code === ErrorCodes.INDEX_NOT_FOUND) throw markNodeRejection(error)
+  rethrowAsRefusal(error)
+}
+
 export function isTimeoutFailure(error: unknown): boolean {
   if (error instanceof TransportError) return error.code === TransportErrorCodes.TIMEOUT
   return error instanceof NarsilError && error.code === ErrorCodes.QUERY_NODE_TIMEOUT
@@ -139,6 +148,8 @@ export async function sendToEveryPartition<T>(
   attempt: (nodeId: string, partitionIds: number[]) => Promise<T>,
 ): Promise<Array<{ nodeId: string; partitionIds: number[]; result: T }>> {
   const outcomes = await sendWithFailover(routing, attempt)
+  const refusal = outcomes.find(outcome => isIndexRefusal(outcome.error))
+  if (refusal) throw refusal.error
   const answered: Array<{ nodeId: string; partitionIds: number[]; result: T }> = []
   for (const outcome of outcomes) {
     if (outcome.status !== 'success' || outcome.result === null) {

@@ -3,8 +3,10 @@ interface OperationTrackerConfig {
   assertIndex(indexName: string): void
 }
 
+export type OutsideIndex = <T>(work: () => Promise<T>) => Promise<T>
+
 export interface ClusterOperationTracker {
-  track<T>(indexName: string | null, action: () => Promise<T>): Promise<T>
+  track<T>(indexName: string | null, action: (outside: OutsideIndex) => Promise<T>): Promise<T>
   transition<T>(indexName: string, action: () => Promise<T>): Promise<T>
   drain(): Promise<void>
 }
@@ -33,20 +35,33 @@ export function createClusterOperationTracker(config: OperationTrackerConfig): C
     indexDrainResolvers.delete(indexName)
   }
 
-  async function track<T>(indexName: string | null, action: () => Promise<T>): Promise<T> {
+  async function track<T>(indexName: string | null, action: (outside: OutsideIndex) => Promise<T>): Promise<T> {
     config.guard()
     if (indexName !== null) config.assertIndex(indexName)
     activeOperations += 1
     let indexCounted = false
+    function enter(name: string) {
+      config.assertIndex(name)
+      activeByIndex.set(name, (activeByIndex.get(name) ?? 0) + 1)
+      indexCounted = true
+    }
+    async function outside<R>(work: () => Promise<R>): Promise<R> {
+      if (indexName === null) return work()
+      releaseIndex(indexName)
+      indexCounted = false
+      try {
+        return await work()
+      } finally {
+        while (transitions.has(indexName)) await transitions.get(indexName)
+        enter(indexName)
+      }
+    }
     try {
       if (indexName !== null) {
-        const transition = transitions.get(indexName)
-        if (transition !== undefined) await transition
-        config.assertIndex(indexName)
-        activeByIndex.set(indexName, (activeByIndex.get(indexName) ?? 0) + 1)
-        indexCounted = true
+        while (transitions.has(indexName)) await transitions.get(indexName)
+        enter(indexName)
       }
-      return await action()
+      return await action(outside)
     } finally {
       if (indexName !== null && indexCounted) releaseIndex(indexName)
       activeOperations -= 1

@@ -37,11 +37,13 @@ export interface DistributedQueryResult {
   contexts?: SearchContextSet
 }
 
+export type QueryAllocation = AllocationTable & { indexUuid: string }
+
 export interface QueryRoutingDeps {
   vectorText?: string
   transport: NodeTransport
   sourceNodeId: string
-  getAllocation: (indexName: string) => Promise<AllocationTable | null>
+  allocation: QueryAllocation
   resolveNodeTargets?: (nodeId: string) => Promise<string[]>
   listNodes?: () => Promise<NodeRegistration[]>
   carriesBm25?: boolean

@@ -25,6 +25,7 @@ import type { AnyDocument, BM25Params, IndexConfig } from '../types/schema'
 import type { ListParams, QueryParams, SuggestParams } from '../types/search'
 
 export interface ScopedReadOptions {
+  indexUuid?: string | null
   embeddings?: QueryEmbeddings
   signal?: AbortSignal
   partitionIds?: number[]
@@ -72,6 +73,13 @@ const INDEX_REPLACED_DURING_RERANK = 1
 
 type QueryRerun = typeof EMBEDDING_ADAPTER_CHANGED | typeof INDEX_REPLACED_DURING_RERANK
 
+function requireReadIndex(core: EngineCore, indexName: string, options?: ScopedReadOptions) {
+  const entry = core.requireIndex(indexName)
+  if (options?.indexUuid !== undefined && entry.indexUuid !== options.indexUuid)
+    throw new NarsilError(ErrorCodes.INDEX_NOT_FOUND, `Index "${indexName}" no longer exists`, { indexName })
+  return entry
+}
+
 async function queryUnderHold<T>(
   core: EngineCore,
   indexName: string,
@@ -84,7 +92,7 @@ async function queryUnderHold<T>(
   const hold = await holdIndex(core.indexState, indexName)
   let runner: HeldIndexRerankRunner | undefined
   try {
-    const entry = core.requireIndex(indexName)
+    const entry = requireReadIndex(core, indexName, options)
     if (embedded && !embedded.matches(entry)) return EMBEDDING_ADAPTER_CHANGED
     const manager = core.requireManager(indexName)
     const workerSearch = core.orchestrator.hasWorkerPool()
@@ -191,7 +199,7 @@ async function preflightUnderHold(
 ): Promise<PreflightResult | null> {
   const release = await core.indexState.acquire(indexName)
   try {
-    const entry = core.requireIndex(indexName)
+    const entry = requireReadIndex(core, indexName, options)
     if (embedded && !embedded.matches(entry)) return null
     const manager = core.requireManager(indexName)
     const workerSearch = core.orchestrator.hasWorkerPool()

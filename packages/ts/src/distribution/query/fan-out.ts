@@ -18,7 +18,15 @@ import {
   validateSearchResultPayload,
   validateStatsResultPayload,
 } from './codec'
-import { type CopyRouting, generationRefusalOf, isNodeRejection, nodeRejectionOf, sendWithFailover } from './failover'
+import {
+  type CopyRouting,
+  generationRefusalOf,
+  isIndexRefusal,
+  isNodeRejection,
+  markNodeRejection,
+  nodeRejectionOf,
+  sendWithFailover,
+} from './failover'
 import { resolveTargets, sendToFirstReachableTarget } from './node-send'
 import { queryReadsPhrases } from './phrase-routing'
 import { releaseSearchContexts } from './search-contexts'
@@ -31,11 +39,16 @@ export interface NodeQueryOutcome {
   results: SearchResultPayload | null
 }
 
-function queryRejectionOf(response: TransportMessage, decoded: unknown): NarsilError | null {
+function queryRejectionOf(requestType: string, response: TransportMessage, decoded: unknown): NarsilError | null {
   const body = decoded as { error?: unknown; code?: unknown; message?: unknown; details?: unknown } | null
   if (!response.type.endsWith('.error') && body?.error !== true) return null
   const details =
     typeof body?.details === 'object' && body.details !== null ? { ...(body.details as Record<string, unknown>) } : {}
+  if (requestType === 'query.search' && body?.code === ErrorCodes.INDEX_NOT_FOUND) {
+    return markNodeRejection(
+      new NarsilError(body.code, typeof body.message === 'string' ? body.message : body.code, details),
+    )
+  }
   const generationRefusal = generationRefusalOf(body?.code, body?.message, details)
   if (generationRefusal !== null) return generationRefusal
   if (body?.code !== ServerErrorCodes.TOO_MANY_REQUESTS) return nodeRejectionOf(body?.code, body?.message)
@@ -173,6 +186,7 @@ export async function fanOutSearch(
     const message = createSearchMessage(
       {
         indexName,
+        indexUuid: deps.allocation.indexUuid,
         partitionIds,
         params,
         globalStats,
@@ -199,6 +213,7 @@ export async function fanOutSearch(
   const memoryRefusal = outcomes.find(outcome => isMemoryRefusal(outcome.error))
   const everyPartitionFailed = outcomes.every(outcome => outcome.status !== 'success')
   const rejection =
+    outcomes.find(outcome => isIndexRefusal(outcome.error)) ??
     outcomes.find(outcome => isNodeRejection(outcome.error)) ??
     (!config.allowPartialResults || everyPartitionFailed ? memoryRefusal : undefined)
   if (rejection !== undefined) {
@@ -300,7 +315,7 @@ async function sendWithTimeout<T>(
 
   const sendPromise = sendToFirstReachableTarget(transport, targets, message).then(response => {
     const decoded = decode(response.payload)
-    const rejection = queryRejectionOf(response, decoded)
+    const rejection = queryRejectionOf(message.type, response, decoded)
     if (rejection !== null) throw rejection
     return validate(decoded)
   })
