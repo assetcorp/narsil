@@ -251,6 +251,67 @@ describe.each(TARGET_STARTERS)('NarsilVector on the %s', (_name, start) => {
       }
     })
   })
+
+  describe('updates and deletes', () => {
+    const indexName = 'edited'
+    const oracle = new Map(corpus(53, 120, DIMENSION).map(record => [record.id, record]))
+
+    beforeAll(async () => {
+      await vector.createIndex({ indexName, dimension: DIMENSION, metadataSchema: { ...METADATA_SCHEMA } })
+      const initial = [...oracle.values()]
+      await vector.upsert({
+        indexName,
+        vectors: initial.map(record => record.vector),
+        metadata: initial.map(record => record.metadata),
+        ids: initial.map(record => record.id),
+      })
+    })
+
+    it('answers every later query from exactly the updated and remaining vectors', async () => {
+      const random = seededRandom(59)
+      const replacement = { vector: randomVector(random, DIMENSION), metadata: { category: 'b', text: 'rewritten' } }
+      await vector.updateVector({ indexName, id: 'doc-3', update: replacement })
+      oracle.set('doc-3', { id: 'doc-3', ...replacement })
+
+      const moved = { category: 'c', year: 2030, tags: ['x'], title: 'alpha', flag: true, nested: { level: 1 } }
+      await vector.updateVector({ indexName, filter: { category: 'a' }, update: { metadata: moved } })
+      for (const record of oracle.values()) {
+        if (record.metadata.category === 'a') oracle.set(record.id, { ...record, metadata: moved })
+      }
+
+      await vector.updateVector({ indexName, id: 'never-written', update: { metadata: moved } })
+      await vector.deleteVector({ indexName, id: 'doc-5' })
+      await vector.deleteVectors({ indexName, ids: ['doc-6', 'doc-7', 'doc-6', 'never-written'] })
+      await vector.deleteVectors({ indexName, filter: { year: { $lt: 2005 } } })
+      for (const id of ['doc-5', 'doc-6', 'doc-7']) oracle.delete(id)
+      for (const record of oracle.values()) {
+        if (mongoMatches(record.metadata, { year: { $lt: 2005 } })) oracle.delete(record.id)
+      }
+
+      const remaining = [...oracle.values()]
+      await expect(vector.describeIndex({ indexName })).resolves.toMatchObject({ count: remaining.length })
+      for (const filter of [undefined, { category: 'c' }, { category: { $ne: 'c' } }] as const) {
+        const query = randomVector(random, DIMENSION)
+        const accepts = (metadata: Record<string, unknown>) => mongoMatches(metadata, filter ?? {})
+        const expected = oracleRanking(remaining, query, 'cosine', accepts, remaining.length)
+        const results = await vector.query({ indexName, queryVector: query, topK: remaining.length, filter })
+        expect(results.map(result => result.id)).toEqual(expected.map(entry => entry.id))
+        results.forEach((result, at) => {
+          expect(result.score).toBeCloseTo(expected[at]?.score ?? Number.NaN, 4)
+          expect(result.metadata).toEqual(oracle.get(result.id)?.metadata)
+        })
+      }
+    })
+
+    it('drops the index once, and a second drop changes nothing', async () => {
+      await vector.deleteIndex({ indexName })
+      await vector.deleteIndex({ indexName })
+      expect(await vector.listIndexes()).not.toContain(indexName)
+      expect(
+        causeCode(await failureOf(() => vector.query({ indexName, queryVector: new Array(DIMENSION).fill(1) }))),
+      ).toBe('INDEX_NOT_FOUND')
+    })
+  })
 })
 
 describe.each(TARGET_STARTERS)('NarsilVector across a restart of the %s', (_name, start) => {

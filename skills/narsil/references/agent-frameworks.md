@@ -25,7 +25,7 @@ const memory = new Memory({ vector, embedder: 'openai/text-embedding-3-small' })
 
 - Every index that the store creates declares `thread_id` and `resource_id`, which Mastra's semantic recall filters by, so memory needs no setting.
 - A filter can test only the metadata keys that the index declares. Declare them in the store's `metadataSchema` or in `createIndex({ metadataSchema, metadataIndexes })` before the first write, and declare a text key as `verbatim`.
-- Filters take Mastra's MongoDB-style operators except `$elemMatch`, which raises `SEARCH_INVALID_FILTER`.
+- Filters take every operator of Mastra's filter syntax except `$elemMatch`, which raises `SEARCH_INVALID_FILTER`.
 - Each method raises a `MastraError` whose `cause` is the `NarsilError`.
 
 ## LangChain.js

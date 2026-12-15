@@ -181,6 +181,34 @@ describe.each(TARGET_STARTERS)('NarsilVectorStore on the %s', (_name, start) => 
       expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
     })
 
+    it('refuses a first write that Narsil cannot store, and creates no index for it', async () => {
+      const fresh = new NarsilVectorStore(embeddings, { narsil: target.narsil, indexName: 'first-passages' })
+      const { vectors, documents } = replacements(3, 6)
+      const before = (await target.engine.listIndexes()).map(index => index.name)
+      const shortened = [...vectors]
+      shortened[4] = (vectors[4] ?? []).slice(1)
+      expect(narsilCode(await failureOf(() => fresh.addVectors(shortened, documents)))).toBe(
+        'VECTOR_DIMENSION_MISMATCH',
+      )
+      const unreadable = documents.map((document, at) =>
+        at === 5 ? new Document({ pageContent: document.pageContent, metadata: { page: 1n } }) : document,
+      )
+      expect(narsilCode(await failureOf(() => fresh.addVectors(vectors, unreadable)))).toBe('DOC_VALIDATION_FAILED')
+      expect((await target.engine.listIndexes()).map(index => index.name)).toEqual(before)
+    })
+
+    it('refuses a search filter that Narsil cannot answer', async () => {
+      const query = randomVector(seededRandom(4), dimension)
+      const refusedSearches: Array<[FilterExpression, string]> = [
+        [{ fields: { undeclared: { eq: 'x' } } }, 'SEARCH_INVALID_FIELD'],
+        [{ source: { eq: 'wiki' } } as unknown as FilterExpression, 'SEARCH_INVALID_FILTER'],
+        [{ fields: { page: { gt: 'one' } } } as unknown as FilterExpression, 'SEARCH_INVALID_FILTER'],
+      ]
+      for (const [filter, code] of refusedSearches) {
+        expect(narsilCode(await failureOf(() => store.similaritySearchVectorWithScore(query, 3, filter)))).toBe(code)
+      }
+    })
+
     it('refuses a filter that Narsil cannot answer, and deletes nothing with it', async () => {
       await refusedAndUnchanged(
         () => store.delete({ filter: { fields: { undeclared: { eq: 'x' } } } }),

@@ -15,14 +15,11 @@ async function removeChunk(target: VectorStoreTarget, indexName: string, ids: st
   )
 }
 
-export async function removeIds(target: VectorStoreTarget, indexName: string, ids: readonly string[]): Promise<void> {
-  for (const chunk of chunkIds(ids)) await removeChunk(target, indexName, chunk)
-}
-
-export async function removeMatching(
+async function forEachMatchingPage(
   target: VectorStoreTarget,
   indexName: string,
   filters: FilterExpression,
+  visit: (ids: string[]) => Promise<void> | void,
 ): Promise<void> {
   let cursor: string | undefined
   do {
@@ -32,10 +29,23 @@ export async function removeMatching(
       document: false,
       ...(cursor === undefined ? {} : { cursor }),
     })
-    const ids = page.documents.map(entry => entry.id)
-    if (ids.length > 0) await removeChunk(target, indexName, ids)
+    await visit(page.documents.map(entry => entry.id))
     cursor = page.cursor ?? undefined
   } while (cursor !== undefined)
+}
+
+export async function removeIds(target: VectorStoreTarget, indexName: string, ids: readonly string[]): Promise<void> {
+  for (const chunk of chunkIds(ids)) await removeChunk(target, indexName, chunk)
+}
+
+export async function removeMatching(
+  target: VectorStoreTarget,
+  indexName: string,
+  filters: FilterExpression,
+): Promise<void> {
+  await forEachMatchingPage(target, indexName, filters, async ids => {
+    if (ids.length > 0) await removeChunk(target, indexName, ids)
+  })
 }
 
 export async function idsMatching(
@@ -43,24 +53,15 @@ export async function idsMatching(
   indexName: string,
   filters: FilterExpression,
 ): Promise<string[]> {
-  const ids: string[] = []
-  let cursor: string | undefined
-  do {
-    const page = await target.listDocuments(indexName, {
-      filters,
-      limit: LISTED_DOCUMENTS_PER_PAGE,
-      document: false,
-      ...(cursor === undefined ? {} : { cursor }),
-    })
-    for (const entry of page.documents) ids.push(entry.id)
-    if (ids.length > MAX_RECORDS_PER_WRITE) {
-      throw new NarsilError(
-        ErrorCodes.CONFIG_INVALID,
-        `The filter matches more than ${MAX_RECORDS_PER_WRITE} documents of index "${indexName}", while one call changes at most ${MAX_RECORDS_PER_WRITE}, so narrow the filter`,
-        { indexName, limit: MAX_RECORDS_PER_WRITE },
-      )
-    }
-    cursor = page.cursor ?? undefined
-  } while (cursor !== undefined)
-  return ids
+  const matched: string[] = []
+  await forEachMatchingPage(target, indexName, filters, ids => {
+    matched.push(...ids)
+    if (matched.length <= MAX_RECORDS_PER_WRITE) return
+    throw new NarsilError(
+      ErrorCodes.CONFIG_INVALID,
+      `The filter matches more than ${MAX_RECORDS_PER_WRITE} documents of index "${indexName}", while one call changes at most ${MAX_RECORDS_PER_WRITE}, so narrow the filter`,
+      { indexName, limit: MAX_RECORDS_PER_WRITE },
+    )
+  })
+  return matched
 }

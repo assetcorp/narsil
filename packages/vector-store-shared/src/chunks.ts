@@ -2,14 +2,18 @@ import {
   IDS_PER_REQUEST,
   JSON_BYTES_EXPECTED_PER_STORED_METADATA,
   JSON_BYTES_PER_DOCUMENT_ENVELOPE,
-  MAX_JSON_BYTES_PER_VECTOR_ELEMENT,
+  JSON_BYTES_PER_VECTOR_ELEMENT,
 } from './constants'
 import type { VectorRecord } from './records'
 
-export function chunkIds(ids: readonly string[]): string[][] {
-  const chunks: string[][] = []
-  for (let from = 0; from < ids.length; from += IDS_PER_REQUEST) chunks.push(ids.slice(from, from + IDS_PER_REQUEST))
+function slices<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let from = 0; from < items.length; from += size) chunks.push(items.slice(from, from + size))
   return chunks
+}
+
+export function chunkIds(ids: readonly string[]): string[][] {
+  return slices(ids, IDS_PER_REQUEST)
 }
 
 export function chunkRecords(records: readonly VectorRecord[], maxRequestBytes: number): VectorRecord[][] {
@@ -34,9 +38,6 @@ export function chunkIdsForVectors(ids: readonly string[], dimension: number, ma
   const bytesPerDocument =
     JSON_BYTES_PER_DOCUMENT_ENVELOPE +
     JSON_BYTES_EXPECTED_PER_STORED_METADATA +
-    dimension * MAX_JSON_BYTES_PER_VECTOR_ELEMENT
-  const perRequest = Math.max(1, Math.min(IDS_PER_REQUEST, Math.floor(maxRequestBytes / bytesPerDocument)))
-  const chunks: string[][] = []
-  for (let from = 0; from < ids.length; from += perRequest) chunks.push(ids.slice(from, from + perRequest))
-  return chunks
+    dimension * JSON_BYTES_PER_VECTOR_ELEMENT
+  return slices(ids, Math.max(1, Math.min(IDS_PER_REQUEST, Math.floor(maxRequestBytes / bytesPerDocument))))
 }

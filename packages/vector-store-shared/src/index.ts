@@ -2,6 +2,7 @@ export { CONTENT_FIELD, MAX_RECORDS_PER_WRITE, METADATA_FIELD } from './constant
 export {
   type IndexLayout,
   layoutFromStats,
+  plannedLayout,
   requireDimension,
   requireIndexName,
   requireMetadataSchema,
@@ -11,6 +12,7 @@ export {
   vectorIndexDefinition,
 } from './layout'
 export { LayoutCache } from './layout-cache'
+export { isPlainRecord } from './plain-record'
 export {
   requireIds,
   requireMetadata,

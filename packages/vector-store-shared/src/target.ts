@@ -55,10 +55,6 @@ const TARGET_METHODS: ReadonlyArray<keyof VectorStoreTarget> = [
   'listDocuments',
 ]
 
-function typedTarget(narsil: NarsilTarget): VectorStoreTarget {
-  return narsil
-}
-
 export function vectorStoreTargetOf(narsil: unknown): VectorStoreTarget {
   if (typeof narsil !== 'object' || narsil === null) {
     throw new NarsilError(
@@ -75,5 +71,5 @@ export function vectorStoreTargetOf(narsil: unknown): VectorStoreTarget {
       { missing },
     )
   }
-  return typedTarget(narsil as NarsilTarget)
+  return narsil as NarsilTarget
 }

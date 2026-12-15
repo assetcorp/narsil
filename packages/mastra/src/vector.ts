@@ -42,7 +42,7 @@ import {
 } from '@mastra/core/vector'
 import { DEFAULT_TOP_K, STORE_NAME } from './constants'
 import { failure, refusal } from './errors'
-import { NarsilFilterTranslator, type NarsilVectorFilter } from './filter'
+import { isEmptyFilter, NarsilFilterTranslator, type NarsilVectorFilter } from './filter'
 import { metadataSchemaOf, storeMetadataSchemaOf, undeclaredMetadataKeys } from './metadata-schema'
 
 /**
@@ -92,9 +92,10 @@ export interface NarsilCreateIndexParams extends CreateIndexParams {
  * inside the agent's process or on a Narsil server through the client.
  *
  * The store keeps each vector's metadata under one `metadata` field, and it
- * names the vector field after the index's metric, so that the index records
- * how to compare its vectors. A write that Narsil refuses part of is undone,
- * so the index holds what it held before the call.
+ * calls the vector field after the index's metric, such as `vector_cosine`,
+ * so that the index records how to compare its vectors. When Narsil refuses
+ * part of a write, the store undoes the rest, so the index holds what it held
+ * before the call.
  *
  * @public
  */
@@ -299,7 +300,7 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
     if (id !== undefined && filter !== undefined) {
       throw refusal('UPDATE_VECTOR', 'MUTUALLY_EXCLUSIVE', 'Pass either id or filter, not both', details)
     }
-    if (id === undefined && (filter === undefined || filter === null || Object.keys(filter).length === 0)) {
+    if (id === undefined && isEmptyFilter(filter)) {
       throw refusal('UPDATE_VECTOR', 'NO_TARGET', 'Pass an id or a non-empty filter', details)
     }
     if (update?.vector === undefined && update?.metadata === undefined) {
@@ -357,13 +358,14 @@ export class NarsilVector extends MastraVector<NarsilVectorFilter> {
     if (ids !== undefined && ids.length === 0) {
       throw refusal('DELETE_VECTORS', 'EMPTY_IDS', 'Pass at least one id', details)
     }
-    if (ids === undefined && (filter === undefined || filter === null || Object.keys(filter).length === 0)) {
+    if (ids === undefined && isEmptyFilter(filter)) {
       throw refusal('DELETE_VECTORS', 'NO_TARGET', 'Pass ids or a non-empty filter', details)
     }
     try {
       const name = requireIndexName(indexName)
       if (ids !== undefined) {
-        const unique = requireIds([...new Set(ids)], new Set(ids).size)
+        const distinct = [...new Set(ids)]
+        const unique = requireIds(distinct, distinct.length)
         await this.#writes.enqueue(name, () => removeIds(this.#target, name, unique))
         return
       }

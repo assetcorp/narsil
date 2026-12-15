@@ -8,23 +8,20 @@ import {
   LayoutCache,
   METADATA_FIELD,
   type NearestHit,
+  plannedLayout,
   removeIds,
   removeMatching,
-  requireDimension,
   requireIds,
   requireIndexName,
   requireLimit,
   requireMaxRequestBytes,
-  requireMetadata,
   requireMetadataSchema,
   requireMetric,
   requireRecordCount,
-  requireVector,
   searchNearest,
   storedMetadata,
   type VectorStoreTarget,
   vectorIndexDefinition,
-  vectorRecord,
   vectorStoreTargetOf,
 } from '@delali/narsil-vector-store-shared'
 import { Document, type DocumentInterface } from '@langchain/core/documents'
@@ -33,6 +30,7 @@ import { maximalMarginalRelevance } from '@langchain/core/utils/math'
 import { type MaxMarginalRelevanceSearchOptions, VectorStore } from '@langchain/core/vectorstores'
 import { DEFAULT_MMR_FETCH_K, DEFAULT_MMR_LAMBDA, VECTOR_STORE_TYPE } from './constants'
 import { type NarsilMetadataFilter, storedFilterOf, testsNothing } from './filter'
+import { dimensionOfFirst, documentRecords, idsOfDocuments } from './records'
 
 /**
  * Settings for {@link NarsilVectorStore}.
@@ -81,7 +79,7 @@ export interface NarsilAddDocumentOptions {
 export interface NarsilDeleteParams {
   /** The ids of the documents to remove. */
   ids?: string[]
-  /** A filter on metadata keys whose matches the store removes. A filter that tests nothing is refused. */
+  /** A filter on metadata keys whose matches the store removes. The store refuses a filter that tests nothing. */
   filter?: NarsilMetadataFilter
 }
 
@@ -92,15 +90,16 @@ export interface NarsilDeleteParams {
  *
  * Each document keeps its text in a `content` field and its metadata under one
  * `metadata` field, and the vector field takes its name from the index's
- * metric. A document's id replaces any stored document with that id. A write
- * that Narsil refuses part of is undone, so the index holds what it held
- * before the call. A similarity score is the cosine similarity under
+ * metric. A document's id replaces any stored document with that id. When
+ * Narsil refuses part of a write, the store undoes the rest, so the index
+ * holds what it held before the call. A similarity score is the cosine similarity under
  * `cosine`, the inner product under `dotproduct`, and `1 / (1 + distance)`
  * under `euclidean`, so a higher score always means a closer document.
  *
  * @public
  */
 export class NarsilVectorStore extends VectorStore {
+  /** The filter that searches, retrievers, and deletes take: {@link NarsilMetadataFilter}. */
   declare FilterType: NarsilMetadataFilter
 
   /** The name of the index that the store reads and writes. */
@@ -135,7 +134,7 @@ export class NarsilVectorStore extends VectorStore {
   }
 
   /**
-   * Names this store type in LangChain's serialised form.
+   * Gives the store type that LangChain records in its serialised form.
    *
    * @returns `narsil`.
    */
@@ -179,18 +178,16 @@ export class NarsilVectorStore extends VectorStore {
     }
     if (documents.length === 0) return []
     requireRecordCount(documents.length, 'documents')
-    const ids = requireIds(this.#idsOf(documents, options), documents.length)
+    const ids = requireIds(idsOfDocuments(documents, options?.ids), documents.length)
     return this.#writes.enqueue(this.indexName, async () => {
-      const layout = await this.#layoutForWriting(vectors[0])
-      const records = documents.map((document, at) => {
-        if (typeof document?.pageContent !== 'string') {
-          throw new NarsilError(ErrorCodes.DOC_VALIDATION_FAILED, `Document ${at} has no pageContent text`)
-        }
-        return vectorRecord(ids[at], requireVector(vectors[at], layout, `Vector ${at}`), {
-          [CONTENT_FIELD]: document.pageContent,
-          [METADATA_FIELD]: requireMetadata(document.metadata, `The metadata of document ${at}`),
-        })
-      })
+      const existing = await this.#existingLayout()
+      if (existing === undefined) {
+        const dimension = dimensionOfFirst(vectors)
+        documentRecords(plannedLayout(this.indexName, dimension, this.metric), vectors, documents, ids)
+        await this.#createIndex(dimension)
+      }
+      const layout = existing ?? (await this.#layouts.fresh(this.indexName))
+      const records = documentRecords(layout, vectors, documents, ids)
       await applyWrite(this.#target, layout, { records }, this.#maxRequestBytes)
       return ids
     })
@@ -330,21 +327,16 @@ export class NarsilVectorStore extends VectorStore {
     return store
   }
 
-  #idsOf(documents: DocumentInterface[], options: NarsilAddDocumentOptions | undefined): string[] {
-    const given = options?.ids
-    if (given !== undefined && (!Array.isArray(given) || given.length !== documents.length)) {
-      throw new NarsilError(ErrorCodes.DOC_VALIDATION_FAILED, 'Pass one id for each document')
-    }
-    return documents.map((document, at) => document?.id ?? given?.[at] ?? crypto.randomUUID())
-  }
-
-  async #layoutForWriting(first: unknown): Promise<IndexLayout> {
+  async #existingLayout(): Promise<IndexLayout | undefined> {
     try {
       return await this.#layouts.fresh(this.indexName)
     } catch (error) {
-      if (!isNarsilError(error) || error.code !== ErrorCodes.INDEX_NOT_FOUND) throw error
+      if (isNarsilError(error) && error.code === ErrorCodes.INDEX_NOT_FOUND) return undefined
+      throw error
     }
-    const dimension = requireDimension(Array.isArray(first) || first instanceof Float32Array ? first.length : undefined)
+  }
+
+  async #createIndex(dimension: number): Promise<void> {
     try {
       await this.#target.createIndex(
         this.indexName,
@@ -353,7 +345,6 @@ export class NarsilVectorStore extends VectorStore {
     } catch (error) {
       if (!isNarsilError(error) || error.code !== ErrorCodes.INDEX_ALREADY_EXISTS) throw error
     }
-    return this.#layouts.fresh(this.indexName)
   }
 
   async #nearest(

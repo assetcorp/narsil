@@ -1,6 +1,7 @@
 import type { IndexStats, SchemaDefinition } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
 import { METADATA_FIELD, VECTOR_FIELD_PREFIX } from './constants'
+import { isPlainRecord } from './plain-record'
 import type { NarsilMetricName, VectorIndexDefinition } from './target'
 
 export type VectorMetric = 'cosine' | 'euclidean' | 'dotproduct'
@@ -26,12 +27,6 @@ export interface IndexLayout {
 
 function isVectorMetric(value: unknown): value is VectorMetric {
   return typeof value === 'string' && (VECTOR_METRICS as readonly string[]).includes(value)
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
 }
 
 export function requireMetric(value: unknown): VectorMetric {
@@ -87,6 +82,17 @@ export function vectorIndexDefinition(
   return { schema, vectorPromotion: { hnswConfig: { metric: narsilMetricOf(metric) } } }
 }
 
+export function plannedLayout(indexName: string, dimension: number, metric: VectorMetric): IndexLayout {
+  return {
+    indexName,
+    vectorField: vectorFieldFor(metric),
+    dimension,
+    metric,
+    narsilMetric: narsilMetricOf(metric),
+    documentCount: 0,
+  }
+}
+
 export function layoutFromStats(indexName: string, stats: IndexStats): IndexLayout {
   const found: Array<{ field: string; metric: VectorMetric; dimension: number }> = []
   for (const [field, type] of Object.entries(stats.schema)) {
@@ -104,14 +110,7 @@ export function layoutFromStats(indexName: string, stats: IndexStats): IndexLayo
       { indexName },
     )
   }
-  return {
-    indexName,
-    vectorField: only.field,
-    dimension: only.dimension,
-    metric: only.metric,
-    narsilMetric: narsilMetricOf(only.metric),
-    documentCount: stats.documentCount,
-  }
+  return { ...plannedLayout(indexName, only.dimension, only.metric), documentCount: stats.documentCount }
 }
 
 export function sameLayout(left: IndexLayout, right: IndexLayout): boolean {

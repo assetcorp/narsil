@@ -1,6 +1,6 @@
 import type { FilterExpression } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
-import { METADATA_FIELD } from '@delali/narsil-vector-store-shared'
+import { isPlainRecord, METADATA_FIELD } from '@delali/narsil-vector-store-shared'
 import {
   BaseFilterTranslator,
   type BlacklistedRootOperators,
@@ -14,8 +14,8 @@ import { CASE_FOLD_FLAG, REGEX_FLAGS_ACCEPTED } from './constants'
 type NarsilOperatorValueMap = Omit<OperatorValueMap, '$elemMatch'>
 
 /**
- * The metadata filter that {@link NarsilVector} accepts: Mastra's
- * MongoDB-style syntax without `$elemMatch`.
+ * The metadata filter that {@link NarsilVector} accepts: Mastra's filter
+ * syntax, with operators such as `$eq` and `$in`, except `$elemMatch`.
  *
  * @public
  */
@@ -32,17 +32,15 @@ function invalid(message: string): never {
   throw new NarsilError(ErrorCodes.SEARCH_INVALID_FILTER, message)
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
+export function isEmptyFilter(filter: NarsilVectorFilter | null | undefined): boolean {
+  return filter === undefined || filter === null || Object.keys(filter).length === 0
 }
 
 function matchesNothing(): FilterExpression {
   return { not: {} }
 }
 
-function test(field: string, condition: Record<string, unknown>): FilterExpression {
+function fieldTest(field: string, condition: Record<string, unknown>): FilterExpression {
   return { fields: { [field]: condition } }
 }
 
@@ -56,8 +54,8 @@ function allOf(parts: FilterExpression[]): FilterExpression {
  * Turns a Mastra metadata filter into the filter expression that a Narsil
  * query takes, with every field path placed under the stored `metadata`.
  *
- * It follows MongoDB's meaning for each operator, so `$ne` and `$nin` also
- * match a vector whose metadata lacks the field. It throws a `NarsilError`
+ * `$ne` and `$nin` also match a vector whose metadata lacks the field, and
+ * `$exists: false` matches a field set to `null`. The translator throws a `NarsilError`
  * with `SEARCH_INVALID_FILTER` for `$elemMatch`, for a regular expression
  * flag other than `i`, `s`, and `u`, and for an operand that its operator
  * can't compare.
@@ -65,6 +63,12 @@ function allOf(parts: FilterExpression[]): FilterExpression {
  * @public
  */
 export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFilter, FilterExpression | undefined> {
+  /**
+   * Lists the operators that the translator accepts: Mastra's defaults, with
+   * `$in`, `$nin`, and `$all` as the list operators.
+   *
+   * @returns The supported operators, grouped by kind.
+   */
   protected override getSupportedOperators(): OperatorSupport {
     return { ...BaseFilterTranslator.DEFAULT_OPERATORS, array: ['$in', '$nin', '$all'], custom: [] }
   }
@@ -138,7 +142,7 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
       case '$gte':
       case '$lt':
       case '$lte':
-        return test(field, { [operator.slice(1)]: this.#ordered(path, operator, operand) })
+        return fieldTest(field, { [operator.slice(1)]: this.#ordered(path, operator, operand) })
       case '$in':
         return this.#anyOf(field, path, operator, operand)
       case '$nin':
@@ -147,7 +151,7 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
         return this.#all(field, path, operand)
       case '$exists':
         if (typeof operand !== 'boolean') invalid(`$exists on field "${path}" takes true or false`)
-        return test(field, operand ? { exists: true } : { notExists: true })
+        return fieldTest(field, operand ? { exists: true } : { notExists: true })
       case '$not':
         if (operand instanceof RegExp) return { not: this.#regex(path, operand, undefined) }
         if (!isPlainRecord(operand))
@@ -166,8 +170,8 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
   }
 
   #equals(field: string, path: string, operand: unknown): FilterExpression {
-    if (operand === null || operand === undefined) return test(field, { notExists: true })
-    return test(field, { eq: this.#scalar(path, '$eq', operand) })
+    if (operand === null || operand === undefined) return fieldTest(field, { notExists: true })
+    return fieldTest(field, { eq: this.#scalar(path, '$eq', operand) })
   }
 
   #ordered(path: string, operator: string, operand: unknown): string | number {
@@ -182,7 +186,7 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
     const values = operand.map(value =>
       value === null || value === undefined ? null : this.#scalar(path, operator, value),
     )
-    if (values.every(value => typeof value === 'string')) return test(field, { in: values })
+    if (values.every(value => typeof value === 'string')) return fieldTest(field, { in: values })
     const [only] = values
     if (values.length === 1 && only !== undefined) return this.#equals(field, path, only)
     return { or: values.map(value => this.#equals(field, path, value)) }
@@ -191,7 +195,7 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
   #all(field: string, path: string, operand: unknown): FilterExpression {
     if (!Array.isArray(operand)) invalid(`$all on field "${path}" takes a list`)
     if (operand.length === 0) return matchesNothing()
-    return test(field, { containsAll: operand.map(value => this.#scalar(path, '$all', value)) })
+    return fieldTest(field, { containsAll: operand.map(value => this.#scalar(path, '$all', value)) })
   }
 
   #regex(path: string, pattern: unknown, options: unknown): FilterExpression {
@@ -214,7 +218,7 @@ export class NarsilFilterTranslator extends BaseFilterTranslator<NarsilVectorFil
         )
       }
     }
-    return test(`${METADATA_FIELD}.${path}`, {
+    return fieldTest(`${METADATA_FIELD}.${path}`, {
       regex: source,
       ...(flags.includes(CASE_FOLD_FLAG) ? { caseFold: true } : {}),
     })

@@ -51,7 +51,7 @@ await store.createIndex({
 })
 ```
 
-The index holds one document for each vector. The store keeps the metadata object under a field called `metadata`, and it names the vector field after the metric, such as `vector_cosine`, so that `describeIndex` can read the metric back from the schema. A key in `metadataIndexes` becomes a `verbatim` key unless `metadataSchema` gives it another type. Each declared key takes one of Narsil's [field types](indexes-and-documents.md#indexes), and the store keeps every other metadata key as written without declaring it. An index name has to start with a letter or a digit and hold only letters, digits, dots, underscores, and hyphens. The dimension can be any whole number from 1 to 4,096.
+The index holds one document for each vector. The store keeps the metadata object under a field called `metadata`, and it calls the vector field after the metric, such as `vector_cosine`, so that `describeIndex` can read the metric back from the schema. A key in `metadataIndexes` becomes a `verbatim` key unless `metadataSchema` gives it another type. Each declared key takes one of Narsil's [field types](indexes-and-documents.md#indexes), and the store keeps every other metadata key as written without declaring it. An index name has to start with a letter or a digit and hold only letters, digits, dots, underscores, and hyphens. The dimension can be any whole number from 1 to 4,096.
 
 When an index of that name exists already with the same dimension, `createIndex` keeps it. Mastra logs a warning when the metric differs, and the store logs a warning for every metadata key that the existing index lacks, because a filter on that key will fail until you drop and recreate the index. An existing index with another dimension raises a `MastraError` whose id ends in `DIMENSION_MISMATCH`.
 
@@ -83,9 +83,9 @@ Pass `deleteFilter` to replace the chunks of a document that you have edited. Th
 
 The store checks every vector and every metadata object before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, metadata that is not a plain object, a duplicate id, and metadata that JSON can't encode each raise `DOC_VALIDATION_FAILED`. More than 10,000 vectors raises `CONFIG_INVALID`, so split a larger corpus into calls of 10,000 or fewer. Sparse vectors raise a `MastraError` with the id `MASTRA_VECTOR_NARSIL_UPSERT_SPARSE_VECTORS`, because Narsil stores dense vectors alone.
 
-Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the vectors that it added, restores the vectors that it replaced, and writes back the vectors that `deleteFilter` removed, so the index holds what it held before the call. The error names the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
+Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the vectors that it added, restores the vectors that it replaced, and writes back the vectors that `deleteFilter` removed, so the index holds what it held before the call. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
 
-One store sends its writes to an index one call at a time, so two `upsert` calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
+One store sends its writes to an index one call at a time, so two `upsert` calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. When another process writes an id while this store undoes a refused write to the same id, the undo can put the earlier value back over that newer write, so give each process a separate set of ids. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
 
 ## Query
 
@@ -110,7 +110,7 @@ A higher score always means a closer vector. Under `cosine`, the score is the co
 
 ## Filters
 
-`query`, `updateVector`, `deleteVectors`, and the `deleteFilter` of `upsert` take Mastra's MongoDB-style filter. A filter can test only the keys that the index declares, so a filter on any other key raises `SEARCH_INVALID_FIELD`. Reach a nested key with a dotted path, such as `'author.team'`, after you declare it as a nested object in `metadataSchema`.
+`query`, `updateVector`, `deleteVectors`, and the `deleteFilter` of `upsert` take Mastra's filter syntax, in which each operator starts with `$`. A filter can test only the keys that the index declares, so a filter on any other key raises `SEARCH_INVALID_FIELD`. Reach a nested key with a dotted path, such as `'author.team'`, after you declare it as a nested object in `metadataSchema`.
 
 | Operator | What it matches |
 | --- | --- |

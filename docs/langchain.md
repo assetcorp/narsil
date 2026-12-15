@@ -73,9 +73,9 @@ const ids = await store.addDocuments([
 
 The store counts the documents before it embeds any of them, so a call with more than 10,000 documents raises `CONFIG_INVALID` without spending an embedding. It checks every vector and every document before it writes anything. A vector of the wrong length raises `VECTOR_DIMENSION_MISMATCH`, while a vector that holds `NaN` or `Infinity`, text that is not a string, metadata that is not a plain object, a duplicate id, and metadata that JSON can't encode each raise `DOC_VALIDATION_FAILED`.
 
-Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the documents that it added and restores the documents that it replaced, so the index holds what it held before the call. The error names the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
+Narsil can refuse a document that passes those checks, such as a declared `number` key that holds text. The store then undoes the rest of the call: it removes the documents that it added and restores the documents that it replaced, so the index holds what it held before the call. When the index is missing, the store checks every document before it creates the index, so a refused first write leaves no empty index behind. The error gives the first refused id and carries Narsil's code. If an undo step fails as well, the error lists up to 100 ids that can hold the new values, together with their count.
 
-One store sends its writes one call at a time, so two calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
+One store sends its writes one call at a time, so two calls on the same ids end with the values of the later call. Separate stores, and separate processes, write without that ordering. When another process writes an id while this store undoes a refused write to the same id, the undo can put the earlier value back over that newer write, so give each process a separate set of ids. The store undoes a refused write from the process that sent it, so a crash during a write can leave part of that write in the index.
 
 ## Search
 
@@ -163,7 +163,7 @@ Every method raises a `NarsilError`, whose `code` and `details` describe the ref
 
 | Code | Cause |
 | --- | --- |
-| `INDEX_NOT_FOUND` | A search, a delete, or `fromExistingIndex` names an index that doesn't exist. |
+| `INDEX_NOT_FOUND` | A search, a delete, or `fromExistingIndex` asks for an index that doesn't exist. |
 | `VECTOR_DIMENSION_MISMATCH` | A vector's length differs from the index's dimension. |
 | `DOC_VALIDATION_FAILED` | A vector holds a value that is not a finite number, a document's text is not a string, the metadata is not a plain object, or an id is empty or repeated. |
 | `CONFIG_INVALID` | A call carries more than 10,000 documents, a setting has the wrong type, or the index was not created by a vector store. |

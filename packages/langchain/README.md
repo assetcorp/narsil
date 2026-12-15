@@ -8,7 +8,8 @@ A [LangChain.js](https://js.langchain.com) vector store for the [Narsil](https:/
 pnpm add @delali/narsil-langchain @delali/narsil @langchain/core
 ```
 
-`@delali/narsil` and `@langchain/core` are peer dependencies, so install them alongside this package. The store accepts any `@langchain/core` release from 1.0.0 up to the next major version.
+`@delali/narsil` and `@langchain/core` are peer dependencies, so install them alongside this package.
+The store accepts any `@langchain/core` release from 1.0.0 up to the next major version.
 
 ## Quick start
 

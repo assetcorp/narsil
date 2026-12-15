@@ -1,6 +1,6 @@
 import type { FieldFilter, FilterExpression } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
-import { METADATA_FIELD } from '@delali/narsil-vector-store-shared'
+import { isPlainRecord, METADATA_FIELD } from '@delali/narsil-vector-store-shared'
 import { MAX_FILTER_NESTING } from './constants'
 
 /**
@@ -17,12 +17,6 @@ const EXPRESSION_KEYS: ReadonlySet<string> = new Set(['fields', 'and', 'or', 'no
 
 function invalid(message: string): never {
   throw new NarsilError(ErrorCodes.SEARCH_INVALID_FILTER, message)
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
 }
 
 function branchesOf(value: unknown, key: string, depth: number): FilterExpression[] {

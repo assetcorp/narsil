@@ -8,7 +8,8 @@ A [Mastra](https://mastra.ai) vector store for the [Narsil](https://github.com/a
 pnpm add @delali/narsil-mastra @delali/narsil @mastra/core
 ```
 
-`@delali/narsil` and `@mastra/core` are peer dependencies, so install them alongside this package. The store accepts any `@mastra/core` release from 1.89.0 up to the next major version.
+`@delali/narsil` and `@mastra/core` are peer dependencies, so install them alongside this package.
+The store accepts any `@mastra/core` release from 1.89.0 up to the next major version.
 
 ## Quick start
 
@@ -97,7 +98,7 @@ export const supportAgent = new Agent({
 
 ## Filters
 
-`query`, `updateVector`, `deleteVectors`, and the `deleteFilter` of `upsert` take Mastra's MongoDB-style filters: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$all`, `$exists`, `$regex` with the `i`, `s`, and `u` flags, `$not`, `$and`, `$or`, and `$nor`, over nested keys with dotted paths. A filter can test only the metadata keys that the index declares, and a filter on any other key fails with `SEARCH_INVALID_FIELD`. Narsil has no `$elemMatch`, so the store refuses it with `SEARCH_INVALID_FILTER`.
+`query`, `updateVector`, `deleteVectors`, and the `deleteFilter` of `upsert` take Mastra's filter syntax with the operators `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$all`, `$exists`, `$regex` with the `i`, `s`, and `u` flags, `$not`, `$and`, `$or`, and `$nor`, over nested keys with dotted paths. A filter can test only the metadata keys that the index declares, and a filter on any other key fails with `SEARCH_INVALID_FIELD`. Narsil has no `$elemMatch`, so the store refuses it with `SEARCH_INVALID_FILTER`.
 
 The [Mastra guide](https://github.com/assetcorp/narsil/blob/main/docs/mastra.md) covers the settings, the index layout, the write limits, what each score means, and every error.
 

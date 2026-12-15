@@ -1,7 +1,8 @@
 import type { AnyDocument } from '@delali/narsil'
 import { ErrorCodes, NarsilError } from '@delali/narsil/client'
-import { JSON_BYTES_PER_DOCUMENT_ENVELOPE, MAX_JSON_BYTES_PER_VECTOR_ELEMENT, MAX_RECORDS_PER_WRITE } from './constants'
+import { JSON_BYTES_PER_DOCUMENT_ENVELOPE, JSON_BYTES_PER_VECTOR_ELEMENT, MAX_RECORDS_PER_WRITE } from './constants'
 import type { IndexLayout } from './layout'
+import { isPlainRecord } from './plain-record'
 
 export type StoredVector = number[] | Float32Array
 
@@ -29,12 +30,6 @@ function utf8Length(text: string): number {
     } else bytes += 3
   }
   return bytes
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
 }
 
 export function requireRecordCount(count: number, what: string): void {
@@ -126,7 +121,7 @@ export function vectorRecord(
     JSON_BYTES_PER_DOCUMENT_ENVELOPE +
     utf8Length(id) * 2 +
     utf8Length(json) +
-    vector.length * MAX_JSON_BYTES_PER_VECTOR_ELEMENT
+    vector.length * JSON_BYTES_PER_VECTOR_ELEMENT
   return { id, vector, fields, bytes }
 }
 
