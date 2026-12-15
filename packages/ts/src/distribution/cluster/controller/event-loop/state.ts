@@ -136,6 +136,16 @@ function placementOf(registration: NodeRegistration): string {
   return JSON.stringify(placement)
 }
 
+export function samePlacement(previous: NodeRegistration[], current: NodeRegistration[]): boolean {
+  if (previous.length !== current.length) return false
+  const placements = new Map(previous.map(node => [node.nodeId, placementOf(node)]))
+  return current.every(node => {
+    if (typeof node.startedAt !== 'string' || node.startedAt.length === 0) return false
+    const matches = placements.get(node.nodeId) === placementOf(node)
+    return matches && placements.delete(node.nodeId)
+  })
+}
+
 export function changesTopology(state: EventLoopState, event: NodeEvent): boolean {
   if (event.type === 'node_left' || event.registration === null) {
     state.placementByNodeId.delete(event.nodeId)

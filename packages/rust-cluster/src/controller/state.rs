@@ -99,6 +99,19 @@ impl LoopState {
     }
 }
 
+pub(super) fn same_placement(previous: &[NodeRegistration], current: &[NodeRegistration]) -> bool {
+    if current.len() != previous.len() {
+        return false;
+    }
+    let mut placements: HashMap<_, _> = previous
+        .iter()
+        .map(|node| (&node.node_id, placement_of(node)))
+        .collect();
+    current.iter().all(|node| {
+        !node.started_at.is_empty() && placements.remove(&node.node_id) == Some(placement_of(node))
+    })
+}
+
 fn placement_of(registration: &NodeRegistration) -> String {
     let mut placement = Map::new();
     placement.insert("nodeId", Value::String(registration.node_id.clone()));

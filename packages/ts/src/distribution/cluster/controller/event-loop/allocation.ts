@@ -103,7 +103,7 @@ async function runAllocatorForAllIndexes(
   }
 
   const nodes = compatibleNodes(registered)
-  const registeredNodeIds = new Set(dataNodes(registered).map(node => node.nodeId))
+  const registeredData = dataNodes(registered)
   const nodesFor = await nodesForEachIndex(coordinator, nodes, state.knownIndexes)
   const departures = startDepartureRun(new Set(nodes.map(node => node.nodeId)))
   const retainedFor: RetainedNodes = table => retainedNodesFor(state, departures, table)
@@ -115,7 +115,7 @@ async function runAllocatorForAllIndexes(
     try {
       const placeable = nodesFor(indexName)
       if (placeable.length > 0) {
-        await runAllocatorForIndex({
+        const written = await runAllocatorForIndex({
           coordinator,
           knownIndexes: state.knownIndexes,
           writerNodeId,
@@ -125,8 +125,17 @@ async function runAllocatorForAllIndexes(
           isActive,
           retainedFor,
         })
+        if (!written) continue
       } else {
-        await failOverWithoutPlacement(coordinator, writerNodeId, indexName, registeredNodeIds, isActive, retainedFor)
+        const current = await failOverWithoutPlacement(
+          coordinator,
+          writerNodeId,
+          indexName,
+          registeredData,
+          isActive,
+          retainedFor,
+        )
+        if (!current) continue
       }
       await recoverIndexPartitions(state, coordinator, indexName, placeable, isActive, retainedFor)
     } catch (error) {
@@ -236,6 +245,7 @@ async function handleSchemaCreated(
   writerNodeId: string,
   state: EventLoopState,
   isController: () => boolean,
+  onError?: (indexName: string, error: unknown) => void,
 ): Promise<void> {
   const isActive = whileTopologyIsCurrent(state, isController)
   const knownIndexes = state.knownIndexes
@@ -310,7 +320,7 @@ async function handleSchemaCreated(
     return
   }
 
-  await runAllocatorForIndex(run)
+  if (isController()) scheduleDebouncedAllocation(state, coordinator, isController, onError)
 }
 
 /**
@@ -340,7 +350,7 @@ export async function handleSchemaEvent(
       state.knownIndexes.add(event.indexName)
       return
     }
-    await handleSchemaCreated(event.indexName, coordinator, state.controllerNodeId, state, isActive)
+    await handleSchemaCreated(event.indexName, coordinator, state.controllerNodeId, state, isActive, onError)
     return
   }
 
