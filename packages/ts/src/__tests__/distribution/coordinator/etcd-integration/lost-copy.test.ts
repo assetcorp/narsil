@@ -174,6 +174,26 @@ describe('a node that returns without the copy that the cluster assigns to it', 
     await expectEveryProduct(router.node)
   }, 240_000)
 
+  it('recovers from the replica when it leaves before the unreachable primary loses its registration', async () => {
+    const { linked, router, first, second } = await replicatedIndex()
+    first.peerLink.cut()
+    await second.stop()
+    await linked.waitForPartitions(
+      INDEX,
+      assignment => assignment.inSyncSet.length === 0,
+      SETTLED_WITHIN_MS,
+      'the controller never processed the departure',
+    )
+    await first.stop()
+    const lost = await linked.waitForPartitions(INDEX, unassigned, SETTLED_WITHIN_MS, 'a lost partition kept a primary')
+    for (const assignment of lost) expect(assignment.lastHolders).toContain('depot-second')
+
+    await linked.start('depot-first', ['data'], { storage: 'depot-first-empty' })
+    await linked.start('depot-second', ['data'])
+    await linked.waitForPartitions(INDEX, replicated, SETTLED_WITHIN_MS, 'the intact replica never restored the index')
+    await expectEveryProduct(router.node)
+  }, 180_000)
+
   it('serves every write after a whole cluster restarts on intact disks, controller first', async () => {
     const { linked, controller, router, first, second } = await replicatedIndex()
     await controller.stop()
