@@ -2,7 +2,7 @@ use crate::controller::lock;
 use crate::data::{DataNodeConfig, StoredIndex};
 use crate::error::ClusterResult;
 use narsil::partitions::ClusterIndex;
-use narsil::{Narsil, Value};
+use narsil::{Narsil, Storage, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -75,7 +75,7 @@ impl SearchSettings {
         &self,
         logical: &str,
         serving: String,
-        stored: StoredIndex,
+        mut stored: StoredIndex,
         revision: u64,
     ) -> ClusterResult<ClusterIndex> {
         if let Some(held) = lock(&self.registry).indices.get(&serving)
@@ -87,6 +87,10 @@ impl SearchSettings {
             return Ok(held.index.clone());
         }
         let schema = stored.config.schema.clone();
+        stored.config.text_storage = Some(Storage::Memory);
+        if let Some(promotion) = &mut stored.config.vector_promotion {
+            promotion.storage = Some(Storage::Memory);
+        }
         let index = ClusterIndex::new(&self.engine, logical, stored.config)?;
         let mut registry = lock(&self.registry);
         if let Some(spaces) = registry.spaces.get(&stored.index_uuid) {

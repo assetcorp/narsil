@@ -68,7 +68,7 @@ pub(crate) fn resolve_vector_text<'a>(
 struct Saved {
     adapter: Arc<dyn EmbeddingAdapter>,
     text: String,
-    vector: Vec<f32>,
+    vector: Result<Vec<f32>>,
 }
 
 #[derive(Default)]
@@ -84,16 +84,19 @@ fn full_query_vector(
             .iter()
             .find(|saved| Arc::ptr_eq(&saved.adapter, &adapter.model) && saved.text == text)
     {
-        return Ok(saved.vector.clone());
+        return saved.vector.clone();
     }
-    let vector =
-        call_adapter(|| adapter.model.embed(text, EmbeddingPurpose::Query)).map_err(|failure| {
+    let vector = call_adapter(|| adapter.model.embed(text, EmbeddingPurpose::Query))
+        .map_err(|failure| {
             failure.into_error(
                 |message| format!("The embedding adapter cannot embed the query: {message}"),
                 None,
             )
-        })?;
-    require_usable_embedding(&vector, adapter.range.full, None)?;
+        })
+        .and_then(|vector| {
+            require_usable_embedding(&vector, adapter.range.full, None)?;
+            Ok(vector)
+        });
     if let Some(cache) = cache {
         guarded(&cache.0).push(Saved {
             adapter: adapter.model.clone(),
@@ -101,7 +104,7 @@ fn full_query_vector(
             vector: vector.clone(),
         });
     }
-    Ok(vector)
+    vector
 }
 
 pub(super) fn resolve_cached<'a>(
