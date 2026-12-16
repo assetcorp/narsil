@@ -111,12 +111,12 @@ Content-Type: application/json
 
 The embedded engine and the server restore the same snapshot archive, so stream the built index across whole:
 
-<!-- example setup
+```ts
 import type { Narsil } from '@delali/narsil'
 import { createNarsilClient } from '@delali/narsil/client'
+
 declare const narsil: Narsil
--->
-```ts
+
 const admin = createNarsilClient({ url: 'https://search.example.com', apiKey: process.env.NARSIL_ADMIN_KEY })
 const archive = await narsil.snapshot('products')
 const record = await admin.restore('products', archive)

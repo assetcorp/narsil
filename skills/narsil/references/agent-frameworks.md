@@ -11,13 +11,12 @@ Both stores take an engine from `createNarsil()` or a client from `createNarsilC
 
 ## Mastra
 
-<!-- example setup
-import type { Narsil } from '@delali/narsil'
-declare const narsil: Narsil
--->
 ```ts
+import type { Narsil } from '@delali/narsil'
 import { NarsilVector } from '@delali/narsil-mastra'
 import { Memory } from '@mastra/memory'
+
+declare const narsil: Narsil
 
 const vector = new NarsilVector({ id: 'knowledge', narsil, metadataSchema: { source: 'verbatim' } })
 const memory = new Memory({ vector, embedder: 'openai/text-embedding-3-small' })
@@ -30,15 +29,13 @@ const memory = new Memory({ vector, embedder: 'openai/text-embedding-3-small' })
 
 ## LangChain.js
 
-<!-- example setup
+```ts
 import type { Narsil } from '@delali/narsil'
+import { NarsilVectorStore } from '@delali/narsil-langchain'
 import type { EmbeddingsInterface } from '@langchain/core/embeddings'
+
 declare const narsil: Narsil
 declare const embeddings: EmbeddingsInterface
-{example}
--->
-```ts
-import { NarsilVectorStore } from '@delali/narsil-langchain'
 
 const store = new NarsilVectorStore(embeddings, {
   narsil,

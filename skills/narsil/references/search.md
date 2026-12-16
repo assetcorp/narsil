@@ -2,11 +2,11 @@
 
 ## A catalogue search
 
-<!-- example setup
-import type { Narsil } from '@delali/narsil'
-declare const narsil: Narsil
--->
 ```ts
+import type { Narsil } from '@delali/narsil'
+
+declare const narsil: Narsil
+
 await narsil.createIndex('products', {
   schema: {
     title: 'string',
@@ -71,11 +71,11 @@ With `highlight: { fields }`, each hit includes `highlights[field]`, which holds
 
 Declare a `geopoint` field and store `{ lat, lon }` in degrees. Filter it inside a query that has a `term`, or through `listDocuments`:
 
-<!-- example setup
-import type { Narsil } from '@delali/narsil'
-declare const narsil: Narsil
--->
 ```ts
+import type { Narsil } from '@delali/narsil'
+
+declare const narsil: Narsil
+
 const withinRadius = await narsil.listDocuments('stores', {
   filters: { fields: { location: { radius: { lat: 5.5502, lon: -0.2174, distance: 50, unit: 'km' } } } },
 })
