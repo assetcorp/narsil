@@ -2,7 +2,7 @@
 
 The `delali-narsil` crate embeds the engine in a Rust program. The crate's library has the name `narsil`, so the code imports `narsil::Narsil`.
 
-## Find the installed version and its API
+## Find the version in use and its API
 
 1. Read the version of `delali-narsil` from `Cargo.lock`.
 2. The crate needs Rust 1.88 or later and a C11 compiler, because its build script compiles Narsil's C core with the `cc` crate. On Windows with the MSVC toolchain, the build needs `clang-cl` from LLVM.
