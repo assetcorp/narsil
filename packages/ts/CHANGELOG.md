@@ -1,3 +1,29 @@
+## 0.5.2 (2026-12-16)
+
+### 🚀 Features
+
+- **ts:** support per-index embedding lengths and reuse cluster query embeddings ([65ee45942](https://github.com/assetcorp/narsil/commit/65ee45942))
+
+### 🩹 Fixes
+
+- **cluster:** stop recovery when allocation uses stale membership ([2fb0afb1e](https://github.com/assetcorp/narsil/commit/2fb0afb1e))
+- **cluster:** check data node membership again after allocation conflicts ([741577d79](https://github.com/assetcorp/narsil/commit/741577d79))
+- **cluster:** discard stale allocations and reject failed copy checks ([d028f3878](https://github.com/assetcorp/narsil/commit/d028f3878))
+- **cluster:** verify the primary before removing the last offline replica ([672586559](https://github.com/assetcorp/narsil/commit/672586559))
+- **embeddings:** limit batch call failures to the submitted documents ([2c7d86886](https://github.com/assetcorp/narsil/commit/2c7d86886))
+- **ts:** keep the requested index identity across merged retries and read holds ([8db27ca56](https://github.com/assetcorp/narsil/commit/8db27ca56))
+- **cluster:** bind searches to the index UUID and cancel embeddings on shutdown ([134d9edbd](https://github.com/assetcorp/narsil/commit/134d9edbd))
+- **ts:** preserve index validation errors for missing embedding adapters ([748783de5](https://github.com/assetcorp/narsil/commit/748783de5))
+- **cluster:** bind search and preflight to the requested index generation ([36d14e541](https://github.com/assetcorp/narsil/commit/36d14e541))
+
+### 🔥 Performance
+
+- **ts:** check adapter replacements against per-name length bounds ([9043df458](https://github.com/assetcorp/narsil/commit/9043df458))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.5.1 (2026-12-13)
 
 ### 🩹 Fixes
