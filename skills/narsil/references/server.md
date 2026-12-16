@@ -22,13 +22,9 @@ docker run -d -p 127.0.0.1:7700:7700 -e NARSIL_ADMIN_KEY -e NARSIL_READ_KEY -v n
 - Add `-rust` to the tag, as in `ghcr.io/assetcorp/narsil:latest-rust`, to run the same release on the Rust server with the same variables.
 - Write the server in the steps below when it needs an adapter that you write, an `onRequest` hook that no key describes, or cluster mode, because the image serves one node.
 
-## 1. Install the server's peer package
+## 1. Ask the user to install the server's peer package
 
-```bash skip
-pnpm add -E "uWebSockets.js@$(node -p "require('./node_modules/@delali/narsil/package.json').devDependencies['uWebSockets.js']")"
-```
-
-The command installs uWebSockets.js from the GitHub source in the `devDependencies` of the installed `@delali/narsil`, since its author publishes it only on GitHub. Ignore the packages with similar names on npm. When the package is missing, `server.listen()` throws `CONFIG_INVALID` with a message that contains the name of the package to install.
+The server needs uWebSockets.js, which its author publishes only on GitHub. Read the `uWebSockets.js` entry under `devDependencies` in `node_modules/@delali/narsil/package.json`, because it names the GitHub source for the installed release. Ask the user to install that source at an exact version with the project's package manager, such as `pnpm add -E uWebSockets.js@<that entry>`, and wait until they confirm the install before you write the server. Ignore the packages with similar names on npm. When the package is missing, `server.listen()` throws `CONFIG_INVALID` with a message that contains the name of the package to install.
 
 ## 2. Write the server
 
