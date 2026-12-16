@@ -18,6 +18,7 @@ const CHECK_JOB_GO_VERSION = 'packages/go/go.mod'
 const ENGINE_MANIFEST = 'packages/ts/package.json'
 const TYPESCRIPT_PACKAGES = ['packages/ts/', 'packages/embeddings-transformers/']
 const TYPESCRIPT_IMPORTERS = ['.', 'packages/ts', 'packages/embeddings-transformers']
+const VECTOR_STORE_PACKAGES = ['packages/vector-store-shared/', 'packages/mastra/', 'packages/langchain/']
 const ENGINE_TESTS = 'packages/ts/src/__tests__/'
 const EMBEDDING_INTEGRATION_TESTS = [
   'embedding-e2e.test.ts',
@@ -88,6 +89,20 @@ const SUITES = {
     ],
     markdown: MARKDOWN_THAT_THE_CHECK_JOB_COMPILES,
     importers: ['.', 'packages/certutil'],
+  },
+  'vector-stores': {
+    workflows: ['ci.yml'],
+    jobs: ['Check'],
+    paths: [
+      ...TYPESCRIPT_PACKAGES,
+      ...VECTOR_STORE_PACKAGES,
+      CHECK_JOB_GO_VERSION,
+      ...README_EXAMPLE_SCRIPTS,
+      ...WORKSPACE_FILES,
+      ...workflowFiles(CI_WORKFLOW),
+    ],
+    markdown: MARKDOWN_THAT_THE_CHECK_JOB_COMPILES,
+    importers: [...TYPESCRIPT_IMPORTERS, ...VECTOR_STORE_PACKAGES.map(path => path.slice(0, -1))],
   },
   'embedding-adapters': {
     workflows: ['embeddings.yml'],
@@ -303,7 +318,9 @@ const SUITES_BY_PACKAGE = {
   '@delali/narsil': NPM_ENGINE_SUITES,
   '@delali/narsil-embeddings-transformers': ['embedding-adapters'],
   '@delali/narsil-certutil': ['certutil'],
-  all: [...NPM_ENGINE_SUITES, 'embedding-adapters', 'certutil'],
+  '@delali/narsil-mastra': ['vector-stores'],
+  '@delali/narsil-langchain': ['vector-stores'],
+  all: [...NPM_ENGINE_SUITES, 'embedding-adapters', 'certutil', 'vector-stores'],
   'narsil-client': ['python-client'],
   'github.com/assetcorp/narsil/packages/go': ['go-client'],
   'github.com/assetcorp/narsil/packages/go/changes': ['go-client'],

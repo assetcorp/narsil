@@ -6,6 +6,8 @@ const RELEASED_PROJECTS = {
   'narsil-ts': { manifest: 'packages/ts/package.json' },
   'narsil-embeddings-transformers': { manifest: 'packages/embeddings-transformers/package.json' },
   'narsil-certutil': { manifest: 'packages/certutil/package.json' },
+  'narsil-mastra': { manifest: 'packages/mastra/package.json' },
+  'narsil-langchain': { manifest: 'packages/langchain/package.json' },
   'narsil-rust': { manifest: 'packages/rust/Cargo.toml', table: 'package' },
   'narsil-rust-server': { manifest: 'packages/rust-server/Cargo.toml', table: 'package' },
   'narsil-rust-cluster': { manifest: 'packages/rust-cluster/Cargo.toml', table: 'package' },

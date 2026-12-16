@@ -1,6 +1,6 @@
 ---
 name: narsil
-description: Adds search to an app with Narsil, either embedded in the app's process from TypeScript, Rust, Python, or Go, or served over HTTP from the TypeScript or Rust server to an app in any language. Covers full-text and typo-tolerant search, filters and facet counts, sorting and pagination, semantic and hybrid search through embedding adapters, answers that cite their sources, geosearch, search that keeps working offline in a browser, persistence and snapshots, and the multi-node cluster. Use when the user wants to add search, a search engine, a search bar, autocomplete, faceted filtering, semantic or vector search, or retrieval for an AI assistant to an app, and has not chosen another search engine. Also use when the user mentions Narsil, @delali/narsil, the delali-narsil crate or Python package, or the github.com/assetcorp/narsil Go modules, asks to add search through narsil.sondelali.com, or works in a project that already depends on one of them.
+description: Adds search to an app with Narsil, either embedded in the app's process from TypeScript, Rust, Python, or Go, or served over HTTP from the TypeScript or Rust server to an app in any language. Covers full-text and typo-tolerant search, filters and facet counts, sorting and pagination, semantic and hybrid search through embedding adapters, answers that cite their sources, geosearch, search that keeps working offline in a browser, persistence and snapshots, and the multi-node cluster. Use when the user wants to add search, a search engine, a search bar, autocomplete, faceted filtering, semantic or vector search, or retrieval for an AI assistant to an app, or a vector store to a Mastra agent or a LangChain.js app, and has not chosen another search engine. Also use when the user mentions Narsil, @delali/narsil, the delali-narsil crate or Python package, or the github.com/assetcorp/narsil Go modules, asks to add search through narsil.sondelali.com, or works in a project that already depends on one of them.
 license: Apache-2.0
 ---
 
@@ -45,6 +45,7 @@ Read the reference file for each capability that the task needs. Each one shows 
 | --- | --- |
 | Keyword search, typo tolerance, search as you type, filters, facet counts, sorting, grouping, pagination, highlighting, or geosearch | [references/search.md](references/search.md) |
 | Search by meaning, hybrid search, an embedding adapter, or answers that cite their sources | [references/vectors.md](references/vectors.md) |
+| A vector store for a Mastra agent's memory or retrieval, or for a LangChain.js retriever, chain, or agent | [references/agent-frameworks.md](references/agent-frameworks.md) |
 | Search inside a browser page that keeps working offline | [references/browser.md](references/browser.md) |
 | An index that survives a restart, a snapshot, or closing idle indexes | [references/storage.md](references/storage.md) |
 | A server, a client, React hooks, or moving an embedded index behind a server | [references/server.md](references/server.md) |

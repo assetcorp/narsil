@@ -1,0 +1,57 @@
+{
+  "name": "narsil-mastra",
+  "release": {
+    "version": {
+      "versionActions": ".github/scripts/js-version-actions.js"
+    }
+  },
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm tsup",
+        "cwd": "packages/mastra"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm vitest run",
+        "cwd": "packages/mastra"
+      }
+    },
+    "test:coverage": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm vitest run --coverage",
+        "cwd": "packages/mastra"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm biome check src/",
+        "cwd": "packages/mastra"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck",
+        "cwd": "packages/mastra"
+      }
+    },
+    "typecheck:tests": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck:tests",
+        "cwd": "packages/mastra"
+      }
+    },
+    "nx-release-publish": {
+      "executor": "@nx/js:release-publish"
+    }
+  }
+}

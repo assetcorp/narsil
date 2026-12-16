@@ -23,6 +23,16 @@ const PUBLISHED_PACKAGES = [
     paths: ['packages/embeddings-transformers'],
   },
   { name: '@delali/narsil-certutil', tagPrefix: 'narsil-certutil@v', paths: ['packages/certutil'] },
+  {
+    name: '@delali/narsil-mastra',
+    tagPrefix: 'narsil-mastra@v',
+    paths: ['packages/mastra', 'packages/vector-store-shared'],
+  },
+  {
+    name: '@delali/narsil-langchain',
+    tagPrefix: 'narsil-langchain@v',
+    paths: ['packages/langchain', 'packages/vector-store-shared'],
+  },
   { name: 'narsil-client', tagPrefix: 'narsil-python@v', paths: ['packages/python'] },
   { name: 'delali-narsil on crates.io', tagPrefix: 'narsil-rust@v', paths: ['packages/rust', ...NATIVE_CORE_SOURCES] },
   { name: 'delali-narsil-server on crates.io', tagPrefix: 'narsil-rust-server@v', paths: ['packages/rust-server'] },

@@ -1,0 +1,68 @@
+{
+  "name": "@delali/narsil-langchain",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A LangChain.js vector store and retriever that keeps documents and their embeddings in Narsil, either embedded in the app's process or on a Narsil server.",
+  "author": "Delali (https://sondelali.com)",
+  "license": "Apache-2.0",
+  "homepage": "https://narsil.sondelali.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/assetcorp/narsil.git",
+    "directory": "packages/langchain"
+  },
+  "bugs": {
+    "url": "https://github.com/assetcorp/narsil/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "narsil",
+    "langchain",
+    "langchainjs",
+    "vector-store",
+    "vector-search",
+    "retriever",
+    "rag",
+    "embeddings"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "lint": "biome check src/",
+    "typecheck:src": "tsc --noEmit",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:tests"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist/",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@delali/narsil": "workspace:^",
+    "@langchain/core": ">=1.0.0 <2.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.4",
+    "@delali/narsil": "workspace:*",
+    "@delali/narsil-vector-store-shared": "workspace:*",
+    "@langchain/core": "1.5.4",
+    "@types/node": "22.20.5",
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

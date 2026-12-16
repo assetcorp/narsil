@@ -1,0 +1,57 @@
+{
+  "name": "narsil-langchain",
+  "release": {
+    "version": {
+      "versionActions": ".github/scripts/js-version-actions.js"
+    }
+  },
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm tsup",
+        "cwd": "packages/langchain"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm vitest run",
+        "cwd": "packages/langchain"
+      }
+    },
+    "test:coverage": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm vitest run --coverage",
+        "cwd": "packages/langchain"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm biome check src/",
+        "cwd": "packages/langchain"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck",
+        "cwd": "packages/langchain"
+      }
+    },
+    "typecheck:tests": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck:tests",
+        "cwd": "packages/langchain"
+      }
+    },
+    "nx-release-publish": {
+      "executor": "@nx/js:release-publish"
+    }
+  }
+}

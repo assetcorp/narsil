@@ -39,6 +39,8 @@ Try it in your browser at [narsil.sondelali.com/demo](https://narsil.sondelali.c
 | Python, searching in the process | [`delali-narsil`](packages/python-engine) | The package embeds the engine in a Python program through the Rust crate, with a blocking API and an asyncio API. |
 | Python, calling a server | [`narsil-client`](packages/python) | The client calls a Narsil server, or every node of a cluster, in a blocking form and an async form. |
 | An iOS or Android app | [`@delali/narsil-react-native`](packages/react-native) | The driver embeds the engine in a React Native app, which can search while the phone is offline. |
+| A Mastra agent | [`@delali/narsil-mastra`](packages/mastra) | The vector store keeps an agent's memory and its retrieval index in an embedded engine or on a server. |
+| A LangChain.js chain or agent | [`@delali/narsil-langchain`](packages/langchain) | The vector store keeps documents and their embeddings in an embedded engine or on a server, and serves them through a retriever. |
 
 The [roadmap](ROADMAP.md) lists what's available now and what's planned.
 
@@ -228,6 +230,8 @@ We measure Narsil in one process against Orama and MiniSearch, giving all three 
 | [Geosearch](docs/geosearch.md) | Radius and polygon filters, and the two distance formulas |
 | [Embedding adapters](docs/embedding-adapters.md) | Automatic embedding on insert and query, named adapters, the bundled ones, and custom ones |
 | [Reranking](docs/reranking.md) | Reordering the top hits with a cross-encoder, the bundled rerank adapters, and custom ones |
+| [Mastra](docs/mastra.md) | The vector store for a Mastra agent's memory and retrieval, its filters, its write limits, and its errors |
+| [LangChain.js](docs/langchain.md) | The vector store and retriever for a LangChain.js app, its filters, its write limits, and its errors |
 | [Persistence and durability](docs/persistence-and-durability.md) | Storage backends, the write-ahead log, checkpoints, recovery, the index lifecycle, snapshots, document exports, and indexes from an earlier release |
 | [Partitions and workers](docs/partitions-and-workers.md) | Partition routing, online rebalancing, worker copies, and multi-instance invalidation |
 | [Language support](docs/language-support.md) | Every language module, analysis revisions and rebuilds, and named tokenizers and stop words |

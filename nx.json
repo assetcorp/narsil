@@ -15,6 +15,8 @@
       "narsil-ts",
       "narsil-embeddings-transformers",
       "narsil-certutil",
+      "narsil-mastra",
+      "narsil-langchain",
       "narsil-rust",
       "narsil-rust-server",
       "narsil-rust-cluster",

@@ -14,6 +14,8 @@ on:
           - '@delali/narsil'
           - '@delali/narsil-embeddings-transformers'
           - '@delali/narsil-certutil'
+          - '@delali/narsil-mastra'
+          - '@delali/narsil-langchain'
           - 'narsil-client'
           - 'github.com/assetcorp/narsil/packages/go'
           - 'github.com/assetcorp/narsil/packages/go/engine'
@@ -100,6 +102,7 @@ jobs:
       typescript_suite: ${{ steps.proof.outputs.typescript_suite }}
       typescript_checks: ${{ steps.proof.outputs.typescript_checks }}
       certutil: ${{ steps.proof.outputs.certutil }}
+      vector_stores: ${{ steps.proof.outputs.vector_stores }}
       embedding_adapters: ${{ steps.proof.outputs.embedding_adapters }}
       embedding_integration: ${{ steps.proof.outputs.embedding_integration }}
       native_core: ${{ steps.proof.outputs.native_core }}
@@ -128,9 +131,9 @@ jobs:
         run: node .github/scripts/proven-suites.js --package "$RELEASE_PACKAGE"
 
   release-checks:
-    name: Lint, type-check, and build the engine and certutil
+    name: Lint, type-check, and build the engine, certutil, and the vector stores
     needs: release-proof
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (((inputs.package == '@delali/narsil' || inputs.package == 'all') && needs.release-proof.outputs.typescript_checks != 'true') || ((inputs.package == '@delali/narsil-certutil' || inputs.package == 'all') && needs.release-proof.outputs.certutil != 'true')) }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (((inputs.package == '@delali/narsil' || inputs.package == 'all') && needs.release-proof.outputs.typescript_checks != 'true') || ((inputs.package == '@delali/narsil-certutil' || inputs.package == 'all') && needs.release-proof.outputs.certutil != 'true') || ((inputs.package == '@delali/narsil-mastra' || inputs.package == '@delali/narsil-langchain' || inputs.package == 'all') && needs.release-proof.outputs.vector_stores != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -138,6 +141,7 @@ jobs:
     env:
       CHECKS_THE_ENGINE: ${{ (inputs.package == '@delali/narsil' || inputs.package == 'all') && needs.release-proof.outputs.typescript_checks != 'true' }}
       CHECKS_CERTUTIL: ${{ (inputs.package == '@delali/narsil-certutil' || inputs.package == 'all') && needs.release-proof.outputs.certutil != 'true' }}
+      CHECKS_THE_VECTOR_STORES: ${{ (inputs.package == '@delali/narsil-mastra' || inputs.package == '@delali/narsil-langchain' || inputs.package == 'all') && needs.release-proof.outputs.vector_stores != 'true' }}
 
     steps:
       - name: Checkout
@@ -170,6 +174,10 @@ jobs:
       - name: Lint, type-check, build, and test certutil
         if: env.CHECKS_CERTUTIL == 'true'
         run: pnpm nx run-many -t lint typecheck build test --projects=narsil-certutil
+
+      - name: Lint, type-check, build, and test the Mastra and LangChain.js vector stores
+        if: env.CHECKS_THE_VECTOR_STORES == 'true'
+        run: pnpm nx run-many -t lint typecheck build test --projects=narsil-vector-store-shared,narsil-mastra,narsil-langchain
 
   release-embeddings:
     name: Test the embedding adapters
@@ -370,7 +378,7 @@ jobs:
   publish:
     name: Prepare npm release tarballs
     needs: [release-proof, release-checks, release-embeddings, native, react-native-checks, typescript-tests, typescript-suites-on-etcd]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.dry-run) && (inputs.package == 'all' || inputs.package == '@delali/narsil' || inputs.package == '@delali/narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil') && ((needs.native.result == 'success' && needs.react-native-checks.result == 'success') || (inputs.package != '@delali/narsil' && inputs.package != 'all')) }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.dry-run) && (inputs.package == 'all' || inputs.package == '@delali/narsil' || inputs.package == '@delali/narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' || inputs.package == '@delali/narsil-mastra' || inputs.package == '@delali/narsil-langchain') && ((needs.native.result == 'success' && needs.react-native-checks.result == 'success') || (inputs.package != '@delali/narsil' && inputs.package != 'all')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -385,7 +393,7 @@ jobs:
       engine-integrity: ${{ steps.pack.outputs.engine-integrity }}
       narsil-ref: ${{ steps.narsil-release.outputs.ref }}
     env:
-      RELEASE_PROJECTS: ${{ inputs.package == '@delali/narsil' && 'narsil-ts' || inputs.package == '@delali/narsil-embeddings-transformers' && 'narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' && 'narsil-certutil' || 'narsil-ts,narsil-embeddings-transformers,narsil-certutil' }}
+      RELEASE_PROJECTS: ${{ inputs.package == '@delali/narsil' && 'narsil-ts' || inputs.package == '@delali/narsil-embeddings-transformers' && 'narsil-embeddings-transformers' || inputs.package == '@delali/narsil-certutil' && 'narsil-certutil' || inputs.package == '@delali/narsil-mastra' && 'narsil-mastra' || inputs.package == '@delali/narsil-langchain' && 'narsil-langchain' || 'narsil-ts,narsil-embeddings-transformers,narsil-certutil,narsil-mastra,narsil-langchain' }}
       RELEASES_NARSIL_TS: ${{ inputs.package == '@delali/narsil' || inputs.package == 'all' }}
 
     steps:
@@ -413,6 +421,7 @@ jobs:
             typescript-suite ${{ needs.typescript-tests.result }} ${{ needs.typescript-suites-on-etcd.result }}
             typescript-checks ${{ needs.release-checks.result }}
             certutil ${{ needs.release-checks.result }}
+            vector-stores ${{ needs.release-checks.result }}
             embedding-adapters ${{ needs.release-embeddings.result }}
             embedding-integration ${{ needs.release-embeddings.result }}
             native-core ${{ needs.native.result }}
