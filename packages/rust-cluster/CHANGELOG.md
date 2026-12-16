@@ -1,3 +1,29 @@
+## 0.2.2 (2026-12-16)
+
+### 🚀 Features
+
+- **embeddings:** choose vector length per index and share cluster query embeddings ([52612754d](https://github.com/assetcorp/narsil/commit/52612754d))
+
+### 🩹 Fixes
+
+- **rust-cluster:** report control only when the listener accepts requests ([207676631](https://github.com/assetcorp/narsil/commit/207676631))
+- **rust-cluster:** wait for the elected controller to accept requests ([569ca61c4](https://github.com/assetcorp/narsil/commit/569ca61c4))
+- **cluster:** stop recovery when allocation uses stale membership ([2fb0afb1e](https://github.com/assetcorp/narsil/commit/2fb0afb1e))
+- **cluster:** check data node membership again after allocation conflicts ([741577d79](https://github.com/assetcorp/narsil/commit/741577d79))
+- **rust-cluster:** keep the last replica when the primary cannot confirm its copy ([fd3d83067](https://github.com/assetcorp/narsil/commit/fd3d83067))
+- **cluster:** keep index identities across retries and reranking ([a8f18bb2e](https://github.com/assetcorp/narsil/commit/a8f18bb2e))
+- **cluster:** bind search and preflight to the requested index generation ([36d14e541](https://github.com/assetcorp/narsil/commit/36d14e541))
+- **cluster:** share failed embeddings and keep search settings in memory ([40e9a197b](https://github.com/assetcorp/narsil/commit/40e9a197b))
+
+### 🔥 Performance
+
+- **cluster:** encode shared search fields once across partitions ([d575f3631](https://github.com/assetcorp/narsil/commit/d575f3631))
+- **rust:** validate adapter changes against cached index length bounds ([cb890bf2a](https://github.com/assetcorp/narsil/commit/cb890bf2a))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.1 (2026-12-13)
 
 ### 🩹 Fixes
