@@ -26,11 +26,6 @@ import { createNarsil } from '@delali/narsil'
 import { createFilesystemPersistence } from '@delali/narsil/adapters/filesystem'
 import { createServer, type RequestContext, type RequestDenial } from '@delali/narsil/server'
 
-const adminKey = process.env.NARSIL_ADMIN_KEY
-const searchKey = process.env.NARSIL_SEARCH_KEY
-if (!adminKey || !searchKey) throw new Error('Set NARSIL_ADMIN_KEY and NARSIL_SEARCH_KEY')
-if (adminKey === searchKey) throw new Error('Give NARSIL_ADMIN_KEY and NARSIL_SEARCH_KEY different values')
-
 const SEARCH_ROUTE = /^\/indexes\/[^/]+\/(search|search\/preflight|suggest)$/
 
 const holds = (header: string | undefined, key: string): boolean => {
@@ -39,28 +34,34 @@ const holds = (header: string | undefined, key: string): boolean => {
   return sent.length === expected.length && timingSafeEqual(sent, expected)
 }
 
-const admit = (request: RequestContext): RequestDenial | undefined => {
-  if (holds(request.headers.authorization, adminKey)) return undefined
-  if (holds(request.headers.authorization, searchKey) && request.method === 'POST' && SEARCH_ROUTE.test(request.path)) {
-    return undefined
+export async function serveSearch(adminKey: string, searchKey: string) {
+  if (adminKey === searchKey) throw new Error('The admin key and the search key need different values.')
+
+  const admit = (request: RequestContext): RequestDenial | undefined => {
+    if (holds(request.headers.authorization, adminKey)) return undefined
+    if (holds(request.headers.authorization, searchKey) && request.method === 'POST' && SEARCH_ROUTE.test(request.path)) {
+      return undefined
+    }
+    return { status: 401, code: 'UNAUTHORIZED', message: 'Send a key that allows this request.' }
   }
-  return { status: 401, code: 'UNAUTHORIZED', message: 'Send a key that allows this request.' }
-}
 
-const engine = await createNarsil({ persistence: createFilesystemPersistence({ directory: './data/search' }) })
+  const engine = await createNarsil({ persistence: createFilesystemPersistence({ directory: './data/search' }) })
 
-const server = createServer(engine, {
-  host: '0.0.0.0',
-  port: 7700,
-  onRequest: admit,
-  cors: { origin: ['https://app.example.com'] },
-  limits: { maxConcurrentRequests: 256 },
-})
+  const server = createServer(engine, {
+    host: '0.0.0.0',
+    port: 7700,
+    onRequest: admit,
+    cors: { origin: ['https://app.example.com'] },
+    limits: { maxConcurrentRequests: 256 },
+  })
 
-await server.listen()
+  await server.listen()
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => void server.shutdown())
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => void server.shutdown())
+  }
+
+  return server
 }
 ```
 
@@ -80,11 +81,13 @@ From JavaScript or TypeScript, including a browser, use the client, which takes 
 ```ts
 import { createNarsilClient } from '@delali/narsil/client'
 
-const search = createNarsilClient({ url: 'https://search.example.com', apiKey: process.env.NARSIL_SEARCH_KEY })
+declare const searchKey: string
+
+const search = createNarsilClient({ url: 'https://search.example.com', apiKey: searchKey })
 const results = await search.query('products', { term: 'folding bicycle', limit: 10 })
 ```
 
-- `process.env` exists only on a server. In a browser bundle, read the search-only key from the app's public build settings, such as `import.meta.env.VITE_NARSIL_SEARCH_KEY` under Vite, and keep the admin key out of every bundle.
+- Give a browser bundle the search-only key alone, and keep the admin key on servers.
 - The admin methods `restore`, `importDocumentExport`, `rebalance`, `optimizeVectors`, `rebuildAnalysis`, and `changeAnalysis` return a task record. `await client.waitForTask(record.id)` returns the record once the task ends, and it throws nothing for a failed task, so check `status` and `error`.
 - For a React app, `@delali/narsil/react` provides `NarsilProvider` and `useQuery`, which work with the app's `react` package. Wrap the tree in `<NarsilProvider client={client}>`, call `useQuery(indexName, params, { keepPreviousData: true })`, and build the client outside every component.
 
@@ -116,8 +119,9 @@ import type { Narsil } from '@delali/narsil'
 import { createNarsilClient } from '@delali/narsil/client'
 
 declare const narsil: Narsil
+declare const adminKey: string
 
-const admin = createNarsilClient({ url: 'https://search.example.com', apiKey: process.env.NARSIL_ADMIN_KEY })
+const admin = createNarsilClient({ url: 'https://search.example.com', apiKey: adminKey })
 const archive = await narsil.snapshot('products')
 const record = await admin.restore('products', archive)
 const finished = await admin.waitForTask(record.id)
