@@ -1,13 +1,13 @@
 # Mastra and LangChain.js vector stores
 
-Use a vector store package when the app builds its agent or chain with Mastra or LangChain.js, because the framework then writes and reads the vectors through the store, and the app keeps the framework's memory, retrievers, and tools. Use `@delali/narsil` directly when the app calls Narsil itself, when it needs keyword or hybrid search, or when it lets the engine embed text through an embedding adapter, because both stores search by vector alone.
+Use a vector store package when the app builds its agent or chain with Mastra or LangChain.js, because the framework then writes and reads the vectors through the store, so the app can go on using the framework's memory, retrievers, and tools. Use `@delali/narsil` directly when the app calls Narsil itself, when it needs keyword or hybrid search, or when it lets the engine embed text through an embedding adapter, because both stores search by vector alone.
 
-| The app uses | Install | Class |
+| The app uses | Package | Class |
 | --- | --- | --- |
-| Mastra, for an agent's memory or a retrieval tool | `@delali/narsil-mastra` with `@delali/narsil` and `@mastra/core` | `NarsilVector`, a `MastraVector` |
-| LangChain.js, for a retriever, a chain, or an agent | `@delali/narsil-langchain` with `@delali/narsil` and `@langchain/core` | `NarsilVectorStore`, a `VectorStore` |
+| Mastra, for an agent's memory or a retrieval tool | `@delali/narsil-mastra`, which works beside `@delali/narsil` and `@mastra/core` | `NarsilVector`, a `MastraVector` |
+| LangChain.js, for a retriever, a chain, or an agent | `@delali/narsil-langchain`, which works beside `@delali/narsil` and `@langchain/core` | `NarsilVectorStore`, a `VectorStore` |
 
-Both stores take an engine from `createNarsil()` or a client from `createNarsilClient()` as `narsil`, so the same code keeps its vectors in the app's process or on a server.
+Both stores take an engine from `createNarsil()` or a client from `createNarsilClient()` as `narsil`, so the same code can store its vectors in the app's process or on a server.
 
 ## Mastra
 
@@ -23,7 +23,7 @@ const vector = new NarsilVector({ id: 'knowledge', narsil, metadataSchema: { sou
 const memory = new Memory({ vector, embedder: 'openai/text-embedding-3-small' })
 ```
 
-- Every index that the store creates declares `thread_id` and `resource_id`, which Mastra's semantic recall filters by, so memory needs no setting.
+- Every index that the store creates declares `thread_id` and `resource_id`, which Mastra's semantic recall filters by, so Mastra's memory works with no extra setting.
 - A filter can test only the metadata keys that the index declares. Declare them in the store's `metadataSchema` or in `createIndex({ metadataSchema, metadataIndexes })` before the first write, and declare a text key as `verbatim`.
 - Filters take every operator of Mastra's filter syntax except `$elemMatch`, which raises `SEARCH_INVALID_FILTER`.
 - Each method raises a `MastraError` whose `cause` is the `NarsilError`.

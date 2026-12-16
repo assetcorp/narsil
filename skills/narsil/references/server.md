@@ -4,22 +4,18 @@
 
 Narsil has two servers, which answer the same routes with the same statuses, error codes, and limits, so every client calls either one unchanged. They also keep their indexes in one file format, so a node keeps its indexes when it switches from one to the other.
 
-- **The TypeScript server** is in `@delali/narsil/server` and in the image `ghcr.io/assetcorp/narsil`. Choose it for a cluster node that embeds documents through an embedding adapter, for a `transformers` embedder or reranker that runs a model inside the node, or for a server that needs code that you write in TypeScript.
-- **The Rust server** is in every image tag that ends in `-rust`, such as `latest-rust` for `latest`, which serves the same release. The image serves one node outside any cluster, so it answers the cluster routes, the backup routes, `/metrics`, and `/cluster/health` with 501 and the code `CLUSTER_OPERATION_UNSUPPORTED`, and its startup program exits with status 1 when a variable asks for the `transformers` kind. Its crate, `delali-narsil-server`, serves an engine from a Rust program, and `cargo install delali-narsil-server` installs its `narsil-server` binary. A binary built with `--features cluster` can join a cluster beside TypeScript nodes when `NARSIL_CLUSTER_ETCD_ENDPOINTS` is set, and it then answers the same routes as a TypeScript cluster node.
+- **The TypeScript server** is in `@delali/narsil/server` and in the image `ghcr.io/assetcorp/narsil`. Choose it for a cluster node that embeds documents through an embedding adapter, for a `transformers` embedder or reranker that loads a model inside the node, or for a server that needs code that you write in TypeScript.
+- **The Rust server** is in every image tag that ends in `-rust`, such as `latest-rust` for `latest`, which serves the same release. The image serves one node outside any cluster, so it answers the cluster routes, the backup routes, `/metrics`, and `/cluster/health` with 501 and the code `CLUSTER_OPERATION_UNSUPPORTED`. The image also leaves out the `transformers` kind of embedder and reranker, so its startup program exits with status 1 when a variable sets that kind. Its crate, `delali-narsil-server`, serves an engine from a Rust program and also provides the `narsil-server` binary. With the crate's `cluster` feature, that binary can join a cluster beside TypeScript nodes when `NARSIL_CLUSTER_ETCD_ENDPOINTS` is set, and it then answers the same routes as a TypeScript cluster node.
 
-## Start the image when the server needs no code
+## The image, for a server that needs no code
 
-The image `ghcr.io/assetcorp/narsil` serves one node and takes every setting from an environment variable. With `NARSIL_ADMIN_KEY` and `NARSIL_READ_KEY` set in the shell, this command starts a node that keeps its indexes on a volume:
-
-```bash skip
-docker run -d -p 127.0.0.1:7700:7700 -e NARSIL_ADMIN_KEY -e NARSIL_READ_KEY -v narsil-data:/data ghcr.io/assetcorp/narsil:latest
-```
+The image `ghcr.io/assetcorp/narsil` serves one node and takes every setting from an environment variable. `NARSIL_ADMIN_KEY` holds the key that may call every route, while `NARSIL_READ_KEY` holds the key that may call only the search and read routes. The node listens on port 7700 on every address of the container, so every network that reaches the published port reaches the node. By default, the node keeps its indexes under `/data`, which the image declares as a volume.
 
 - Each key must hold at least 32 characters, and the two keys must differ, or the node exits with status 1.
 - The read key may call the search, suggestion, and document-reading routes, which include listing and fetching every stored document, and every `GET` route apart from the snapshot and the export. Give that key to a browser only when every document in the node may be public, and route a browser's searches through the app's backend otherwise.
-- The node answers `/livez`, `/readyz`, `/health`, and `/version` without a key, and every other route needs `Authorization: Bearer <key>`.
-- `NARSIL_LANGUAGES` registers language modules, given as a comma-separated list such as `english,french`. `NARSIL_EMBEDDERS` and `NARSIL_RERANKERS` list adapter names that an index or a query can use, and each name takes its kind, such as `openai` for an OpenAI-compatible endpoint or `transformers` for a model inside the node, from a variable such as `NARSIL_EMBEDDER_<NAME>_KIND`, which spells the name in upper case with each `-` written as `_`.
-- Add `-rust` to the tag, as in `ghcr.io/assetcorp/narsil:latest-rust`, to run the same release on the Rust server with the same variables.
+- The node answers `/livez`, `/readyz`, `/health`, and `/version` without a key, while every other route needs `Authorization: Bearer <key>`.
+- `NARSIL_LANGUAGES` registers language modules, given as a comma-separated list such as `english,french`. `NARSIL_EMBEDDERS` and `NARSIL_RERANKERS` list adapter names that an index or a query can use. Each name takes its kind, such as `openai` for an OpenAI-compatible endpoint or `transformers` for a model inside the node, from a variable such as `NARSIL_EMBEDDER_<NAME>_KIND`, which spells the name in upper case with each `-` written as `_`.
+- Each tag with `-rust` added, as in `ghcr.io/assetcorp/narsil:latest-rust`, holds the same release on the Rust server, which reads the same variables.
 - Write the server in the steps below when it needs an adapter that you write, an `onRequest` hook that no key describes, or cluster mode, because the image serves one node.
 
 ## 1. Write the server
@@ -89,8 +85,8 @@ const results = await search.query('products', { term: 'folding bicycle', limit:
 ```
 
 - `process.env` exists only on a server. In a browser bundle, read the search-only key from the app's public build settings, such as `import.meta.env.VITE_NARSIL_SEARCH_KEY` under Vite, and keep the admin key out of every bundle.
-- The admin methods that take a while, which are `restore`, `importDocumentExport`, `rebalance`, `optimizeVectors`, `rebuildAnalysis`, and `changeAnalysis`, return a task record. `await client.waitForTask(record.id)` returns the record once the task ends, and it throws nothing for a failed task, so check `status` and `error`.
-- For a React app, install `react`, wrap the tree in `<NarsilProvider client={client}>`, and call `useQuery(indexName, params, { keepPreviousData: true })` from `@delali/narsil/react`. Build the client outside every component.
+- The admin methods `restore`, `importDocumentExport`, `rebalance`, `optimizeVectors`, `rebuildAnalysis`, and `changeAnalysis` return a task record. `await client.waitForTask(record.id)` returns the record once the task ends, and it throws nothing for a failed task, so check `status` and `error`.
+- For a React app, `@delali/narsil/react` provides `NarsilProvider` and `useQuery`, which work with the app's `react` package. Wrap the tree in `<NarsilProvider client={client}>`, call `useQuery(indexName, params, { keepPreviousData: true })`, and build the client outside every component.
 
 Call the server from Python through the `narsil-client` package on PyPI, or from Go through the `github.com/assetcorp/narsil/packages/go` module. Each client holds a typed method for every route that the server documents in its OpenAPI file. When you give a client the addresses of several cluster nodes, it moves a read to the next node after a refused connection, a timeout, or an answer of 502, 503, or 504.
 
@@ -109,7 +105,7 @@ Content-Type: application/json
 - Load a large corpus as NDJSON through `POST /indexes/{name}/documents/_import`, and add `?async=true` to receive a task that `GET /tasks/{id}` reports on.
 - Every read leaves out vector fields unless the index sets `"returnVectors": true`. Add `?vectors=true` to `GET /indexes/{name}/documents/{id}`, or send `"document": {"vectors": true}` in a search, multi-get, or list body, to get them back.
 - The server answers a failure with `{"error": {"code", "message", "details"}}` and the HTTP status that matches the code.
-- A JSON request can't carry an embedding adapter, so register adapters by name in `createNarsil({ embeddingAdapters })`, and name one under `config.embedding.adapter` when you create the index.
+- A JSON request can't contain an embedding adapter, so register adapters by name in `createNarsil({ embeddingAdapters })`, and give one adapter's name under `config.embedding.adapter` when you create the index.
 
 ## Move an embedded index behind the server
 
