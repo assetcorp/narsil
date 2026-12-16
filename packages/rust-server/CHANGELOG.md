@@ -1,3 +1,13 @@
+## 0.2.2 (2026-12-16)
+
+### 🚀 Features
+
+- **embeddings:** choose vector length per index and share cluster query embeddings ([52612754d](https://github.com/assetcorp/narsil/commit/52612754d))
+
+### ❤️ Thank You
+
+- assetcorp @assetcorp
+
 ## 0.2.1 (2026-12-13)
 
 ### 🩹 Fixes
