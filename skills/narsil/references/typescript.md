@@ -23,7 +23,7 @@ Each of these capabilities needs one more install, with `pnpm add -E` or the pro
 
 | Capability | Install |
 | --- | --- |
-| The HTTP server | `uWebSockets.js`, which the user installs from GitHub, as [server.md](server.md) describes |
+| The HTTP server | `uWebSockets.js`, which the user installs, as [server.md](server.md) describes |
 | React hooks over the client | `react` |
 | Embeddings from a local model, with no API key | `@delali/narsil-embeddings-transformers @huggingface/transformers` |
 | The cluster | `etcd3`, plus `@grpc/grpc-js` for the gRPC transport, as [cluster.md](cluster.md) describes |
