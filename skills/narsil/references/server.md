@@ -22,11 +22,7 @@ docker run -d -p 127.0.0.1:7700:7700 -e NARSIL_ADMIN_KEY -e NARSIL_READ_KEY -v n
 - Add `-rust` to the tag, as in `ghcr.io/assetcorp/narsil:latest-rust`, to run the same release on the Rust server with the same variables.
 - Write the server in the steps below when it needs an adapter that you write, an `onRequest` hook that no key describes, or cluster mode, because the image serves one node.
 
-## 1. Ask the user to install the server's peer package
-
-The server needs uWebSockets.js, which the npm registry doesn't hold. Tell the user so, point them to the install command on the HTTP server page of the documentation for the installed version, which `llms.txt` lists, and wait until they confirm the install before you write the server. Install nothing with a similar name from npm. When the package is missing, `server.listen()` throws `CONFIG_INVALID` with a message that contains the name of the package to install.
-
-## 2. Write the server
+## 1. Write the server
 
 ```ts
 import { timingSafeEqual } from 'node:crypto'
@@ -72,7 +68,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 ```
 
-## 3. Keep it safe
+## 2. Keep it safe
 
 - The server binds `127.0.0.1` on port 9876 by default. For any other address, `listen()` throws `CONFIG_INVALID` unless you pass `onRequest`. Set `allowInsecure: true` only on a private network where something else controls access.
 - The server calls `onRequest` for every route apart from `/livez`, `/readyz`, `/health`, and `/version`. A caller that it admits can also drop, clear, and restore indexes, so give a browser a key that the hook limits to the search routes, as above, and keep the admin key on servers.
@@ -81,7 +77,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 - Put a TLS-terminating proxy in front before anything outside the machine connects. Behind a proxy, `remoteAddress` holds the proxy's address.
 - Call `server.shutdown()` before the process exits, because it stops the server and then the engine. A process that calls `process.exit` after the server has served a request aborts with exit code 134.
 
-## 4. Call it
+## 3. Call it
 
 From JavaScript or TypeScript, including a browser, use the client, which takes the engine's method names:
 
