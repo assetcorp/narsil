@@ -18,7 +18,7 @@ await narsil.createIndex('articles', {
 
 - The engine embeds the named text fields into `embedding` on every insert and update, so the app writes each document as text alone. The engine rejects a document with no text in any source field with `EMBEDDING_NO_SOURCE`.
 - The index stores the adapter's name, never the adapter itself. Pass the same `embeddingAdapters` under the same names each time the process starts, because the engine throws `EMBEDDING_CONFIG_INVALID` for a write or a text query on an index whose adapter it lacks.
-- `dimensions` has to equal the `N` in `vector[N]`. The transformers adapter loads `Xenova/all-MiniLM-L6-v2` by default, which returns 384 numbers. Its first call downloads the model from the Hugging Face Hub, so the first execution needs network access, while later calls read the cached copy.
+- `dimensions` has to equal the `N` in `vector[N]`. The transformers adapter loads `Xenova/all-MiniLM-L6-v2` by default, which returns 384 numbers. Its first call fetches the model from the Hugging Face Hub, so the first execution needs network access, while later calls read the cached copy.
 - An adapter release whose `peerDependencies` allow only `@huggingface/transformers` releases below 4.0.0 defaults to 8-bit weights, which give a text a different vector inside a batch, so pass `dtype: 'fp32'` to `createTransformersEmbedding` from that release.
 - For a hosted model, use `createOpenAIEmbedding({ baseUrl, apiKey, model, dimensions })` from `@delali/narsil/embeddings/openai`, which takes any OpenAI-compatible endpoint. Ask the user for the key and read it from the environment.
 - An adapter that you write needs `dimensions` and `embed(input, purpose, signal)`, where `purpose` is `'document'` or `'query'`. Add `embedBatch` when the model embeds a batch faster than single texts.
@@ -26,12 +26,12 @@ await narsil.createIndex('articles', {
 
 ## Query by meaning
 
-<!-- example setup
+```ts
 import type { Narsil } from '@delali/narsil'
+
 declare const narsil: Narsil
 declare const question: string
--->
-```ts
+
 const results = await narsil.query('articles', {
   mode: 'hybrid',
   term: question,

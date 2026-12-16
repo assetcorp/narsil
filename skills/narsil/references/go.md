@@ -2,7 +2,7 @@
 
 The module `github.com/assetcorp/narsil/packages/go/engine` embeds the engine in a Go program, while the separate module `github.com/assetcorp/narsil/packages/go` is the client that calls a server.
 
-## Find the installed version and its API
+## Find the version in use and its API
 
 1. Read the version of `github.com/assetcorp/narsil/packages/go/engine` from `go.mod`. Its releases have tags of the form `packages/go/engine/vX.Y.Z`, while `go.mod` records the plain `vX.Y.Z` form.
 2. The module needs Go 1.26 or later and a C compiler, because it compiles Narsil's C core through cgo.

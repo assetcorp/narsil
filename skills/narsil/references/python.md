@@ -2,7 +2,7 @@
 
 The `delali-narsil` package embeds the engine in a Python program, which imports it as `narsil`. It wraps the Rust crate, while `narsil-client` is a separate package that calls a server.
 
-## Find the installed version and its API
+## Find the version in use and its API
 
 1. Read the version of `delali-narsil` from the project's lock file.
 2. The package needs Python 3.11 or later, and PyPI holds wheels for Linux with glibc or musl, macOS, and Windows on x64 and arm64, so a project on those platforms needs no Rust toolchain.
