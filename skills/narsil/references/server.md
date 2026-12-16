@@ -9,7 +9,7 @@ Narsil has two servers, which answer the same routes with the same statuses, err
 
 ## The image, for a server that needs no code
 
-The image `ghcr.io/assetcorp/narsil` serves one node and takes every setting from an environment variable. `NARSIL_ADMIN_KEY` holds the key that may call every route, while `NARSIL_READ_KEY` holds the key that may call only the search and read routes. The node listens on port 7700 on every address of the container, so every network that reaches the published port reaches the node. By default, the node keeps its indexes under `/data`, which the image declares as a volume.
+The image `ghcr.io/assetcorp/narsil` serves one node and takes every setting from its environment, including an admin key and a read key. The admin key may call every route, while the read key may call only the search and read routes. The node listens on port 7700 on every address of the container, so every network that reaches the published port reaches the node. By default, the node keeps its indexes under `/data`, which the image declares as a volume.
 
 - Each key must hold at least 32 characters, and the two keys must differ, or the node exits with status 1.
 - The read key may call the search, suggestion, and document-reading routes, which include listing and fetching every stored document, and every `GET` route apart from the snapshot and the export. Give that key to a browser only when every document in the node may be public, and route a browser's searches through the app's backend otherwise.
@@ -30,7 +30,7 @@ const SEARCH_ROUTE = /^\/indexes\/[^/]+\/(search|search\/preflight|suggest)$/
 
 const holds = (header: string | undefined, key: string): boolean => {
   const sent = Buffer.from(header ?? '')
-  const expected = Buffer.from(`Bearer ${key}`)
+  const expected = Buffer.from('Bearer ' + key)
   return sent.length === expected.length && timingSafeEqual(sent, expected)
 }
 
