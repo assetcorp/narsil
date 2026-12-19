@@ -10,7 +10,8 @@ import {
 } from '../support/cli'
 import { performMutualTlsHandshake, type TlsIdentity } from '../support/tls'
 
-const UNTRUSTED_PEER_ERROR = /rsa routines|signature|certificate|unknown ca|alert|ECONNRESET|EPIPE|closed before/i
+const UNTRUSTED_PEER_ERROR =
+  /rsa routines|signature|certificate|unknown ca|alert|ECONNRESET|EPIPE|socket hang up|closed before/i
 
 function identityFor(authority: Authority, node: NodeIdentity): TlsIdentity {
   return { ca: authority.certPem, cert: node.certPem, key: node.keyPem }
