@@ -11,7 +11,11 @@ minimumReleaseAgeExclude:
 
 overrides:
   '@tailwindcss/typography@0.5.19>postcss-selector-parser': 6.1.5
+  'dompurify@3': 3.5.1
   'fast-xml-parser@<5.12.1': 5.12.1
   'katex@0.16': 0.18.2
-  'minimatch@10': 11.0.8
+  'minimatch@10': 11.0.10
+  'minimatch@11': 11.0.10
+  'protobufjs@7': 7.6.6
+  'semver@7': 7.8.6
   'tsup@8.5.1>esbuild': 0.28.2
