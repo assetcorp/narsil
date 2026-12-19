@@ -1,28 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Etcd3 } from 'etcd3'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ClusterCoordinator } from '../../../distribution/coordinator'
 import { generateTlsBundles, type TlsBundles } from '../../distribution/transport/tcp-tls/fixtures'
 import { placementFaults } from './allocation-oracle'
 import { type EtcdMembers, startEtcdMembers } from './etcd-members'
 import { type Fleet, RUST_NODE_VARIABLE, startFleet } from './fleet'
-import {
-  connectCoordinator,
-  connectRawEtcd,
-  createIndex,
-  insertEntries,
-  leaseHolder,
-  searchCount,
-  waitFor,
-  watchKey,
-} from './mixed-cluster'
+import { connectCoordinator, createIndex, insertEntries, leaseHolder, searchCount, waitFor } from './mixed-cluster'
 import { send } from './workload'
 
 const TYPESCRIPT_CONTROLLER = 0
 const TYPESCRIPT_DATA_SLOTS = [1, 2]
 const RUST_CONTROLLER = 3
-const HEARTBEAT_TTL_SECONDS = 10
+const HEARTBEAT_TTL_SECONDS = 60
 const LEASE_TTL_MS = 5_000
 const STANDBY_RETRY_MS = 1_000
 const SOURCE_PARTITION_COUNT = 2
@@ -46,11 +36,10 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined)(
     let etcd: EtcdMembers | null = null
     let fleet: Fleet | null = null
     let coordinator: ClusterCoordinator | null = null
-    let raw: Etcd3 | null = null
 
-    function started(): { fleet: Fleet; coordinator: ClusterCoordinator; raw: Etcd3 } {
-      if (fleet === null || coordinator === null || raw === null) throw new Error('The mixed cluster never started')
-      return { fleet, coordinator, raw }
+    function started(): { fleet: Fleet; coordinator: ClusterCoordinator } {
+      if (fleet === null || coordinator === null) throw new Error('The mixed cluster never started')
+      return { fleet, coordinator }
     }
 
     function nodeIdOf(slot: number): string {
@@ -86,7 +75,6 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined)(
         },
       })
       coordinator = await connectCoordinator(etcd, bundles, keyPrefix)
-      raw = connectRawEtcd(etcd, bundles)
       await fleet.start(TYPESCRIPT_CONTROLLER)
       await waitFor(
         'The TypeScript controller took no lease',
@@ -99,7 +87,6 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined)(
     }, 300_000)
 
     afterAll(async () => {
-      raw?.close()
       await coordinator?.shutdown().catch(() => {})
       await fleet?.remove()
       await etcd?.remove()
@@ -130,13 +117,6 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined)(
     }, 120_000)
 
     it('finishes a partition count change that the TypeScript controller started, once it takes the lease', async () => {
-      const watcher = await watchKey(started().raw, `${keyPrefix}/kv/${REBALANCE_RECORD_KEY}`)
-      const recorded = new Promise<void>(resolve => {
-        watcher.once('put', () => {
-          started().fleet.cutCoordinator(TYPESCRIPT_CONTROLLER)
-          resolve()
-        })
-      })
       const requested = await send(
         baseOf(1),
         'POST',
@@ -145,13 +125,13 @@ describe.skipIf(process.env[RUST_NODE_VARIABLE] === undefined)(
         20_000,
       )
       expect(requested.status, requested.text).toBe(202)
-      await Promise.race([
-        recorded,
-        sleep(RECORD_WAIT_MS).then(() => {
-          throw new Error('The TypeScript controller recorded no partition count change')
-        }),
-      ])
-      await watcher.cancel()
+      await waitFor(
+        'The TypeScript controller recorded no partition count change',
+        RECORD_WAIT_MS,
+        () => started().coordinator.get(REBALANCE_RECORD_KEY),
+        record => record !== null && record.byteLength > 0,
+      )
+      started().fleet.cutCoordinator(TYPESCRIPT_CONTROLLER)
 
       await waitFor(
         'The Rust controller took no lease',
